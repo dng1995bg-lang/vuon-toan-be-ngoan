@@ -247,9 +247,9 @@ function buildMatrix3x3() {
   });
 }
 
-/** 6.5 Sudoku Hình Ảnh 3×3 */
+/** 6.5 Sudoku Hình Ảnh 3×3 & Gương Đối Xứng */
 function buildSudoku3x3() {
-  const sets = [
+  const sets = shuffle([
     [
       { key: 'apple', name: 'Quả táo' },
       { key: 'banana', name: 'Quả chuối' },
@@ -265,19 +265,9 @@ function buildSudoku3x3() {
       { key: 'bee', name: 'Bạn ong' },
       { key: 'frog', name: 'Bạn ếch' },
     ],
-    [
-      { key: 'car', name: 'Xe ô tô' },
-      { key: 'train', name: 'Đoàn tàu' },
-      { key: 'rocket', name: 'Tên lửa' },
-    ],
-    [
-      { key: 'cupcake', name: 'Bánh ngọt' },
-      { key: 'candy', name: 'Viên kẹo' },
-      { key: 'orange', name: 'Quả cam' },
-    ],
-  ];
+  ]);
 
-  return sets.map((set, idx) => {
+  const sudokuRounds = sets.map((set, idx) => {
     const perm = shuffle(set);
     const grid = [
       [perm[0], perm[1], perm[2]],
@@ -320,4 +310,52 @@ function buildSudoku3x3() {
       ...pair,
     };
   });
+
+  // 2 true Mirror Symmetry rounds (left half | mirror line | pick mirrored right half!)
+  const mirrorPairs = [
+    {
+      top: { shape: 'circle', color: 'red' },
+      bot: { shape: 'star', color: 'yellow' },
+      wrongTop: { shape: 'square', color: 'blue' },
+      wrongBot: { shape: 'star', color: 'yellow' },
+    },
+    {
+      top: { shape: 'heart', color: 'purple' },
+      bot: { shape: 'triangle', color: 'green' },
+      wrongTop: { shape: 'heart', color: 'purple' },
+      wrongBot: { shape: 'circle', color: 'orange' },
+    },
+  ];
+
+  const halfColumn = (a, b) => `
+    <div style="display:flex;flex-direction:column;gap:8px;align-items:center;background:#FFF;padding:10px 14px;border-radius:16px;border:2px solid #D5E4F7;">
+      ${renderShapeSvg(a.shape, a.color, 48, { cute: true })}
+      ${renderShapeSvg(b.shape, b.color, 48, { cute: true })}
+    </div>`;
+
+  const symmetryRounds = mirrorPairs.map((mp) => {
+    const pair = buildTwoChoice(
+      { visual: halfColumn(mp.top, mp.bot), label: 'Nửa gương này', speak: '' },
+      { visual: halfColumn(mp.wrongTop, mp.wrongBot), label: 'Nửa gương này', speak: '' }
+    );
+    pair.leftChoice.label = 'Hình bên Trái';
+    pair.rightChoice.label = 'Hình bên Phải';
+
+    return {
+      prompt: 'Soi Gương Đối Xứng! Nửa bên nào soi gương giống hệt nửa bên trái qua trục gương đứt nét?',
+      speakPrompt: 'Bé soi gương đối xứng cùng cô Trang nhé... nửa bên trái hay bên phải giống hệt mẫu qua đường gương ở giữa nhỉ?',
+      hint: 'Hình đối xứng phải có cả hình phía trên và hình phía dưới giống hệt nửa mẫu bên trái đó con!',
+      correctExplain: 'Mắt bé tinh quá! Hai nửa soi gương đối xứng đẹp như đôi cánh bướm vậy!',
+      questionHtml: `
+        <div style="display:flex;align-items:center;gap:14px;">
+          ${halfColumn(mp.top, mp.bot)}
+          <div style="height:112px;border-left:4px dashed var(--pink-500);"></div>
+          <div style="width:78px;height:112px;border-radius:16px;border:3px dashed var(--coral-500);background:#FFF1F1;display:grid;place-items:center;font-family:var(--font-display);font-size:2.1rem;font-weight:800;color:var(--coral-600);">?</div>
+        </div>
+      `,
+      ...pair,
+    };
+  });
+
+  return [...sudokuRounds, ...symmetryRounds];
 }

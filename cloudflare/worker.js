@@ -168,6 +168,7 @@ function jsonResponse(payload, status = 200, request = null, cookieOpts = null) 
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'SAMEORIGIN',
+    'Permissions-Policy': 'camera=(self)',
   });
   const isHttps = request ? new URL(request.url).protocol === 'https:' : true;
   const securePart = isHttps ? '; Secure' : '';

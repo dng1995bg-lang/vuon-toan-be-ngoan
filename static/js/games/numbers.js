@@ -109,7 +109,9 @@ function buildFillJar() {
         speak: `giỏ có ${numberToWordVN(wrong)} ${item.label}`,
       }
     );
-    // Keep spoken choices neutral so Cô Trang doesn't give away the answer!
+    // Keep visible & spoken labels distinct and neutral so Cô Trang doesn't give away the answer!
+    pair.leftChoice.label = 'Giỏ bên Trái';
+    pair.rightChoice.label = 'Giỏ bên Phải';
     pair.leftChoice.speak = 'giỏ bên trái';
     pair.rightChoice.speak = 'giỏ bên phải';
 

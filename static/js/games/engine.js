@@ -101,6 +101,8 @@ export class GameSessionRunner {
 
     this.timers = [];
     this.idleTimers = [];
+    this.centerFallbackTimer = null;
+    this.introSeq = 0;
     this.destroyed = false;
     this.unsubLean = null;
     this.unsubStatus = null;
@@ -121,20 +123,25 @@ export class GameSessionRunner {
   _clearAllTimers() {
     this.timers.forEach((id) => clearTimeout(id));
     this.timers = [];
+    if (this.centerFallbackTimer) {
+      clearTimeout(this.centerFallbackTimer);
+      this.centerFallbackTimer = null;
+    }
     this._clearIdleTimers();
+  }
+
+  _later(fn, ms) {
+    const id = setTimeout(() => {
+      this.timers = this.timers.filter((t) => t !== id);
+      if (!this.destroyed) fn();
+    }, ms);
+    this.timers.push(id);
+    return id;
   }
 
   _clearIdleTimers() {
     this.idleTimers.forEach((id) => clearTimeout(id));
     this.idleTimers = [];
-  }
-
-  _later(fn, ms) {
-    const id = setTimeout(() => {
-      if (!this.destroyed) fn();
-    }, ms);
-    this.timers.push(id);
-    return id;
   }
 
   start() {
@@ -341,28 +348,38 @@ export class GameSessionRunner {
 
     this.container.querySelector('#btn-recalibrate').addEventListener('click', async () => {
       sound.playTap();
-      if (!cameraTilt.running) return;
+      if (!cameraTilt.running || this.phase === 'done') return;
+      const prevPhase = this.phase;
+      this.phase = 'cooldown';
+      this._resetDwellVisuals();
       this._setFeedback(`⚖️ ${COACH_LINES.calibrateStart}`, 'hint');
-      sound.speakScript(COACH_LINES.calibrateStart, { force: true, gentle: true });
+      await sound.speakScript(COACH_LINES.calibrateStart, { force: true, gentle: true });
+      if (this.destroyed || !cameraTilt.running) return;
       await cameraTilt.calibrate(1200);
-      if (!this.destroyed) {
+      if (!this.destroyed && this.phase === 'cooldown') {
         this._setFeedback(`✅ ${COACH_LINES.calibrateDone}`, 'ok');
+        this.phase = prevPhase === 'listening' ? 'listening' : prevPhase;
+        this.lastLeanTick = performance.now();
       }
     });
 
     this.container.querySelector('#btn-toggle-cam').addEventListener('click', async () => {
       sound.playTap();
+      if (this.phase === 'done') return;
       if (cameraTilt.running) {
         cameraTilt.stop();
         this.cameraDesired = false;
         localStorage.setItem('vtbn_camera_pref', '0');
+        this._resetDwellVisuals();
+        const dot = this.container.querySelector('#tilt-meter-dot');
+        if (dot) dot.style.left = '50%';
         this._updateCameraPill('⌨️ Đã tắt camera (Chạm / ← →)', '');
       } else {
         this.cameraDesired = true;
         localStorage.setItem('vtbn_camera_pref', '1');
         const videoEl = this.container.querySelector('#tilt-video');
         const ok = await cameraTilt.start(videoEl);
-        if (!ok) this._updateCameraPill('⚠️ Không mở được camera', 'warn');
+        if (!ok && !this.destroyed) this._updateCameraPill('⚠️ Không mở được camera', 'warn');
       }
     });
   }
@@ -477,12 +494,13 @@ export class GameSessionRunner {
     this.container.querySelector('#tilt-right-visual').innerHTML = round.rightChoice.visual || '';
     this.container.querySelector('#tilt-right-label').textContent = round.rightChoice.label || '';
 
+    const myIntro = ++this.introSeq;
     // Cô Trang reads question & both options gently before unlocking tilt input
     await this._speakRoundPrompt(round, false);
-    if (this.destroyed) return;
+    if (this.destroyed || myIntro !== this.introSeq || this.phase !== 'intro') return;
 
     this._later(() => {
-      if (this.destroyed || this.phase !== 'intro') return;
+      if (this.destroyed || myIntro !== this.introSeq || this.phase !== 'intro') return;
       this.phase = 'listening';
       this.lastLeanTick = performance.now();
       this._armIdleReminders(round);
@@ -565,14 +583,18 @@ export class GameSessionRunner {
             : 'camera-oval-frame face-ok';
     }
 
-    // Center-return cooldown after an answer before advancing
+    // Center-return cooldown after an answer before advancing (requires real visible face in center!)
     if (this.phase === 'cooldown' && this.waitingCenterThen) {
-      if (side === 'center') {
+      if (faceFound && side === 'center') {
         this.centerHeldMs += dt;
         if (this.centerHeldMs >= CENTER_COOLDOWN_MS) {
           const nextFn = this.waitingCenterThen;
           this.waitingCenterThen = null;
           this.centerHeldMs = 0;
+          if (this.centerFallbackTimer) {
+            clearTimeout(this.centerFallbackTimer);
+            this.centerFallbackTimer = null;
+          }
           nextFn();
         }
       } else {
@@ -581,18 +603,16 @@ export class GameSessionRunner {
       return;
     }
 
-    if (this.phase !== 'listening' || !faceFound) {
+    if (this.phase !== 'listening') {
       return;
     }
 
-    // Ignore tilting toward an already-disabled wrong card
-    const targetCard =
-      side === 'left'
-        ? this.container.querySelector('#tilt-card-left')
-        : side === 'right'
-          ? this.container.querySelector('#tilt-card-right')
-          : null;
-    const effectiveSide = targetCard && targetCard.disabled ? 'center' : side;
+    if (!faceFound) {
+      if (this.dwellMs > 0) this._resetDwellVisuals();
+      return;
+    }
+
+    const effectiveSide = side;
 
     if (effectiveSide === 'left' || effectiveSide === 'right') {
       if (this.dwellSide !== effectiveSide) {
@@ -635,25 +655,30 @@ export class GameSessionRunner {
   _waitCenterThen(fn) {
     this.phase = 'cooldown';
     this.centerHeldMs = 0;
+    if (this.centerFallbackTimer) {
+      clearTimeout(this.centerFallbackTimer);
+      this.centerFallbackTimer = null;
+    }
     if (!cameraTilt.running) {
       this._later(fn, 1150);
       return;
     }
     this.waitingCenterThen = fn;
-    // Safety fallback so even if face drifts away during celebration, session never stalls
-    this._later(() => {
-      if (this.waitingCenterThen === fn) {
+    // Safety fallback if face drifts away during celebration so session never stalls permanently
+    this.centerFallbackTimer = setTimeout(() => {
+      this.centerFallbackTimer = null;
+      if (!this.destroyed && this.waitingCenterThen === fn) {
         this.waitingCenterThen = null;
         fn();
       }
-    }, 3200);
+    }, 4000);
   }
 
   async _submitSide(side) {
     if (this.phase !== 'listening' || this.destroyed) return;
     const round = this.rounds[this.currentIdx];
     const card = this.container.querySelector(side === 'left' ? '#tilt-card-left' : '#tilt-card-right');
-    if (!card || card.disabled) return;
+    if (!card) return;
 
     this._clearIdleTimers();
     this._resetDwellVisuals();
@@ -683,11 +708,10 @@ export class GameSessionRunner {
       this.phase = 'cooldown';
 
       card.classList.add('is-wrong');
-      card.disabled = true;
       sound.playRetry();
 
       if (this.missesThisRound >= 2) {
-        // Model answer gently so a 4yo child NEVER gets stuck without touching the computer
+        // Model answer gently so a 4yo child NEVER gets stuck if they lean the same wrong side twice
         const rightSide = round.correctSide;
         const rightCard = this.container.querySelector(rightSide === 'left' ? '#tilt-card-left' : '#tilt-card-right');
         if (rightCard) rightCard.classList.add('is-correct');

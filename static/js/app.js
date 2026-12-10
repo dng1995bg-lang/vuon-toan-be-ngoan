@@ -753,7 +753,11 @@ function renderPlayView(root) {
           issuer_name: TEACHER_SIGNATURE,
           cert_theme: topic.certTheme,
         });
+        if (state.view !== 'play' || state.runner !== runner || state.activeChildId !== child.id) {
+          return;
+        }
         await loadChildDashboard(child.id);
+        if (state.view !== 'play' || state.runner !== runner) return;
 
         if (res.certificate) {
           openCertificateModal({

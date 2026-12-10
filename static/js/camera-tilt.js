@@ -49,6 +49,9 @@ export class CameraTiltController {
     this.landmarker = null;
     this.landmarkerLoading = false;
     this.lastFrameTs = 0;
+    this.startSeq = 0;
+    this.calTimerId = null;
+    this.calMode = null;
 
     // Signal filtering state
     const savedBase = Number(localStorage.getItem(CAL_STORAGE_KEY));
@@ -106,9 +109,11 @@ export class CameraTiltController {
       return false;
     }
 
+    const mySeq = ++this.startSeq;
     this._setStatus('starting');
+    let nextStream;
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      nextStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
           width: { ideal: 640 },
@@ -118,16 +123,37 @@ export class CameraTiltController {
         audio: false,
       });
     } catch {
-      this.mode = 'denied';
-      this._setStatus('denied');
+      if (mySeq === this.startSeq) {
+        this.mode = 'denied';
+        this._setStatus('denied');
+      }
       return false;
     }
 
+    // If stop() or a newer start() happened while waiting for camera permission, release tracks immediately
+    if (mySeq !== this.startSeq) {
+      nextStream.getTracks().forEach((t) => t.stop());
+      return false;
+    }
+
+    this.stream = nextStream;
     if (this.videoEl) {
       this.videoEl.srcObject = this.stream;
       this.videoEl.muted = true;
       this.videoEl.playsInline = true;
       await this.videoEl.play().catch(() => {});
+    }
+    if (mySeq !== this.startSeq) {
+      if (this.stream === nextStream) {
+        this.stream.getTracks().forEach((t) => t.stop());
+        this.stream = null;
+      }
+      return false;
+    }
+
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
     }
 
     // Prepare tiny offscreen canvas for instant zero-dependency centroid fallback
@@ -161,7 +187,15 @@ export class CameraTiltController {
   }
 
   stop() {
+    this.startSeq += 1;
     this.running = false;
+    this.calibrating = false;
+    this.calMode = null;
+    this.calSamples = [];
+    if (this.calTimerId) {
+      clearTimeout(this.calTimerId);
+      this.calTimerId = null;
+    }
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -173,11 +207,18 @@ export class CameraTiltController {
     if (this.videoEl) {
       this.videoEl.srcObject = null;
     }
+    this.recentAngles = [];
+    this.emaDeg = 0;
+    this.currentSide = 'center';
     this.mode = 'off';
     this._setStatus('idle');
   }
 
   calibrate(durationMs = 1500) {
+    if (this.calTimerId) {
+      clearTimeout(this.calTimerId);
+      this.calTimerId = null;
+    }
     return new Promise((resolve) => {
       if (!this.running) {
         this.baselineDeg = 0;
@@ -185,18 +226,25 @@ export class CameraTiltController {
         resolve(0);
         return;
       }
+      const seq = this.startSeq;
+      const modeAtStart = this.mode;
       this.calibrating = true;
+      this.calMode = modeAtStart;
       this.calSamples = [];
-      setTimeout(() => {
+      this.calTimerId = setTimeout(() => {
+        this.calTimerId = null;
         this.calibrating = false;
-        if (this.calSamples.length >= 3) {
-          if (this.mode === 'mediapipe') {
+        // Only apply samples if session didn't stop and detector mode did not change mid-calibration
+        if (seq === this.startSeq && this.running && this.mode === modeAtStart && this.calSamples.length >= 3) {
+          if (modeAtStart === 'mediapipe') {
             this.baselineDeg = median(this.calSamples);
             localStorage.setItem(CAL_STORAGE_KEY, this.baselineDeg.toFixed(2));
           } else {
             this.baselineCx = median(this.calSamples);
           }
         }
+        this.calMode = null;
+        this.calSamples = [];
         this.recentAngles = [];
         this.emaDeg = 0;
         this.currentSide = 'center';
@@ -228,6 +276,13 @@ export class CameraTiltController {
       if (this.running) {
         this.mode = 'mediapipe';
         this.recentAngles = [];
+        this.emaDeg = 0;
+        this.currentSide = 'center';
+        // Discard any Canvas calibration samples if upgrading mid-calibration
+        if (this.calibrating && this.calMode !== 'mediapipe') {
+          this.calMode = 'mediapipe';
+          this.calSamples = [];
+        }
         this._setStatus('ready');
       }
     } catch {
@@ -251,15 +306,14 @@ export class CameraTiltController {
       // Landmark 263 = subject's left eye outer corner (larger x in raw unmirrored frame)
       const pR = lm[33];
       const pL = lm[263];
-      const dx = pL.x - pR.x;
-      const dy = pL.y - pR.y;
-      if (Math.hypot(dx, dy) < 0.03) return null;
-      // In raw webcam frame:
-      // - Subject tilts head to THEIR LEFT (appears tilting LEFT on mirrored preview):
-      //   left eye (pL) moves DOWN (larger y) => dy > 0 => rawDeg > 0.
-      // We return negative = LEFT, positive = RIGHT for intuitive UI mapping!
+      // Multiply by actual video pixel dimensions so roll angle is true geometric degrees (not stretched by 4:3/16:9 aspect ratio)
+      const vw = this.videoEl.videoWidth || 640;
+      const vh = this.videoEl.videoHeight || 480;
+      const dx = (pL.x - pR.x) * vw;
+      const dy = (pL.y - pR.y) * vh;
+      if (Math.hypot(dx, dy) < 16) return null;
       const rawDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-      if (this.calibrating) this.calSamples.push(rawDeg);
+      if (this.calibrating && this.calMode === 'mediapipe') this.calSamples.push(rawDeg);
       const deg = -(rawDeg - this.baselineDeg);
       return { deg, faceFound: true };
     } catch {
@@ -296,7 +350,7 @@ export class CameraTiltController {
     }
     if (count < 28) return { deg: 0, faceFound: false };
     const cxNorm = sumX / count / w;
-    if (this.calibrating) this.calSamples.push(cxNorm);
+    if (this.calibrating && this.calMode === 'centroid') this.calSamples.push(cxNorm);
 
     // Mirrored view: moving head to user's LEFT moves raw cxNorm to the RIGHT (> baselineCx)
     const offset = this.baselineCx - cxNorm;
