@@ -1,0 +1,524 @@
+/**
+ * Custom Hand-Crafted SVG Illustration Library for Preschool Math (4-5yo).
+ * Crisp vector mascots, fruits, shapes, size props, time scenes, clocks, flowers & Phiếu Bé Ngoan certificates.
+ */
+
+import { CERT_THEMES, formatDateVN } from './curriculum.js';
+
+function esc(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export const SHAPE_COLORS = {
+  red: { fill: '#FF5C5C', stroke: '#C82D2D', name: 'đỏ' },
+  blue: { fill: '#2E9BFF', stroke: '#1269BE', name: 'xanh dương' },
+  yellow: { fill: '#FFD028', stroke: '#CC9200', name: 'vàng' },
+  green: { fill: '#28C77B', stroke: '#158C52', name: 'xanh lá' },
+  purple: { fill: '#9470FA', stroke: '#623CD6', name: 'tím' },
+  orange: { fill: '#FF8D3B', stroke: '#CC5B0F', name: 'cam' },
+};
+
+export function renderShapeSvg(shape, colorKey = 'red', size = 64, opts = {}) {
+  const c = SHAPE_COLORS[colorKey] || SHAPE_COLORS.red;
+  const fill = opts.silhouette ? '#26324D' : c.fill;
+  const stroke = opts.silhouette ? '#1A2338' : c.stroke;
+  const shine = opts.silhouette ? '' : '<circle cx="24" cy="22" r="4" fill="#FFF" opacity="0.45"/>';
+  let body = '';
+  switch (shape) {
+    case 'circle':
+      body = `<circle cx="32" cy="32" r="24" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>${shine}`;
+      break;
+    case 'square':
+      body = `<rect x="10" y="10" width="44" height="44" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>${shine}`;
+      break;
+    case 'triangle':
+      body = `<polygon points="32,7 57,54 7,54" stroke-linejoin="round" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>`;
+      break;
+    case 'star':
+      body = `<polygon points="32,6 39,22 57,24 43,36 47,54 32,45 17,54 21,36 7,24 25,22" stroke-linejoin="round" fill="${fill}" stroke="${stroke}" stroke-width="3"/>`;
+      break;
+    case 'heart':
+      body = `<path d="M32 54 C14 42 7 31 7 21 C7 13 13 8 20 8 C25 8 29 11 32 15 C35 11 39 8 44 8 C51 8 57 13 57 21 C57 31 50 42 32 54 Z" fill="${fill}" stroke="${stroke}" stroke-width="3"/>`;
+      break;
+    case 'diamond':
+      body = `<polygon points="32,6 56,32 32,58 8,32" stroke-linejoin="round" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>`;
+      break;
+    case 'rect':
+      body = `<rect x="6" y="16" width="52" height="32" rx="7" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>${shine}`;
+      break;
+    default:
+      body = `<circle cx="32" cy="32" r="24" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>`;
+  }
+  const face = opts.cute && !opts.silhouette
+    ? `<circle cx="25" cy="31" r="2.3" fill="#232B3E"/><circle cx="39" cy="31" r="2.3" fill="#232B3E"/><path d="M27 38 Q32 42 37 38" fill="none" stroke="#232B3E" stroke-width="2.2" stroke-linecap="round"/>`
+    : '';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">${body}${face}</svg>`;
+}
+
+export function renderIconSvg(key, size = 56) {
+  const map = {
+    // ---- Cute Animals / Avatars ----
+    bear: `
+      <circle cx="17" cy="18" r="9" fill="#9C5D2F"/>
+      <circle cx="47" cy="18" r="9" fill="#9C5D2F"/>
+      <circle cx="17" cy="18" r="4.8" fill="#F4C294"/>
+      <circle cx="47" cy="18" r="4.8" fill="#F4C294"/>
+      <circle cx="32" cy="35" r="21" fill="#B5723F"/>
+      <ellipse cx="32" cy="41" rx="12" ry="9" fill="#FCE2C4"/>
+      <circle cx="24" cy="31" r="2.8" fill="#26180F"/><circle cx="25" cy="30" r="1" fill="#FFF"/>
+      <circle cx="40" cy="31" r="2.8" fill="#26180F"/><circle cx="41" cy="30" r="1" fill="#FFF"/>
+      <circle cx="18" cy="38" r="3.2" fill="#FF8FA3" opacity="0.55"/>
+      <circle cx="46" cy="38" r="3.2" fill="#FF8FA3" opacity="0.55"/>
+      <ellipse cx="32" cy="37.5" rx="3.8" ry="2.6" fill="#3D2212"/>
+      <path d="M27 43 Q32 47 37 43" fill="none" stroke="#3D2212" stroke-width="2.2" stroke-linecap="round"/>`,
+    bunny: `
+      <ellipse cx="22" cy="17" rx="6.5" ry="15" transform="rotate(-10 22 17)" fill="#FFF5F8" stroke="#E8C2D2" stroke-width="2"/>
+      <ellipse cx="22" cy="18" rx="3.4" ry="10" transform="rotate(-10 22 18)" fill="#FFA8C5"/>
+      <ellipse cx="42" cy="17" rx="6.5" ry="15" transform="rotate(10 42 17)" fill="#FFF5F8" stroke="#E8C2D2" stroke-width="2"/>
+      <ellipse cx="42" cy="18" rx="3.4" ry="10" transform="rotate(10 42 18)" fill="#FFA8C5"/>
+      <circle cx="32" cy="39" r="19" fill="#FFFFFF" stroke="#E8C2D2" stroke-width="2"/>
+      <circle cx="25" cy="36" r="2.8" fill="#261C2E"/><circle cx="26" cy="35" r="1" fill="#FFF"/>
+      <circle cx="39" cy="36" r="2.8" fill="#261C2E"/><circle cx="40" cy="35" r="1" fill="#FFF"/>
+      <circle cx="19" cy="42" r="3.5" fill="#FFB3CE" opacity="0.7"/>
+      <circle cx="45" cy="42" r="3.5" fill="#FFB3CE" opacity="0.7"/>
+      <polygon points="32,43 29,39.5 35,39.5" fill="#FF6B9D"/>
+      <path d="M28 46 Q32 49.5 36 46" fill="none" stroke="#7A4B63" stroke-width="2" stroke-linecap="round"/>`,
+    cat: `
+      <polygon points="14,29 16,10 30,22" fill="#FF9E44" stroke="#DC761C" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="50,29 48,10 34,22" fill="#FF9E44" stroke="#DC761C" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="17,25 18,15 26,22" fill="#FFD0B0"/>
+      <polygon points="47,25 46,15 38,22" fill="#FFD0B0"/>
+      <circle cx="32" cy="37" r="19.5" fill="#FFA94D" stroke="#DC761C" stroke-width="2"/>
+      <ellipse cx="32" cy="43" rx="10" ry="7.5" fill="#FFF2E0"/>
+      <circle cx="24.5" cy="34" r="2.8" fill="#2A1F18"/><circle cx="39.5" cy="34" r="2.8" fill="#2A1F18"/>
+      <polygon points="32,41 29,38 35,38" fill="#FF6B6B"/>
+      <path d="M27 44 Q32 48 37 44" fill="none" stroke="#5C3A21" stroke-width="2" stroke-linecap="round"/>
+      <path d="M11 38 L20 39 M11 43 L20 42 M53 38 L44 39 M53 43 L44 42" stroke="#9C561E" stroke-width="1.8" stroke-linecap="round"/>`,
+    fox: `
+      <polygon points="12,32 15,9 30,22" fill="#FF7833"/>
+      <polygon points="52,32 49,9 34,22" fill="#FF7833"/>
+      <polygon points="16,26 17,15 26,22" fill="#FFE0C2"/>
+      <polygon points="48,26 47,15 38,22" fill="#FFE0C2"/>
+      <path d="M12 34 C12 21 21 17 32 17 C43 17 52 21 52 34 C52 47 41 55 32 55 C23 55 12 47 12 34 Z" fill="#FF7833"/>
+      <path d="M13 38 Q22 36 32 55 Q20 53 13 38 Z" fill="#FFF7EE"/>
+      <path d="M51 38 Q42 36 32 55 Q44 53 51 38 Z" fill="#FFF7EE"/>
+      <circle cx="24" cy="34" r="2.8" fill="#261A14"/><circle cx="40" cy="34" r="2.8" fill="#261A14"/>
+      <circle cx="32" cy="44" r="3.4" fill="#261A14"/>`,
+    owl: `
+      <ellipse cx="32" cy="36" rx="20" ry="21" fill="#8C6FF7"/>
+      <polygon points="14,22 15,11 25,18" fill="#6F4EE0"/>
+      <polygon points="50,22 49,11 39,18" fill="#6F4EE0"/>
+      <ellipse cx="32" cy="46" rx="12" ry="9" fill="#E9E2FF"/>
+      <circle cx="23.5" cy="31" r="8.5" fill="#FFFFFF" stroke="#6F4EE0" stroke-width="2"/>
+      <circle cx="40.5" cy="31" r="8.5" fill="#FFFFFF" stroke="#6F4EE0" stroke-width="2"/>
+      <circle cx="24.5" cy="31" r="4" fill="#231942"/><circle cx="26" cy="29.5" r="1.4" fill="#FFF"/>
+      <circle cx="39.5" cy="31" r="4" fill="#231942"/><circle cx="41" cy="29.5" r="1.4" fill="#FFF"/>
+      <polygon points="32,42 28,36 36,36" fill="#FFB800"/>`,
+    frog: `
+      <circle cx="20" cy="19" r="9" fill="#34D37C"/>
+      <circle cx="44" cy="19" r="9" fill="#34D37C"/>
+      <circle cx="20" cy="19" r="5.5" fill="#FFF"/>
+      <circle cx="44" cy="19" r="5.5" fill="#FFF"/>
+      <circle cx="20" cy="19" r="2.8" fill="#182C25"/>
+      <circle cx="44" cy="19" r="2.8" fill="#182C25"/>
+      <ellipse cx="32" cy="38" rx="23" ry="18" fill="#34D37C"/>
+      <ellipse cx="32" cy="44" rx="15" ry="9" fill="#C7F9CC"/>
+      <circle cx="16" cy="38" r="3.4" fill="#FF8FA3" opacity="0.6"/>
+      <circle cx="48" cy="38" r="3.4" fill="#FF8FA3" opacity="0.6"/>
+      <path d="M22 39 Q32 47 42 39" fill="none" stroke="#145A32" stroke-width="2.6" stroke-linecap="round"/>`,
+    duck: `
+      <circle cx="32" cy="34" r="20" fill="#FFD93D"/>
+      <path d="M27 14 Q32 8 36 14" fill="none" stroke="#F4B400" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="24" cy="31" r="2.8" fill="#262015"/><circle cx="25" cy="30" r="1" fill="#FFF"/>
+      <circle cx="40" cy="31" r="2.8" fill="#262015"/><circle cx="41" cy="30" r="1" fill="#FFF"/>
+      <ellipse cx="32" cy="40" rx="8.5" ry="5" fill="#FF8A2B" stroke="#D96200" stroke-width="1.5"/>
+      <circle cx="17" cy="37" r="3.2" fill="#FF8FA3" opacity="0.5"/>
+      <circle cx="47" cy="37" r="3.2" fill="#FF8FA3" opacity="0.5"/>`,
+    bee: `
+      <ellipse cx="22" cy="18" rx="9" ry="6" transform="rotate(-24 22 18)" fill="#E0F7FF" stroke="#8AD3F5" stroke-width="2"/>
+      <ellipse cx="42" cy="18" rx="9" ry="6" transform="rotate(24 42 18)" fill="#E0F7FF" stroke="#8AD3F5" stroke-width="2"/>
+      <ellipse cx="32" cy="37" rx="19" ry="16" fill="#FFD43B" stroke="#D99B00" stroke-width="2"/>
+      <path d="M16 32 H48 M16 42 H48" stroke="#3B2B13" stroke-width="4.5"/>
+      <circle cx="25" cy="35" r="2.5" fill="#22190B"/><circle cx="39" cy="35" r="2.5" fill="#22190B"/>
+      <path d="M28 45 Q32 48 36 45" fill="none" stroke="#3B2B13" stroke-width="2" stroke-linecap="round"/>`,
+
+    // ---- Counting Objects, Fruits, Vehicles, Nature ----
+    apple: `
+      <path d="M32 18 C32 11 38 8 42 10" fill="none" stroke="#7A4B22" stroke-width="3.5" stroke-linecap="round"/>
+      <ellipse cx="40" cy="14" rx="7" ry="4" transform="rotate(-20 40 14)" fill="#34C759"/>
+      <path d="M32 20 C22 14 11 22 12 35 C13 48 22 57 32 54 C42 57 51 48 52 35 C53 22 42 14 32 20 Z" fill="#FF4D5A" stroke="#C92A38" stroke-width="2.5"/>
+      <ellipse cx="22" cy="30" rx="4" ry="8" transform="rotate(-18 22 30)" fill="#FFF" opacity="0.35"/>`,
+    strawberry: `
+      <path d="M32 56 C18 48 13 33 17 23 C20 17 44 17 47 23 C51 33 46 48 32 56 Z" fill="#FF4769" stroke="#C72546" stroke-width="2.5"/>
+      <path d="M20 21 Q26 14 32 20 Q38 14 44 21 L38 25 L32 22 L26 25 Z" fill="#2AC769"/>
+      <circle cx="25" cy="31" r="1.8" fill="#FFE66D"/><circle cx="33" cy="33" r="1.8" fill="#FFE66D"/><circle cx="40" cy="30" r="1.8" fill="#FFE66D"/>
+      <circle cx="28" cy="42" r="1.8" fill="#FFE66D"/><circle cx="36" cy="42" r="1.8" fill="#FFE66D"/><circle cx="32" cy="49" r="1.8" fill="#FFE66D"/>`,
+    orange: `
+      <circle cx="32" cy="35" r="21" fill="#FF981A" stroke="#D97200" stroke-width="2.5"/>
+      <ellipse cx="38" cy="14" rx="7" ry="4" transform="rotate(-18 38 14)" fill="#2AC769"/>
+      <path d="M32 15 V9" stroke="#6E441E" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="23" cy="27" r="3.5" fill="#FFF" opacity="0.35"/>`,
+    banana: `
+      <path d="M14 44 C18 54 44 54 52 24 C54 17 49 11 45 14 C44 28 33 41 16 39 C12 39 12 42 14 44 Z" fill="#FFE03B" stroke="#D9A700" stroke-width="2.5"/>
+      <path d="M47 12 L50 9" stroke="#7A4F1E" stroke-width="3.5" stroke-linecap="round"/>`,
+    cupcake: `
+      <path d="M16 36 H48 L43 56 H21 Z" fill="#FFB347" stroke="#D9821E" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M24 36 L26 55 M32 36 V55 M40 36 L38 55" stroke="#E5952E" stroke-width="2"/>
+      <path d="M13 36 C12 24 22 18 32 18 C42 18 52 24 51 36 Z" fill="#FF7EB3" stroke="#D64C88" stroke-width="2.5"/>
+      <circle cx="32" cy="15" r="5.5" fill="#FF4757"/>
+      <circle cx="24" cy="28" r="2" fill="#FFF475"/><circle cx="39" cy="28" r="2" fill="#70D6FF"/><circle cx="32" cy="31" r="2" fill="#FFF"/>`,
+    candy: `
+      <polygon points="8,24 20,32 8,40" fill="#FF6B9D" stroke="#D43F73" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="56,24 44,32 56,40" fill="#FF6B9D" stroke="#D43F73" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="32" cy="32" r="15" fill="#FF85B3" stroke="#D43F73" stroke-width="2.5"/>
+      <path d="M23 23 Q32 32 41 41 M23 41 Q32 32 41 23" stroke="#FFF" stroke-width="3" opacity="0.7" stroke-linecap="round"/>`,
+    star_gold: `
+      <polygon points="32,6 39,22 57,24 44,36 47,54 32,45 17,54 20,36 7,24 25,22" fill="#FFD43B" stroke="#E09B00" stroke-width="2.8" stroke-linejoin="round"/>
+      <circle cx="26" cy="30" r="2.2" fill="#5A3900"/><circle cx="38" cy="30" r="2.2" fill="#5A3900"/>
+      <path d="M28 36 Q32 40 36 36" fill="none" stroke="#5A3900" stroke-width="2" stroke-linecap="round"/>`,
+    rose: `
+      <path d="M32 38 V58" stroke="#1E9E5A" stroke-width="4" stroke-linecap="round"/>
+      <ellipse cx="24" cy="49" rx="7" ry="4" transform="rotate(-24 24 49)" fill="#2ECC71"/>
+      <ellipse cx="40" cy="47" rx="7" ry="4" transform="rotate(24 40 47)" fill="#2ECC71"/>
+      <circle cx="32" cy="24" r="15" fill="#FF4D79" stroke="#C81E4B" stroke-width="2.2"/>
+      <circle cx="32" cy="24" r="10" fill="#FF7498"/>
+      <path d="M27 24 C27 19 37 19 37 24 C37 28 29 29 29 24 C29 22 34 22 34 24" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"/>`,
+    butterfly: `
+      <ellipse cx="19" cy="26" rx="13" ry="11" fill="#4DB8FF" stroke="#1976D2" stroke-width="2"/>
+      <ellipse cx="45" cy="26" rx="13" ry="11" fill="#4DB8FF" stroke="#1976D2" stroke-width="2"/>
+      <ellipse cx="21" cy="41" rx="9" ry="8" fill="#80D4FF" stroke="#1976D2" stroke-width="2"/>
+      <ellipse cx="43" cy="41" rx="9" ry="8" fill="#80D4FF" stroke="#1976D2" stroke-width="2"/>
+      <ellipse cx="32" cy="34" rx="4" ry="15" fill="#3B2E5A"/>
+      <path d="M30 20 Q25 11 22 13 M34 20 Q39 11 42 13" fill="none" stroke="#3B2E5A" stroke-width="2" stroke-linecap="round"/>`,
+    fish: `
+      <polygon points="44,32 58,20 58,44" fill="#FF8C42" stroke="#D46016" stroke-width="2" stroke-linejoin="round"/>
+      <ellipse cx="28" cy="32" rx="19" ry="14" fill="#FFB347" stroke="#D46016" stroke-width="2.5"/>
+      <circle cx="19" cy="29" r="3" fill="#FFF"/><circle cx="18.5" cy="29" r="1.6" fill="#1F2937"/>
+      <path d="M29 21 Q33 32 29 43" fill="none" stroke="#FFF" stroke-width="3" opacity="0.65"/>`,
+    car: `
+      <rect x="8" y="30" width="48" height="16" rx="7" fill="#3B9BFF" stroke="#1668C4" stroke-width="2.5"/>
+      <path d="M18 30 L24 18 H42 L48 30 Z" fill="#6EC1FF" stroke="#1668C4" stroke-width="2.5" stroke-linejoin="round"/>
+      <circle cx="20" cy="47" r="7" fill="#2A344B"/><circle cx="20" cy="47" r="3" fill="#CBD5E1"/>
+      <circle cx="44" cy="47" r="7" fill="#2A344B"/><circle cx="44" cy="47" r="3" fill="#CBD5E1"/>`,
+    balloon: `
+      <path d="M32 45 Q30 53 34 59" fill="none" stroke="#8C99B0" stroke-width="2.2" stroke-linecap="round"/>
+      <ellipse cx="32" cy="26" rx="17" ry="20" fill="#FF5C8A" stroke="#CC2B5E" stroke-width="2.5"/>
+      <polygon points="32,45 28,49 36,49" fill="#FF5C8A"/>
+      <ellipse cx="24" cy="20" rx="4" ry="7" transform="rotate(-18 24 20)" fill="#FFF" opacity="0.4"/>`,
+    sun: `
+      <g stroke="#FFA600" stroke-width="3.5" stroke-linecap="round">
+        <line x1="32" y1="5" x2="32" y2="12"/><line x1="32" y1="52" x2="32" y2="59"/>
+        <line x1="5" y1="32" x2="12" y2="32"/><line x1="52" y1="32" x2="59" y2="32"/>
+        <line x1="13" y1="13" x2="18" y2="18"/><line x1="46" y1="46" x2="51" y2="51"/>
+        <line x1="51" y1="13" x2="46" y2="18"/><line x1="18" y1="46" x2="13" y2="51"/>
+      </g>
+      <circle cx="32" cy="32" r="16" fill="#FFD43B" stroke="#F09800" stroke-width="2.5"/>
+      <circle cx="27" cy="30" r="2" fill="#5A3900"/><circle cx="37" cy="30" r="2" fill="#5A3900"/>
+      <path d="M27 36 Q32 40 37 36" fill="none" stroke="#5A3900" stroke-width="2" stroke-linecap="round"/>`,
+    rainbow: `
+      <path d="M10 46 A22 22 0 0 1 54 46" fill="none" stroke="#FF5C5C" stroke-width="5" stroke-linecap="round"/>
+      <path d="M15 46 A17 17 0 0 1 49 46" fill="none" stroke="#FFD028" stroke-width="5" stroke-linecap="round"/>
+      <path d="M20 46 A12 12 0 0 1 44 46" fill="none" stroke="#28C77B" stroke-width="5" stroke-linecap="round"/>
+      <path d="M25 46 A7 7 0 0 1 39 46" fill="none" stroke="#2E9BFF" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="14" cy="48" r="6" fill="#FFF" stroke="#D5E4F7" stroke-width="2"/>
+      <circle cx="50" cy="48" r="6" fill="#FFF" stroke="#D5E4F7" stroke-width="2"/>`,
+    rocket: `
+      <path d="M32 7 C43 16 45 31 42 44 H22 C19 31 21 16 32 7 Z" fill="#FFFFFF" stroke="#3B82F6" stroke-width="2.5"/>
+      <path d="M22 33 L12 44 L22 44 Z" fill="#FF6B6B"/>
+      <path d="M42 33 L52 44 L42 44 Z" fill="#FF6B6B"/>
+      <circle cx="32" cy="26" r="6" fill="#70D6FF" stroke="#1D4ED8" stroke-width="2"/>
+      <path d="M27 45 L32 57 L37 45 Z" fill="#FFB800"/>`,
+    crown: `
+      <path d="M10 46 L14 20 L25 32 L32 16 L39 32 L50 20 L54 46 Z" fill="#FFD43B" stroke="#D98B00" stroke-width="2.5" stroke-linejoin="round"/>
+      <rect x="10" y="45" width="44" height="8" rx="3" fill="#FFB000" stroke="#D98B00" stroke-width="2"/>
+      <circle cx="32" cy="14" r="3.2" fill="#FF4D79"/><circle cx="14" cy="18" r="2.8" fill="#2E9BFF"/><circle cx="50" cy="18" r="2.8" fill="#25C27A"/>`,
+    train: `
+      <rect x="10" y="24" width="38" height="22" rx="6" fill="#FF6B6B" stroke="#C92A2A" stroke-width="2.5"/>
+      <rect x="34" y="14" width="16" height="14" rx="4" fill="#FFD43B" stroke="#D99B00" stroke-width="2"/>
+      <rect x="16" y="15" width="7" height="10" rx="2" fill="#3B82F6"/>
+      <circle cx="20" cy="48" r="6" fill="#2B3448"/><circle cx="40" cy="48" r="6" fill="#2B3448"/>`,
+    clock_mini: `
+      <circle cx="32" cy="34" r="22" fill="#FFF" stroke="#2E9BFF" stroke-width="4"/>
+      <line x1="32" y1="34" x2="32" y2="19" stroke="#2E9BFF" stroke-width="3.2" stroke-linecap="round"/>
+      <line x1="32" y1="34" x2="43" y2="34" stroke="#FF5C5C" stroke-width="3.6" stroke-linecap="round"/>
+      <circle cx="32" cy="34" r="3" fill="#1F2A44"/>`,
+    giraffe_mini: `
+      <rect x="27" y="20" width="10" height="36" rx="5" fill="#FFD04C" stroke="#D99500" stroke-width="2"/>
+      <circle cx="32" cy="18" r="10" fill="#FFD04C" stroke="#D99500" stroke-width="2"/>
+      <line x1="27" y1="9" x2="25" y2="4" stroke="#A66624" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="37" y1="9" x2="39" y2="4" stroke="#A66624" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="29" cy="17" r="2" fill="#2A1C12"/><circle cx="35" cy="17" r="2" fill="#2A1C12"/>
+      <circle cx="31" cy="34" r="2.6" fill="#C97A2B"/><circle cx="34" cy="44" r="2.6" fill="#C97A2B"/>`,
+    trophy: `
+      <path d="M18 12 H46 V26 C46 35 40 40 32 40 C24 40 18 35 18 26 Z" fill="#FFD43B" stroke="#D98B00" stroke-width="2.5"/>
+      <path d="M18 16 H10 C10 26 14 30 18 29 M46 16 H54 C54 26 50 30 46 29" fill="none" stroke="#D98B00" stroke-width="3"/>
+      <rect x="28" y="40" width="8" height="9" fill="#F59E0B"/>
+      <rect x="20" y="49" width="24" height="6" rx="3" fill="#D97706"/>`,
+    unicorn: `
+      <polygon points="32,4 27,20 37,20" fill="#FFD43B" stroke="#E09B00" stroke-width="2"/>
+      <circle cx="32" cy="36" r="18" fill="#FFF" stroke="#E0C3FC" stroke-width="2.5"/>
+      <path d="M18 24 Q25 14 38 20" fill="none" stroke="#FF7EB3" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="25" cy="35" r="2.5" fill="#2B2140"/><circle cx="39" cy="35" r="2.5" fill="#2B2140"/>
+      <ellipse cx="32" cy="44" rx="9" ry="5" fill="#FFD6E8"/>`,
+    castle: `
+      <rect x="14" y="28" width="36" height="28" rx="3" fill="#C4B5FD" stroke="#7C3AED" stroke-width="2"/>
+      <rect x="10" y="18" width="12" height="38" fill="#DDD6FE" stroke="#7C3AED" stroke-width="2"/>
+      <rect x="42" y="18" width="12" height="38" fill="#DDD6FE" stroke="#7C3AED" stroke-width="2"/>
+      <polygon points="10,18 16,7 22,18" fill="#FF6B9D"/><polygon points="42,18 48,7 54,18" fill="#FF6B9D"/>
+      <path d="M26 56 V41 A6 6 0 0 1 38 41 V56 Z" fill="#7C3AED"/>`,
+    diamond: `
+      <polygon points="18,14 46,14 56,28 32,55 8,28" fill="#5EEAD4" stroke="#0D9488" stroke-width="2.5" stroke-linejoin="round"/>
+      <polyline points="8,28 56,28" stroke="#0D9488" stroke-width="2"/>
+      <polyline points="18,14 24,28 32,55 40,28 46,14" fill="none" stroke="#FFF" stroke-width="2" opacity="0.7"/>`,
+  };
+  const inner = map[key] || map.star_gold;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">${inner}</svg>`;
+}
+
+/**
+ * Hoa Bé Ngoan flower rating icon (filled vs empty).
+ */
+export function renderFlowerBadge(filled = true, size = 28) {
+  const petal = filled ? '#FF4D79' : '#E2E8F0';
+  const stroke = filled ? '#C81E4B' : '#CBD5E1';
+  const center = filled ? '#FFD43B' : '#F1F5F9';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true">
+    <g fill="${petal}" stroke="${stroke}" stroke-width="1.4">
+      <circle cx="20" cy="10" r="6.5"/>
+      <circle cx="29.5" cy="17" r="6.5"/>
+      <circle cx="26" cy="28" r="6.5"/>
+      <circle cx="14" cy="28" r="6.5"/>
+      <circle cx="10.5" cy="17" r="6.5"/>
+    </g>
+    <circle cx="20" cy="20" r="6" fill="${center}" stroke="${stroke}" stroke-width="1.3"/>
+  </svg>`;
+}
+
+/**
+ * Scalable Size Comparison SVG Props (strictly proportional for preschool measurement games).
+ */
+export function renderSizedProp(kind, scale = 1.0, color = '#25C27A') {
+  if (kind === 'tree') {
+    const h = Math.round(54 + scale * 86);
+    const w = Math.round(h * 0.72);
+    return `<svg width="${w}" height="${h}" viewBox="0 0 80 120" aria-hidden="true">
+      <rect x="33" y="92" width="14" height="24" rx="4" fill="#8B5A2B"/>
+      <polygon points="40,8 72,56 8,56" fill="${color}" stroke="#16794B" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="40,32 76,82 4,82" fill="${color}" stroke="#16794B" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="40,56 78,100 2,100" fill="${color}" stroke="#16794B" stroke-width="3" stroke-linejoin="round"/>
+    </svg>`;
+  }
+  if (kind === 'giraffe') {
+    const h = Math.round(58 + scale * 88);
+    const w = Math.round(h * 0.65);
+    return `<svg width="${w}" height="${h}" viewBox="0 0 80 130" aria-hidden="true">
+      <rect x="22" y="95" width="9" height="30" rx="4" fill="#F5B82E"/>
+      <rect x="46" y="95" width="9" height="30" rx="4" fill="#F5B82E"/>
+      <ellipse cx="38" cy="86" rx="22" ry="15" fill="#FFD04C" stroke="#C98A00" stroke-width="2.5"/>
+      <rect x="44" y="24" width="13" height="58" rx="6" fill="#FFD04C" stroke="#C98A00" stroke-width="2.5"/>
+      <circle cx="52" cy="22" r="12" fill="#FFD04C" stroke="#C98A00" stroke-width="2.5"/>
+      <circle cx="55" cy="20" r="2.3" fill="#2A1C12"/>
+      <circle cx="34" cy="84" r="4" fill="#C47420"/><circle cx="48" cy="54" r="3.5" fill="#C47420"/>
+    </svg>`;
+  }
+  if (kind === 'pencil') {
+    const w = Math.round(78 + scale * 135);
+    return `<svg width="${w}" height="40" viewBox="0 0 220 40" preserveAspectRatio="none" aria-hidden="true">
+      <rect x="6" y="8" width="22" height="24" rx="5" fill="#FF8FA3" stroke="#C84660" stroke-width="2.5"/>
+      <rect x="28" y="8" width="144" height="24" fill="${color}" stroke="#334155" stroke-width="2.5"/>
+      <polygon points="172,8 212,20 172,32" fill="#FDE6B1" stroke="#334155" stroke-width="2.5" stroke-linejoin="round"/>
+      <polygon points="198,15 212,20 198,25" fill="#1F2937"/>
+    </svg>`;
+  }
+  if (kind === 'ball') {
+    const d = Math.round(44 + scale * 66);
+    return `<svg width="${d}" height="${d}" viewBox="0 0 80 80" aria-hidden="true">
+      <circle cx="40" cy="40" r="35" fill="${color}" stroke="#1E293B" stroke-width="3"/>
+      <path d="M12 24 Q40 42 68 24" fill="none" stroke="#FFF" stroke-width="5" opacity="0.65"/>
+      <circle cx="28" cy="24" r="7" fill="#FFF" opacity="0.4"/>
+    </svg>`;
+  }
+  // Bear scaled
+  const d = Math.round(52 + scale * 70);
+  return renderIconSvg('bear', d);
+}
+
+/**
+ * Illustrated Time-of-Day & Daily Routine Scenes.
+ */
+export function renderTimeScene(sceneKey, width = 180, height = 118) {
+  const scenes = {
+    morning: `
+      <rect width="180" height="118" rx="18" fill="#C7ECFF"/>
+      <circle cx="48" cy="76" r="24" fill="#FFD43B"/>
+      <path d="M0 78 Q90 62 180 82 L180 118 L0 118 Z" fill="#63D471"/>
+      <circle cx="132" cy="34" r="14" fill="#FFF"/><circle cx="146" cy="38" r="11" fill="#FFF"/>
+      <text x="90" y="106" text-anchor="middle" font-size="14" font-weight="800" fill="#14532D">Mặt trời mọc</text>`,
+    noon: `
+      <rect width="180" height="118" rx="18" fill="#7CC8FF"/>
+      <circle cx="90" cy="34" r="20" fill="#FFCA28" stroke="#FF9800" stroke-width="3"/>
+      <path d="M0 84 Q90 76 180 84 L180 118 L0 118 Z" fill="#43B968"/>
+      <text x="90" y="106" text-anchor="middle" font-size="14" font-weight="800" fill="#FFF">Nắng đứng bóng</text>`,
+    afternoon: `
+      <rect width="180" height="118" rx="18" fill="#FFB37B"/>
+      <circle cx="138" cy="74" r="22" fill="#FF6B4A"/>
+      <path d="M0 82 Q90 70 180 84 L180 118 L0 118 Z" fill="#4F9D69"/>
+      <circle cx="48" cy="34" r="12" fill="#FFE8D6"/><circle cx="62" cy="38" r="10" fill="#FFE8D6"/>
+      <text x="90" y="106" text-anchor="middle" font-size="14" font-weight="800" fill="#FFF">Hoàng hôn chiều</text>`,
+    night: `
+      <rect width="180" height="118" rx="18" fill="#1F2E5A"/>
+      <path d="M58 24 A20 20 0 1 0 78 52 A15 15 0 1 1 58 24 Z" fill="#FFE566"/>
+      <circle cx="118" cy="28" r="3" fill="#FFF"/><circle cx="144" cy="46" r="2.5" fill="#FFE566"/>
+      <circle cx="102" cy="54" r="2.2" fill="#FFF"/><circle cx="28" cy="42" r="2.5" fill="#FFF"/>
+      <path d="M0 86 Q90 78 180 88 L180 118 L0 118 Z" fill="#2A406F"/>
+      <text x="90" y="106" text-anchor="middle" font-size="14" font-weight="800" fill="#E2E8F0">Trăng &amp; Sao</text>`,
+
+    // Story sequence scenes
+    seed: `<rect width="180" height="118" rx="18" fill="#E9F9FF"/><rect y="78" width="180" height="40" fill="#A66D3B"/><ellipse cx="90" cy="86" rx="14" ry="9" fill="#6E401A"/><text x="90" y="34" text-anchor="middle" font-size="15" font-weight="800" fill="#1F2A44">Gieo hạt giống</text>`,
+    sprout: `<rect width="180" height="118" rx="18" fill="#E9F9FF"/><rect y="82" width="180" height="36" fill="#A66D3B"/><path d="M90 84 V56" stroke="#22A858" stroke-width="5" stroke-linecap="round"/><ellipse cx="78" cy="58" rx="12" ry="7" transform="rotate(-24 78 58)" fill="#34D37C"/><ellipse cx="102" cy="58" rx="12" ry="7" transform="rotate(24 102 58)" fill="#34D37C"/><text x="90" y="30" text-anchor="middle" font-size="15" font-weight="800" fill="#1F2A44">Nảy cây mầm</text>`,
+    bloom: `<rect width="180" height="118" rx="18" fill="#E9F9FF"/><rect y="86" width="180" height="32" fill="#63C76A"/><path d="M90 88 V52" stroke="#1E9E5A" stroke-width="5"/><circle cx="90" cy="42" r="14" fill="#FF5DA2"/><circle cx="90" cy="42" r="7" fill="#FFD43B"/><text x="90" y="22" text-anchor="middle" font-size="14" font-weight="800" fill="#1F2A44">Hoa nở rực rỡ</text>`,
+
+    egg: `<rect width="180" height="118" rx="18" fill="#FFF7E0"/><ellipse cx="90" cy="70" rx="22" ry="28" fill="#FFF" stroke="#D9A86C" stroke-width="3"/><text x="90" y="26" text-anchor="middle" font-size="15" font-weight="800" fill="#5A3900">Quả trứng tròn</text>`,
+    crack: `<rect width="180" height="118" rx="18" fill="#FFF7E0"/><ellipse cx="90" cy="72" rx="22" ry="26" fill="#FFF" stroke="#D9A86C" stroke-width="3"/><polyline points="71,68 82,60 90,72 99,60 110,68" fill="none" stroke="#7A4F1E" stroke-width="3"/><text x="90" y="26" text-anchor="middle" font-size="15" font-weight="800" fill="#5A3900">Trứng tách vỏ</text>`,
+    chick: `<rect width="180" height="118" rx="18" fill="#FFF7E0"/><circle cx="90" cy="70" r="22" fill="#FFD93D" stroke="#E09B00" stroke-width="2.5"/><circle cx="83" cy="66" r="2.6" fill="#222"/><circle cx="97" cy="66" r="2.6" fill="#222"/><polygon points="90,77 85,72 95,72" fill="#FF7B00"/><text x="90" y="26" text-anchor="middle" font-size="15" font-weight="800" fill="#5A3900">Gà con chào đời</text>`,
+
+    dough: `<rect width="180" height="118" rx="18" fill="#FFF1F5"/><ellipse cx="90" cy="78" rx="34" ry="18" fill="#FDE6B1" stroke="#D4A359" stroke-width="3"/><text x="90" y="28" text-anchor="middle" font-size="15" font-weight="800" fill="#7A2444">Nhào bột bánh</text>`,
+    bake: `<rect width="180" height="118" rx="18" fill="#FFF1F5"/><rect x="52" y="44" width="76" height="54" rx="10" fill="#FF9E44" stroke="#C9640E" stroke-width="3"/><rect x="64" y="56" width="52" height="30" rx="6" fill="#FFE082"/><text x="90" y="28" text-anchor="middle" font-size="15" font-weight="800" fill="#7A2444">Nướng trong lò</text>`,
+    cake: `<rect width="180" height="118" rx="18" fill="#FFF1F5"/><rect x="58" y="64" width="64" height="32" rx="8" fill="#FF7EB3" stroke="#C93B77" stroke-width="2.5"/><rect x="87" y="44" width="6" height="20" fill="#3B82F6"/><circle cx="90" cy="40" r="5" fill="#FFB800"/><text x="90" y="26" text-anchor="middle" font-size="15" font-weight="800" fill="#7A2444">Bánh thơm ngon</text>`,
+  };
+  const inner = scenes[sceneKey] || scenes.morning;
+  return `<svg width="${width}" height="${height}" viewBox="0 0 180 118" aria-hidden="true">${inner}</svg>`;
+}
+
+/**
+ * Kid-friendly Analog Clock (Exact Hours: minute hand at 12, color-coded hour hand).
+ */
+export function renderAnalogClock(hour = 7, size = 176) {
+  const h = ((hour - 1 + 12) % 12) + 1;
+  const hourAngle = (h % 12) * 30;
+  let numbers = '';
+  for (let i = 1; i <= 12; i++) {
+    const rad = ((i * 30 - 90) * Math.PI) / 180;
+    const x = 100 + Math.cos(rad) * 70;
+    const y = 100 + Math.sin(rad) * 70 + 6;
+    const highlight = i === h ? '#E11D48' : '#1F2A44';
+    const weight = i === h ? '900' : '700';
+    numbers += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-family="Baloo 2, sans-serif" font-size="17" font-weight="${weight}" fill="${highlight}">${i}</text>`;
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 200 200" aria-label="Đồng hồ chỉ ${h} giờ đúng">
+    <circle cx="100" cy="100" r="92" fill="#FFFDF5" stroke="#2E9BFF" stroke-width="10"/>
+    <circle cx="100" cy="100" r="84" fill="none" stroke="#DCEEFF" stroke-width="3"/>
+    ${numbers}
+    <!-- Minute hand pointing to 12 (Blue) -->
+    <line x1="100" y1="100" x2="100" y2="38" stroke="#2E9BFF" stroke-width="6" stroke-linecap="round"/>
+    <!-- Hour hand pointing to target hour (Red) -->
+    <line x1="100" y1="100" x2="100" y2="56" stroke="#FF4D5A" stroke-width="8.5" stroke-linecap="round" transform="rotate(${hourAngle} 100 100)"/>
+    <circle cx="100" cy="100" r="8" fill="#1F2A44"/>
+    <circle cx="100" cy="100" r="3.5" fill="#FFD43B"/>
+  </svg>`;
+}
+
+/**
+ * Official Collectible "Phiếu Bé Ngoan" Certificate SVG (Print & PNG Export Ready!).
+ */
+export function renderCertificateSvg(cert, childName) {
+  const theme = CERT_THEMES[cert.theme] || CERT_THEMES.rose;
+  const flowers = Math.max(1, Math.min(3, Number(cert.flowers || 3)));
+  const dateStr = formatDateVN(cert.awarded_at) || formatDateVN(new Date().toISOString());
+
+  // Wrap praise note into max 2 clean lines for SVG rendering
+  const note = String(cert.praise_note || '').trim();
+  const words = note.split(/\s+/);
+  const lines = [];
+  let current = '';
+  for (const w of words) {
+    if ((current + ' ' + w).trim().length <= 54) {
+      current = (current + ' ' + w).trim();
+    } else {
+      if (current) lines.push(current);
+      current = w;
+    }
+  }
+  if (current) lines.push(current);
+  const line1 = lines[0] || '';
+  const line2 = lines.slice(1).join(' ').slice(0, 62);
+
+  let flowerRow = '';
+  const startX = 338;
+  for (let i = 0; i < 3; i++) {
+    const cx = startX + i * 62;
+    const filled = i < flowers;
+    const pf = filled ? '#FF4D79' : '#E2E8F0';
+    const ps = filled ? '#BE185D' : '#CBD5E1';
+    flowerRow += `
+      <g transform="translate(${cx}, 122)">
+        <circle cx="0" cy="-11" r="7.5" fill="${pf}" stroke="${ps}" stroke-width="1.5"/>
+        <circle cx="10.5" cy="-3.5" r="7.5" fill="${pf}" stroke="${ps}" stroke-width="1.5"/>
+        <circle cx="6.5" cy="9" r="7.5" fill="${pf}" stroke="${ps}" stroke-width="1.5"/>
+        <circle cx="-6.5" cy="9" r="7.5" fill="${pf}" stroke="${ps}" stroke-width="1.5"/>
+        <circle cx="-10.5" cy="-3.5" r="7.5" fill="${pf}" stroke="${ps}" stroke-width="1.5"/>
+        <circle cx="0" cy="0" r="6.8" fill="${filled ? '#FFD43B' : '#F8FAFC'}" stroke="${ps}" stroke-width="1.5"/>
+      </g>`;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 540" width="800" height="540">
+    <defs>
+      <linearGradient id="certBg_${esc(cert.id || 'x')}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${theme.bg1}"/>
+        <stop offset="100%" stop-color="${theme.bg2}"/>
+      </linearGradient>
+    </defs>
+    <!-- Outer Card -->
+    <rect x="8" y="8" width="784" height="524" rx="34" fill="url(#certBg_${esc(cert.id || 'x')})" stroke="${theme.border}" stroke-width="8"/>
+    <rect x="24" y="24" width="752" height="492" rx="24" fill="none" stroke="${theme.border}" stroke-width="2.5" stroke-dasharray="10 7"/>
+
+    <!-- Corner sparkles -->
+    <circle cx="64" cy="64" r="14" fill="#FFD43B" opacity="0.55"/>
+    <circle cx="736" cy="64" r="14" fill="#FFD43B" opacity="0.55"/>
+    <circle cx="64" cy="476" r="14" fill="#FFD43B" opacity="0.55"/>
+    <circle cx="736" cy="476" r="14" fill="#FFD43B" opacity="0.55"/>
+
+    <!-- Top Ribbon -->
+    <rect x="215" y="42" width="370" height="42" rx="21" fill="${theme.border}"/>
+    <text x="400" y="69" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">🌸 VƯỜN TOÁN BÉ NGOAN 🌸</text>
+
+    <!-- 3 Hoa Bé Ngoan -->
+    ${flowerRow}
+
+    <!-- Main Title -->
+    <text x="400" y="182" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="40" font-weight="800" fill="${theme.accent}">${esc(cert.title || 'PHIẾU BÉ NGOAN')}</text>
+
+    <!-- Awarded To -->
+    <text x="400" y="218" text-anchor="middle" font-family="'Nunito', sans-serif" font-size="19" font-weight="700" fill="#52607D">Thân tặng bạn nhỏ chăm ngoan:</text>
+    <rect x="170" y="232" width="460" height="58" rx="29" fill="#FFFFFF" stroke="${theme.border}" stroke-width="3"/>
+    <text x="400" y="272" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="34" font-weight="800" fill="#1F2A44">${esc(childName || 'Bé Ngoan')}</text>
+
+    <!-- Reason -->
+    <text x="400" y="325" text-anchor="middle" font-family="'Nunito', sans-serif" font-size="19" font-weight="800" fill="#1F2A44">${esc(cert.reason || '')}</text>
+
+    <!-- Praise note box -->
+    <rect x="86" y="344" width="628" height="72" rx="18" fill="rgba(255,255,255,0.82)" stroke="#E2E8F0" stroke-width="2"/>
+    <text x="400" y="374" text-anchor="middle" font-family="'Nunito', sans-serif" font-size="17" font-weight="700" fill="#3E4C6A">“${esc(line1)}${line2 ? '' : '”'}</text>
+    ${line2 ? `<text x="400" y="400" text-anchor="middle" font-family="'Nunito', sans-serif" font-size="17" font-weight="700" fill="#3E4C6A">${esc(line2)}”</text>` : ''}
+
+    <!-- Footer Signatures & Official Seal -->
+    <text x="115" y="458" font-family="'Nunito', sans-serif" font-size="15" font-weight="700" fill="#64748B">Ngày khen thưởng</text>
+    <text x="115" y="484" font-family="'Baloo 2', sans-serif" font-size="20" font-weight="800" fill="#1F2A44">${esc(dateStr)}</text>
+
+    <!-- Golden Seal Stamp -->
+    <g transform="translate(400, 466)">
+      <circle cx="0" cy="0" r="38" fill="${theme.seal}" stroke="#FFD43B" stroke-width="4"/>
+      <circle cx="0" cy="0" r="30" fill="none" stroke="#FFF" stroke-width="1.8" stroke-dasharray="4 3"/>
+      <text x="0" y="-4" text-anchor="middle" font-family="'Baloo 2', sans-serif" font-size="13" font-weight="800" fill="#FFF">BÉ NGOAN</text>
+      <text x="0" y="14" text-anchor="middle" font-family="'Baloo 2', sans-serif" font-size="14" font-weight="800" fill="#FFE866">★ 100% ★</text>
+    </g>
+
+    <text x="685" y="458" text-anchor="end" font-family="'Nunito', sans-serif" font-size="15" font-weight="700" fill="#64748B">Người trao phiếu</text>
+    <text x="685" y="484" text-anchor="end" font-family="'Baloo 2', sans-serif" font-size="19" font-weight="800" fill="#1F2A44">${esc(cert.issuer_name || 'Vườn Toán Bé Ngoan')}</text>
+  </svg>`;
+}
