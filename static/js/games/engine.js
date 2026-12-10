@@ -1,11 +1,20 @@
 /**
- * Shared Interactive Game Runner Engine for all 18 Preschool Math Games.
- * Manages 5-round progression, voiceover prompts, hints, retries, stars, and clean teardown.
+ * Hands-Free 2-Choice Head-Tilt Game Runner ("Cô Trang" Edition).
+ *
+ * Designed specifically for 4-5yo preschoolers who MUST NOT touch the laptop:
+ * - Strictly 2 giant answer cards: LEFT (Nghiêng Trái ⬅️) vs RIGHT (Nghiêng Phải ➡️)
+ * - Live mirrored webcam oval right between the 2 cards + real-time tilt meter
+ * - 900 ms dwell-to-confirm bar/ring with smooth decay
+ * - Mandatory 600 ms center-return cooldown between rounds
+ * - Auto-narration by Cô Trang (question + left/right options + gentle hints + idle reminders)
+ * - Full keyboard (← / →) and tap/click fallback when webcam is off or unavailable
  */
 
 import { sound, randomPraise } from '../audio.js';
+import { COACH_LINES, TEACHER_NAME, pickCoachLine } from '../coach-lines.js';
+import { cameraTilt } from '../camera-tilt.js';
 import { confetti } from '../confetti.js';
-import { renderIconSvg } from '../svg-art.js';
+import { renderTeacherSvg } from '../svg-art.js';
 import { escapeHtml } from '../curriculum.js';
 
 export function shuffle(arr) {
@@ -25,7 +34,7 @@ export function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-export function buildNumberChoices(correct, min = 1, max = 10, count = 4) {
+export function buildNumberChoices(correct, min = 1, max = 10, count = 2) {
   const set = new Set([correct]);
   const pool = [];
   for (let n = min; n <= max; n++) {
@@ -38,11 +47,26 @@ export function buildNumberChoices(correct, min = 1, max = 10, count = 4) {
   return shuffle(Array.from(set));
 }
 
+/**
+ * Helper to create a randomized Left/Right 2-choice pair.
+ * @param {{visual: string, label?: string, speak?: string}} correctItem
+ * @param {{visual: string, label?: string, speak?: string}} wrongItem
+ */
+export function buildTwoChoice(correctItem, wrongItem) {
+  const putLeft = Math.random() < 0.5;
+  return {
+    leftChoice: putLeft ? correctItem : wrongItem,
+    rightChoice: putLeft ? wrongItem : correctItem,
+    correctSide: putLeft ? 'left' : 'right',
+  };
+}
+
+const DWELL_MS = 900;
+const CENTER_COOLDOWN_MS = 600;
+const IDLE_FIRST_MS = 16000;
+const IDLE_SECOND_MS = 30000;
+
 export class GameSessionRunner {
-  /**
-   * @param {HTMLElement} container
-   * @param {object} config { game, topic, child, rounds, onExit, onComplete }
-   */
   constructor(container, config) {
     this.container = container;
     this.game = config.game;
@@ -56,21 +80,53 @@ export class GameSessionRunner {
     this.score = 0;
     this.firstTryCorrect = 0;
     this.hadMistakeThisRound = false;
-    this.locked = false;
+    this.missesThisRound = 0;
+    this.phase = 'gate'; // gate | intro | listening | cooldown | done
+    this.cameraDesired = localStorage.getItem('vtbn_camera_pref') !== '0';
+
     this.startedAt = Date.now();
     this.playId =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `play-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+    // Dwell & cooldown trackers
+    this.leanSide = 'center';
+    this.dwellSide = null;
+    this.dwellMs = 0;
+    this.lastLeanTick = performance.now();
+    this.centerHeldMs = 0;
+    this.waitingCenterThen = null;
+    this.lastNoFaceSpeakAt = 0;
+
     this.timers = [];
+    this.idleTimers = [];
     this.destroyed = false;
+    this.unsubLean = null;
+    this.unsubStatus = null;
+    this.keyHandler = null;
   }
 
   destroy() {
     this.destroyed = true;
+    this._clearAllTimers();
+    if (this.unsubLean) this.unsubLean();
+    if (this.unsubStatus) this.unsubStatus();
+    if (this.keyHandler) window.removeEventListener('keydown', this.keyHandler);
+    sound.stopSpeech();
+    // Keep camera stream paused cleanly when leaving game stage
+    cameraTilt.stop();
+  }
+
+  _clearAllTimers() {
     this.timers.forEach((id) => clearTimeout(id));
     this.timers = [];
-    sound.stopSpeech();
+    this._clearIdleTimers();
+  }
+
+  _clearIdleTimers() {
+    this.idleTimers.forEach((id) => clearTimeout(id));
+    this.idleTimers = [];
   }
 
   _later(fn, ms) {
@@ -82,15 +138,298 @@ export class GameSessionRunner {
   }
 
   start() {
-    this.renderRound();
+    this._bindGlobalControls();
+    this._renderStartGate();
   }
 
-  renderRound() {
+  _bindGlobalControls() {
+    this.keyHandler = (e) => {
+      if (this.destroyed || this.phase !== 'listening') return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this._submitSide('left');
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this._submitSide('right');
+      }
+    };
+    window.addEventListener('keydown', this.keyHandler);
+
+    this.unsubLean = cameraTilt.on('lean', (ev) => this._onCameraLean(ev));
+    this.unsubStatus = cameraTilt.on('status', (ev) => this._onCameraStatus(ev));
+  }
+
+  _renderStartGate() {
+    this.phase = 'gate';
+    this.container.innerHTML = `
+      <div class="tilt-shell anim-pop">
+        <div class="game-topbar">
+          <button type="button" class="btn btn-ghost btn-sm" id="gate-back-btn">← Chọn trò khác</button>
+          <span class="pill pill-pink">👩‍🏫 ${TEACHER_NAME} hướng dẫn không chạm máy tính</span>
+        </div>
+
+        <div class="tilt-start-gate">
+          <div style="display:flex;justify-content:center;margin-bottom:12px;">
+            <div class="teacher-avatar" style="width:94px;height:94px;">${renderTeacherSvg(82)}</div>
+          </div>
+          <span class="teacher-name-tag" style="font-size:0.9rem;padding:4px 14px;">🌸 ${TEACHER_NAME} chào ${escapeHtml(this.child.name)}!</span>
+          <h1 style="font-size:1.95rem;margin:10px 0 8px;">${escapeHtml(this.game.title)}</h1>
+          <p style="color:var(--ink-700);font-size:1.05rem;max-width:560px;margin:0 auto 18px;">
+            ${escapeHtml(this.game.shortDesc)}<br/>
+            Bé chỉ cần ngồi trước camera laptop và <strong>nghiêng đầu sang TRÁI ⬅️ hoặc sang PHẢI ➡️</strong> để chọn 1 trong 2 đáp án lớn — không cần chạm tay vào máy!
+          </p>
+
+          <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;">
+            <button type="button" class="btn btn-success btn-lg" id="btn-start-with-cam">
+              📷 Bắt đầu cùng ${TEACHER_NAME} (Bật Camera)
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-start-no-cam">
+              ⌨️ Chơi bằng Chạm / Phím ← →
+            </button>
+          </div>
+
+          <div style="font-size:0.84rem;color:var(--ink-500);font-weight:700;">
+            🔒 Hình ảnh camera chỉ xử lý trực tiếp trên máy tính của bạn, tuyệt đối không lưu trữ hay gửi lên mạng.
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.container.querySelector('#gate-back-btn').addEventListener('click', () => {
+      sound.playTap();
+      this.destroy();
+      this.onExit();
+    });
+
+    this.container.querySelector('#btn-start-with-cam').addEventListener('click', async () => {
+      sound.unlockFromGesture();
+      sound.playTap();
+      this.cameraDesired = true;
+      localStorage.setItem('vtbn_camera_pref', '1');
+      this.startedAt = Date.now();
+      this._mountPlayScaffold();
+      const videoEl = this.container.querySelector('#tilt-video');
+      const ok = await cameraTilt.start(videoEl);
+      if (this.destroyed) return;
+      if (ok) {
+        this._setFeedback(`🌸 ${COACH_LINES.calibrateStart}`, 'hint');
+        await sound.speakScript(COACH_LINES.calibrateStart, { gentle: true });
+        if (this.destroyed) return;
+        await cameraTilt.calibrate(1100);
+        if (this.destroyed) return;
+      } else {
+        this._setFeedback(`💛 ${COACH_LINES.cameraFallback}`, 'retry');
+        await sound.speakScript(COACH_LINES.cameraFallback, { gentle: true });
+        if (this.destroyed) return;
+      }
+      this._startRound();
+    });
+
+    this.container.querySelector('#btn-start-no-cam').addEventListener('click', async () => {
+      sound.unlockFromGesture();
+      sound.playTap();
+      this.cameraDesired = false;
+      localStorage.setItem('vtbn_camera_pref', '0');
+      cameraTilt.stop();
+      this.startedAt = Date.now();
+      this._mountPlayScaffold();
+      this._startRound();
+    });
+  }
+
+  _mountPlayScaffold() {
+    this.container.innerHTML = `
+      <div class="tilt-shell anim-pop">
+        <div class="game-topbar">
+          <div class="pill pill-pink">👩‍🏫 ${TEACHER_NAME} • ${escapeHtml(this.game.title)}</div>
+          <div class="game-progress-dots" id="tilt-round-dots"></div>
+          <div class="pill pill-sun" id="tilt-score-pill">⭐ 0/${this.rounds.length}</div>
+        </div>
+
+        <div class="game-board" style="padding:20px 22px;">
+          <div class="teacher-bubble">
+            <div class="teacher-avatar">${renderTeacherSvg(54)}</div>
+            <div style="flex:1;">
+              <span class="teacher-name-tag">🌸 ${TEACHER_NAME} hỏi bé</span>
+              <div class="prompt-text" id="game-prompt-text" style="font-size:clamp(1.15rem,2.1vw,1.46rem);"></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-speak-prompt" title="Cô Trang đọc lại câu hỏi">🔊 Nghe lại</button>
+          </div>
+
+          <div class="tilt-question-stage" id="tilt-question-stage"></div>
+
+          <div class="tilt-choices-arena">
+            <button type="button" class="tilt-card left-side" id="tilt-card-left" aria-label="Đáp án bên trái">
+              <div class="tilt-direction-pill">⬅️ NGHIÊNG TRÁI</div>
+              <div class="tilt-card-visual" id="tilt-left-visual"></div>
+              <div class="tilt-card-label" id="tilt-left-label"></div>
+              <div class="tilt-dwell-bar" id="tilt-left-bar"></div>
+            </button>
+
+            <div class="tilt-camera-hub">
+              <div class="camera-oval-frame" id="camera-oval">
+                <video id="tilt-video" class="camera-video-mirror" autoplay muted playsinline></video>
+                <svg class="camera-guide-ring" viewBox="0 0 180 180" aria-hidden="true">
+                  <circle cx="90" cy="90" r="84" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="6"/>
+                  <circle id="camera-dwell-circle" cx="90" cy="90" r="84" fill="none" stroke="#25C27A" stroke-width="7"
+                    stroke-linecap="round" stroke-dasharray="528" stroke-dashoffset="528"
+                    transform="rotate(-90 90 90)"/>
+                </svg>
+              </div>
+              <div class="tilt-meter-track" title="Thước đo góc nghiêng đầu">
+                <div class="tilt-meter-center"></div>
+                <div class="tilt-meter-dot" id="tilt-meter-dot"></div>
+              </div>
+              <div class="camera-status-pill" id="camera-status-pill">
+                ${this.cameraDesired ? '📷 Đang mở camera...' : '⌨️ Chế độ phím ← / →'}
+              </div>
+            </div>
+
+            <button type="button" class="tilt-card right-side" id="tilt-card-right" aria-label="Đáp án bên phải">
+              <div class="tilt-direction-pill">NGHIÊNG PHẢI ➡️</div>
+              <div class="tilt-card-visual" id="tilt-right-visual"></div>
+              <div class="tilt-card-label" id="tilt-right-label"></div>
+              <div class="tilt-dwell-bar" id="tilt-right-bar"></div>
+            </button>
+          </div>
+
+          <div id="game-feedback" class="feedback-banner" aria-live="polite"></div>
+
+          <div class="tilt-parent-bar">
+            <span>🔒 Góc Phụ huynh: Bé không cần chạm máy • Có thể bấm phím <strong>← / →</strong> hoặc chạm thẻ khi cần.</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-recalibrate">⚖️ Căn giữa đầu</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-cam">📷 Bật/Tắt Camera</button>
+              <button type="button" class="btn btn-sun btn-sm" id="btn-hint-prompt">💡 Gợi ý</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="game-back-btn">← Thoát</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.container.querySelector('#game-back-btn').addEventListener('click', () => {
+      sound.playTap();
+      this.destroy();
+      this.onExit();
+    });
+
+    this.container.querySelector('#tilt-card-left').addEventListener('click', () => {
+      if (this.phase === 'listening') this._submitSide('left');
+    });
+    this.container.querySelector('#tilt-card-right').addEventListener('click', () => {
+      if (this.phase === 'listening') this._submitSide('right');
+    });
+
+    this.container.querySelector('#btn-speak-prompt').addEventListener('click', () => {
+      sound.playTap();
+      const round = this.rounds[this.currentIdx];
+      if (round) this._speakRoundPrompt(round, true);
+    });
+
+    this.container.querySelector('#btn-hint-prompt').addEventListener('click', () => {
+      sound.playTap();
+      const round = this.rounds[this.currentIdx];
+      if (!round) return;
+      const hintMsg = round.hint || 'Bé nhìn thật kỹ hai hình bên trái và bên phải cùng cô Trang nhé!';
+      this._setFeedback(`💡 ${hintMsg}`, 'hint');
+      sound.speakScript(hintMsg, { force: true, gentle: true });
+      if (typeof round.onHint === 'function') {
+        round.onHint(this.container.querySelector('#tilt-question-stage'));
+      }
+    });
+
+    this.container.querySelector('#btn-recalibrate').addEventListener('click', async () => {
+      sound.playTap();
+      if (!cameraTilt.running) return;
+      this._setFeedback(`⚖️ ${COACH_LINES.calibrateStart}`, 'hint');
+      sound.speakScript(COACH_LINES.calibrateStart, { force: true, gentle: true });
+      await cameraTilt.calibrate(1200);
+      if (!this.destroyed) {
+        this._setFeedback(`✅ ${COACH_LINES.calibrateDone}`, 'ok');
+      }
+    });
+
+    this.container.querySelector('#btn-toggle-cam').addEventListener('click', async () => {
+      sound.playTap();
+      if (cameraTilt.running) {
+        cameraTilt.stop();
+        this.cameraDesired = false;
+        localStorage.setItem('vtbn_camera_pref', '0');
+        this._updateCameraPill('⌨️ Đã tắt camera (Chạm / ← →)', '');
+      } else {
+        this.cameraDesired = true;
+        localStorage.setItem('vtbn_camera_pref', '1');
+        const videoEl = this.container.querySelector('#tilt-video');
+        const ok = await cameraTilt.start(videoEl);
+        if (!ok) this._updateCameraPill('⚠️ Không mở được camera', 'warn');
+      }
+    });
+  }
+
+  _updateHeaderProgress() {
+    const dots = this.container.querySelector('#tilt-round-dots');
+    const pill = this.container.querySelector('#tilt-score-pill');
+    if (dots) {
+      dots.innerHTML = this.rounds
+        .map((_, i) => {
+          const cls = i < this.currentIdx ? 'done' : i === this.currentIdx ? 'current' : '';
+          return `<div class="round-dot ${cls}">${i < this.currentIdx ? '✓' : i + 1}</div>`;
+        })
+        .join('');
+    }
+    if (pill) {
+      pill.textContent = `⭐ ${this.score}/${this.rounds.length}`;
+    }
+  }
+
+  _setFeedback(msg, kind = 'ok') {
+    const el = this.container.querySelector('#game-feedback');
+    if (!el) return;
+    if (!msg) {
+      el.className = 'feedback-banner';
+      el.textContent = '';
+      return;
+    }
+    el.className = `feedback-banner visible ${kind}`;
+    el.textContent = msg;
+  }
+
+  _updateCameraPill(text, tone = '') {
+    const pill = this.container.querySelector('#camera-status-pill');
+    if (!pill) return;
+    pill.className = `camera-status-pill ${tone}`;
+    pill.textContent = text;
+  }
+
+  _resetDwellVisuals() {
+    this.dwellSide = null;
+    this.dwellMs = 0;
+    const lCard = this.container.querySelector('#tilt-card-left');
+    const rCard = this.container.querySelector('#tilt-card-right');
+    const lBar = this.container.querySelector('#tilt-left-bar');
+    const rBar = this.container.querySelector('#tilt-right-bar');
+    const ring = this.container.querySelector('#camera-dwell-circle');
+    if (lCard) lCard.classList.remove('is-leaning');
+    if (rCard) rCard.classList.remove('is-leaning');
+    if (lBar) lBar.style.width = '0%';
+    if (rBar) rBar.style.width = '0%';
+    if (ring) ring.style.strokeDashoffset = '528';
+  }
+
+  async _startRound() {
     if (this.destroyed) return;
+    this._clearIdleTimers();
+    this._resetDwellVisuals();
+
     if (this.currentIdx >= this.rounds.length) {
+      this.phase = 'done';
       const durationSec = Math.max(1, Math.round((Date.now() - this.startedAt) / 1000));
       sound.playVictory();
-      confetti.burst(110);
+      confetti.burst(115);
+      const flowersEst = this.firstTryCorrect / this.rounds.length >= 0.8 ? 3 : 2;
+      sound.speakScript(COACH_LINES.victory(this.child.name, flowersEst), { gentle: false });
+      cameraTilt.stop();
       this.onComplete({
         playId: this.playId,
         score: this.score,
@@ -103,116 +442,282 @@ export class GameSessionRunner {
 
     const round = this.rounds[this.currentIdx];
     this.hadMistakeThisRound = false;
-    this.locked = false;
+    this.missesThisRound = 0;
+    this.phase = 'intro';
+    this._updateHeaderProgress();
+    this._setFeedback('', 'ok');
 
-    const dotsHtml = this.rounds
-      .map((_, i) => {
-        const cls = i < this.currentIdx ? 'done' : i === this.currentIdx ? 'current' : '';
-        return `<div class="round-dot ${cls}" aria-label="Câu ${i + 1}">${i < this.currentIdx ? '✓' : i + 1}</div>`;
-      })
-      .join('');
+    // Render prompt & central visual stage
+    const promptEl = this.container.querySelector('#game-prompt-text');
+    const stageEl = this.container.querySelector('#tilt-question-stage');
+    if (promptEl) promptEl.textContent = round.prompt;
+    if (stageEl) {
+      stageEl.innerHTML = '';
+      if (typeof round.renderQuestion === 'function') {
+        stageEl.style.display = 'flex';
+        round.renderQuestion(stageEl);
+      } else if (round.questionHtml) {
+        stageEl.style.display = 'flex';
+        stageEl.innerHTML = round.questionHtml;
+      } else {
+        stageEl.style.display = 'none';
+      }
+    }
 
-    this.container.innerHTML = `
-      <div class="game-shell anim-pop">
-        <div class="game-topbar">
-          <button type="button" class="btn btn-ghost btn-sm" id="game-back-btn">← Quay lại</button>
-          <div class="game-progress-dots" role="status" aria-label="Tiến độ câu hỏi">
-            ${dotsHtml}
-          </div>
-          <div class="pill pill-sun">⭐ ${this.score}/${this.rounds.length} câu đúng</div>
-        </div>
+    // Render strictly 2 big choices (LEFT vs RIGHT)
+    const lCard = this.container.querySelector('#tilt-card-left');
+    const rCard = this.container.querySelector('#tilt-card-right');
+    lCard.className = 'tilt-card left-side';
+    rCard.className = 'tilt-card right-side';
+    lCard.disabled = false;
+    rCard.disabled = false;
 
-        <div class="game-board">
-          <div class="prompt-bar">
-            <div class="prompt-mascot anim-float">${renderIconSvg(this.topic.mascot || 'bear', 58)}</div>
-            <div class="prompt-text" id="game-prompt-text">${escapeHtml(round.prompt)}</div>
-            <div class="prompt-actions">
-              <button type="button" class="btn btn-sky btn-sm btn-primary" id="btn-speak-prompt" title="Nghe đọc câu hỏi">🔊 Nghe</button>
-              <button type="button" class="btn btn-sun btn-sm" id="btn-hint-prompt" title="Xem gợi ý">💡 Gợi ý</button>
-            </div>
-          </div>
+    this.container.querySelector('#tilt-left-visual').innerHTML = round.leftChoice.visual || '';
+    this.container.querySelector('#tilt-left-label').textContent = round.leftChoice.label || '';
+    this.container.querySelector('#tilt-right-visual').innerHTML = round.rightChoice.visual || '';
+    this.container.querySelector('#tilt-right-label').textContent = round.rightChoice.label || '';
 
-          <div id="game-stage-area"></div>
+    // Cô Trang reads question & both options gently before unlocking tilt input
+    await this._speakRoundPrompt(round, false);
+    if (this.destroyed) return;
 
-          <div id="game-feedback" class="feedback-banner" aria-live="polite"></div>
-        </div>
-      </div>
-    `;
+    this._later(() => {
+      if (this.destroyed || this.phase !== 'intro') return;
+      this.phase = 'listening';
+      this.lastLeanTick = performance.now();
+      this._armIdleReminders(round);
+    }, 350);
+  }
 
-    this.container.querySelector('#game-back-btn').addEventListener('click', () => {
-      sound.playTap();
-      this.destroy();
-      this.onExit();
-    });
+  _speakRoundPrompt(round, force = false) {
+    const parts = [round.speakPrompt || round.prompt];
+    if (round.leftChoice?.speak && round.rightChoice?.speak) {
+      parts.push(`Bên trái là ${round.leftChoice.speak}. Bên phải là ${round.rightChoice.speak}.`);
+    }
+    return sound.speakScript(parts, { force, gentle: false, interrupt: true });
+  }
 
-    this.container.querySelector('#btn-speak-prompt').addEventListener('click', () => {
-      sound.playTap();
-      sound.speak(round.speakText || round.prompt, true);
-    });
+  _armIdleReminders(round) {
+    this._clearIdleTimers();
+    const t1 = setTimeout(() => {
+      if (this.destroyed || this.phase !== 'listening') return;
+      this._setFeedback(`🌸 ${COACH_LINES.idleFirst}`, 'hint');
+      sound.speakScript(COACH_LINES.idleFirst, { gentle: true });
+    }, IDLE_FIRST_MS);
 
-    this.container.querySelector('#btn-hint-prompt').addEventListener('click', () => {
-      sound.playTap();
-      const hintMsg = round.hint || 'Bé hãy quan sát kỹ hình vẽ và đếm thật chậm nhé!';
-      this.showFeedback(hintMsg, 'hint');
-      sound.speak(hintMsg, true);
+    const t2 = setTimeout(() => {
+      if (this.destroyed || this.phase !== 'listening') return;
+      const hintMsg = round.hint || COACH_LINES.idleSecond;
+      this._setFeedback(`💡 ${hintMsg}`, 'hint');
+      sound.speakScript([COACH_LINES.idleSecond, hintMsg], { gentle: true });
       if (typeof round.onHint === 'function') {
-        round.onHint(this.container.querySelector('#game-stage-area'));
+        round.onHint(this.container.querySelector('#tilt-question-stage'));
       }
-    });
+    }, IDLE_SECOND_MS);
 
-    const stage = this.container.querySelector('#game-stage-area');
-    const api = {
-      markCorrect: (customMsg) => this.handleCorrect(customMsg),
-      markWrong: (customMsg) => this.handleWrong(customMsg),
-      showHint: (msg) => this.showFeedback(msg, 'hint'),
-      isLocked: () => this.locked,
-    };
+    this.idleTimers.push(t1, t2);
+  }
 
-    round.render(stage, api);
-
-    // Speak prompt gently if voice is on
-    this._later(() => {
-      if (sound.voiceEnabled) {
-        sound.speak(round.speakText || round.prompt, false);
+  _onCameraStatus({ status, mode }) {
+    if (this.destroyed) return;
+    const oval = this.container.querySelector('#camera-oval');
+    if (status === 'ready') {
+      this._updateCameraPill('✨ Camera chuẩn (Nghiêng đầu)', 'ok');
+      if (oval) oval.className = 'camera-oval-frame face-ok';
+    } else if (status === 'fallback') {
+      this._updateCameraPill('📷 Camera sẵn sàng (Nghiêng đầu)', 'ok');
+      if (oval) oval.className = 'camera-oval-frame face-ok';
+    } else if (status === 'noface') {
+      this._updateCameraPill('👀 Bé ngồi vào giữa nhé!', 'warn');
+      if (oval) oval.className = 'camera-oval-frame no-face';
+      this._resetDwellVisuals();
+      const now = Date.now();
+      if (this.phase === 'listening' && now - this.lastNoFaceSpeakAt > 8000) {
+        this.lastNoFaceSpeakAt = now;
+        this._setFeedback(`🌸 ${COACH_LINES.noFaceReminder}`, 'hint');
+        sound.speakScript(COACH_LINES.noFaceReminder, { gentle: true });
       }
-    }, 180);
+    } else if (status === 'denied') {
+      this._updateCameraPill('⌨️ Dùng phím ← / → hoặc chạm', 'warn');
+    }
   }
 
-  showFeedback(message, kind = 'ok') {
-    const el = this.container.querySelector('#game-feedback');
-    if (!el) return;
-    el.className = `feedback-banner visible ${kind}`;
-    el.textContent = message;
+  _onCameraLean({ normalized, side, faceFound }) {
+    if (this.destroyed) return;
+    const now = performance.now();
+    const dt = Math.min(120, Math.max(0, now - this.lastLeanTick));
+    this.lastLeanTick = now;
+
+    // Update live tilt meter dot & camera oval glow
+    const dot = this.container.querySelector('#tilt-meter-dot');
+    const oval = this.container.querySelector('#camera-oval');
+    if (dot) {
+      const pct = 50 + normalized * 44;
+      dot.style.left = `${pct.toFixed(1)}%`;
+      dot.style.background = side === 'left' ? '#2E9BFF' : side === 'right' ? '#FF5DA2' : '#25C27A';
+    }
+    if (oval && faceFound) {
+      oval.className =
+        side === 'left'
+          ? 'camera-oval-frame leaning-left'
+          : side === 'right'
+            ? 'camera-oval-frame leaning-right'
+            : 'camera-oval-frame face-ok';
+    }
+
+    // Center-return cooldown after an answer before advancing
+    if (this.phase === 'cooldown' && this.waitingCenterThen) {
+      if (side === 'center') {
+        this.centerHeldMs += dt;
+        if (this.centerHeldMs >= CENTER_COOLDOWN_MS) {
+          const nextFn = this.waitingCenterThen;
+          this.waitingCenterThen = null;
+          this.centerHeldMs = 0;
+          nextFn();
+        }
+      } else {
+        this.centerHeldMs = 0;
+      }
+      return;
+    }
+
+    if (this.phase !== 'listening' || !faceFound) {
+      return;
+    }
+
+    // Ignore tilting toward an already-disabled wrong card
+    const targetCard =
+      side === 'left'
+        ? this.container.querySelector('#tilt-card-left')
+        : side === 'right'
+          ? this.container.querySelector('#tilt-card-right')
+          : null;
+    const effectiveSide = targetCard && targetCard.disabled ? 'center' : side;
+
+    if (effectiveSide === 'left' || effectiveSide === 'right') {
+      if (this.dwellSide !== effectiveSide) {
+        this.dwellSide = effectiveSide;
+        this.dwellMs = 0;
+      }
+      this.dwellMs = Math.min(DWELL_MS, this.dwellMs + dt);
+    } else if (this.dwellMs > 0) {
+      // Smooth 2x decay when child straightens head back
+      this.dwellMs = Math.max(0, this.dwellMs - dt * 2);
+      if (this.dwellMs === 0) this.dwellSide = null;
+    }
+
+    const ratio = this.dwellMs / DWELL_MS;
+    const lCard = this.container.querySelector('#tilt-card-left');
+    const rCard = this.container.querySelector('#tilt-card-right');
+    const lBar = this.container.querySelector('#tilt-left-bar');
+    const rBar = this.container.querySelector('#tilt-right-bar');
+    const ring = this.container.querySelector('#camera-dwell-circle');
+
+    if (lCard && rCard) {
+      lCard.classList.toggle('is-leaning', this.dwellSide === 'left' && ratio > 0.05);
+      rCard.classList.toggle('is-leaning', this.dwellSide === 'right' && ratio > 0.05);
+    }
+    if (lBar) lBar.style.width = this.dwellSide === 'left' ? `${(ratio * 100).toFixed(1)}%` : '0%';
+    if (rBar) rBar.style.width = this.dwellSide === 'right' ? `${(ratio * 100).toFixed(1)}%` : '0%';
+    if (ring) {
+      ring.style.stroke = this.dwellSide === 'right' ? '#FF5DA2' : '#2E9BFF';
+      ring.style.strokeDashoffset = String(Math.round(528 * (1 - ratio)));
+    }
+
+    if (this.dwellMs >= DWELL_MS && this.dwellSide) {
+      const chosen = this.dwellSide;
+      this._resetDwellVisuals();
+      sound.playLockChoice();
+      this._submitSide(chosen);
+    }
   }
 
-  handleCorrect(customMsg) {
-    if (this.locked || this.destroyed) return;
-    this.locked = true;
-    this.score += 1;
-    if (!this.hadMistakeThisRound) {
-      this.firstTryCorrect += 1;
+  _waitCenterThen(fn) {
+    this.phase = 'cooldown';
+    this.centerHeldMs = 0;
+    if (!cameraTilt.running) {
+      this._later(fn, 1150);
+      return;
     }
-    sound.playCorrect();
-    confetti.sparkle();
-    const praise = customMsg || randomPraise();
-    this.showFeedback(`🌟 ${praise}`, 'ok');
-    if (sound.voiceEnabled) {
-      sound.speak(praise, false);
-    }
+    this.waitingCenterThen = fn;
+    // Safety fallback so even if face drifts away during celebration, session never stalls
     this._later(() => {
-      this.currentIdx += 1;
-      this.renderRound();
-    }, 1250);
+      if (this.waitingCenterThen === fn) {
+        this.waitingCenterThen = null;
+        fn();
+      }
+    }, 3200);
   }
 
-  handleWrong(customMsg) {
-    if (this.locked || this.destroyed) return;
-    this.hadMistakeThisRound = true;
-    sound.playRetry();
-    const msg = customMsg || 'Chưa đúng rồi, bé thử chọn lại lần nữa nhé! 💪';
-    this.showFeedback(`💛 ${msg}`, 'retry');
-    if (sound.voiceEnabled) {
-      sound.speak(msg, false);
+  async _submitSide(side) {
+    if (this.phase !== 'listening' || this.destroyed) return;
+    const round = this.rounds[this.currentIdx];
+    const card = this.container.querySelector(side === 'left' ? '#tilt-card-left' : '#tilt-card-right');
+    if (!card || card.disabled) return;
+
+    this._clearIdleTimers();
+    this._resetDwellVisuals();
+
+    if (side === round.correctSide) {
+      this.phase = 'cooldown';
+      this.score += 1;
+      if (!this.hadMistakeThisRound) this.firstTryCorrect += 1;
+      this._updateHeaderProgress();
+
+      card.classList.add('is-correct');
+      sound.playCorrect();
+      confetti.sparkle();
+
+      const praise = round.correctExplain || randomPraise();
+      this._setFeedback(`🌟 ${praise}`, 'ok');
+      await sound.speakScript(praise, { gentle: false });
+      if (this.destroyed) return;
+
+      this._waitCenterThen(() => {
+        this.currentIdx += 1;
+        this._startRound();
+      });
+    } else {
+      this.hadMistakeThisRound = true;
+      this.missesThisRound += 1;
+      this.phase = 'cooldown';
+
+      card.classList.add('is-wrong');
+      card.disabled = true;
+      sound.playRetry();
+
+      if (this.missesThisRound >= 2) {
+        // Model answer gently so a 4yo child NEVER gets stuck without touching the computer
+        const rightSide = round.correctSide;
+        const rightCard = this.container.querySelector(rightSide === 'left' ? '#tilt-card-left' : '#tilt-card-right');
+        if (rightCard) rightCard.classList.add('is-correct');
+        const sideLabel = rightSide === 'left' ? 'bên trái' : 'bên phải';
+        const msg = COACH_LINES.modelAnswer(sideLabel);
+        this._setFeedback(`🌸 ${msg}`, 'hint');
+        await sound.speakScript(msg, { gentle: true });
+        if (this.destroyed) return;
+        this.score += 1;
+        this._waitCenterThen(() => {
+          this.currentIdx += 1;
+          this._startRound();
+        });
+        return;
+      }
+
+      const retryLine = pickCoachLine(COACH_LINES.gentleRetry);
+      const hintLine = round.hint || '';
+      this._setFeedback(`💛 ${retryLine} ${hintLine}`, 'retry');
+      if (typeof round.onHint === 'function') {
+        round.onHint(this.container.querySelector('#tilt-question-stage'));
+      }
+      await sound.speakScript(hintLine ? [retryLine, hintLine] : retryLine, { gentle: true });
+      if (this.destroyed) return;
+
+      this._waitCenterThen(() => {
+        this.phase = 'listening';
+        this.lastLeanTick = performance.now();
+        this._armIdleReminders(round);
+      });
     }
   }
 }

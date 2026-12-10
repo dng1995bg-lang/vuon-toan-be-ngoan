@@ -576,3 +576,102 @@ export function renderCertificateSvg(cert, childName) {
     <text x="705" y="484" text-anchor="end" font-family="'Baloo 2', sans-serif" font-size="${issuerSize}" font-weight="800" fill="#1F2A44">${esc(rawIssuer)}</text>
   </svg>`;
 }
+
+/**
+ * Cute friendly Vietnamese kindergarten teacher portrait — Cô Trang.
+ */
+export function renderTeacherSvg(size = 56) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+    <circle cx="32" cy="32" r="30" fill="#FFF0F6"/>
+    <!-- Hair back -->
+    <ellipse cx="32" cy="31" rx="22" ry="23" fill="#3B241A"/>
+    <!-- Bun on top -->
+    <circle cx="32" cy="11" r="8" fill="#3B241A"/>
+    <path d="M24 14 Q32 18 40 14" fill="none" stroke="#FF5DA2" stroke-width="3" stroke-linecap="round"/>
+    <!-- Shoulders / Ao dai collar -->
+    <path d="M12 60 C14 48 22 45 32 45 C42 45 50 48 52 60 Z" fill="#FF7EB3"/>
+    <path d="M26 45 L32 51 L38 45" fill="#FFF" opacity="0.85"/>
+    <!-- Face -->
+    <circle cx="32" cy="33" r="15.5" fill="#FFE0C8"/>
+    <!-- Hair bangs -->
+    <path d="M16 30 C18 19 28 17 35 19 C43 20 47 25 48 31 C43 26 37 24 31 24 C24 24 19 27 16 30 Z" fill="#3B241A"/>
+    <!-- Warm smiling eyes -->
+    <path d="M23 32 Q26 29.5 29 32" fill="none" stroke="#2B1A12" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M35 32 Q38 29.5 41 32" fill="none" stroke="#2B1A12" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Rosy cheeks -->
+    <circle cx="22" cy="36.5" r="2.8" fill="#FF8FA3" opacity="0.55"/>
+    <circle cx="42" cy="36.5" r="2.8" fill="#FF8FA3" opacity="0.55"/>
+    <!-- Gentle smile -->
+    <path d="M27 38.5 Q32 43 37 38.5" fill="none" stroke="#B83B5E" stroke-width="2.2" stroke-linecap="round"/>
+  </svg>`;
+}
+
+/**
+ * Hand showing 1 to 5 raised fingers (great for Tách & Gộp phạm vi 5!).
+ */
+export function renderHandFingersSvg(count = 3, size = 84) {
+  const c = Math.max(1, Math.min(5, Number(count)));
+  const positions = [
+    { x: 16, y: 24, r: -14 },
+    { x: 25, y: 12, r: -5 },
+    { x: 34, y: 10, r: 0 },
+    { x: 43, y: 13, r: 6 },
+    { x: 51, y: 20, r: 14 },
+  ];
+  const fingers = positions
+    .map((p, idx) => {
+      const up = idx < c;
+      if (up) {
+        return `<rect x="${p.x - 4}" y="${p.y}" width="8" height="24" rx="4" transform="rotate(${p.r} ${p.x} ${p.y + 18})" fill="#FFD8B8" stroke="#C88B62" stroke-width="2"/>`;
+      }
+      return `<rect x="${p.x - 4}" y="34" width="8" height="10" rx="4" fill="#F2BE96" stroke="#C88B62" stroke-width="1.8"/>`;
+    })
+    .join('');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 68 68" aria-hidden="true">
+    ${fingers}
+    <rect x="16" y="34" width="36" height="24" rx="12" fill="#FFD8B8" stroke="#C88B62" stroke-width="2.2"/>
+    <text x="34" y="51" text-anchor="middle" font-family="Baloo 2, sans-serif" font-size="16" font-weight="800" fill="#7A4520">${c}</text>
+  </svg>`;
+}
+
+/**
+ * Water glass (full vs half vs nearly empty) for measurement Đầy – Vơi.
+ */
+export function renderGlassSvg(level = 'full', size = 86) {
+  const fillH = level === 'full' ? 44 : level === 'half' ? 24 : 10;
+  const y = 62 - fillH;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 72 72" aria-hidden="true">
+    <rect x="16" y="${y}" width="40" height="${fillH}" rx="4" fill="#4FC3F7"/>
+    <ellipse cx="36" cy="${y}" rx="20" ry="4" fill="#81D4FA"/>
+    <path d="M14 14 H58 L54 62 C54 64 52 65 50 65 H22 C20 65 18 64 18 62 Z" fill="none" stroke="#2E9BFF" stroke-width="3.5" stroke-linejoin="round"/>
+    <line x1="22" y1="22" x2="22" y2="54" stroke="#FFF" stroke-width="3" opacity="0.55" stroke-linecap="round"/>
+  </svg>`;
+}
+
+/**
+ * Balance seesaw comparing heavy vs light objects.
+ */
+export function renderSeesawSvg(heavySide = 'left', leftIcon = 'bear', rightIcon = 'butterfly') {
+  const tilt = heavySide === 'left' ? -13 : 13;
+  return `<svg width="260" height="120" viewBox="0 0 260 120" aria-hidden="true">
+    <polygon points="130,72 110,112 150,112" fill="#FF9F1C" stroke="#C77400" stroke-width="3" stroke-linejoin="round"/>
+    <g transform="rotate(${tilt} 130 74)">
+      <rect x="26" y="68" width="208" height="12" rx="6" fill="#2E9BFF" stroke="#1368B8" stroke-width="2.5"/>
+      <g transform="translate(34, 16) scale(0.8)">${renderIconSvg(leftIcon, 64).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>
+      <g transform="translate(174, 16) scale(0.8)">${renderIconSvg(rightIcon, 64).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>
+    </g>
+  </svg>`;
+}
+
+/**
+ * Season / Weather scenes for Time & Nature games.
+ */
+export function renderSeasonScene(seasonKey, width = 164, height = 108) {
+  const map = {
+    spring: `<rect width="164" height="108" rx="16" fill="#E8F9EE"/><circle cx="38" cy="30" r="14" fill="#FFD43B"/><path d="M0 78 Q82 64 164 80 V108 H0 Z" fill="#52D17A"/><circle cx="62" cy="70" r="10" fill="#FF6B9D"/><circle cx="62" cy="70" r="4" fill="#FFD43B"/><circle cx="112" cy="68" r="10" fill="#FF85B3"/><circle cx="112" cy="68" r="4" fill="#FFD43B"/><text x="82" y="99" text-anchor="middle" font-size="13" font-weight="800" fill="#14532D">Mùa Xuân hoa nở</text>`,
+    summer: `<rect width="164" height="108" rx="16" fill="#7CD4FF"/><circle cx="122" cy="28" r="18" fill="#FFD43B" stroke="#FF9800" stroke-width="3"/><path d="M0 76 Q82 66 164 76 V108 H0 Z" fill="#2E9BFF"/><path d="M0 88 Q82 80 164 90 V108 H0 Z" fill="#FDE68A"/><text x="82" y="101" text-anchor="middle" font-size="13" font-weight="800" fill="#7C4A00">Mùa Hè nắng biển</text>`,
+    autumn: `<rect width="164" height="108" rx="16" fill="#FFF0DB"/><circle cx="40" cy="30" r="14" fill="#FFB347"/><path d="M0 80 Q82 70 164 82 V108 H0 Z" fill="#E89E4A"/><ellipse cx="76" cy="54" rx="11" ry="6" transform="rotate(-28 76 54)" fill="#FF6B35"/><ellipse cx="118" cy="46" rx="10" ry="6" transform="rotate(24 118 46)" fill="#F59E0B"/><text x="82" y="99" text-anchor="middle" font-size="13" font-weight="800" fill="#7C2D12">Mùa Thu lá vàng</text>`,
+    winter: `<rect width="164" height="108" rx="16" fill="#D8ECFF"/><path d="M0 78 Q82 68 164 80 V108 H0 Z" fill="#FFFFFF"/><circle cx="44" cy="30" r="4" fill="#FFF"/><circle cx="96" cy="24" r="4.5" fill="#FFF"/><circle cx="132" cy="40" r="4" fill="#FFF"/><circle cx="82" cy="68" r="14" fill="#FFF" stroke="#93C5FD" stroke-width="2"/><circle cx="82" cy="48" r="10" fill="#FFF" stroke="#93C5FD" stroke-width="2"/><text x="82" y="100" text-anchor="middle" font-size="13" font-weight="800" fill="#1E3A8A">Mùa Đông lạnh giá</text>`,
+  };
+  return `<svg width="${width}" height="${height}" viewBox="0 0 164 108" aria-hidden="true">${map[seasonKey] || map.spring}</svg>`;
+}
