@@ -159,7 +159,7 @@ export function renderParentDashboard(container, state, callbacks) {
                 <label for="cc-theme">Mẫu phiếu</label>
                 <select id="cc-theme" class="form-control">
                   ${Object.values(CERT_THEMES)
-                    .map((t) => `<option value="${t.id}">${t.badgeEmoji} ${t.name}</option>`)
+                    .map((t) => `<option value="${t.id}">${t.badgeEmoji} ${t.name.split(' ').slice(0, 2).join(' ')}</option>`)
                     .join('')}
                 </select>
               </div>
@@ -443,7 +443,7 @@ export function openParentGateModal(onPass) {
           ${a} + ${b} = ?
         </div>
         <form id="gate-form" style="display:flex;gap:10px;justify-content:center;">
-          <input id="gate-input" class="form-control" type="number" inputmode="numeric" required placeholder="Nhập kết quả" style="max-width:160px;text-align:center;font-size:1.25rem;" autofocus />
+          <input id="gate-input" class="form-control" type="number" inputmode="numeric" required placeholder="Đáp án..." style="max-width:190px;text-align:center;font-size:1.25rem;" autofocus />
           <button type="submit" class="btn btn-primary">Mở khóa</button>
         </form>
         <div id="gate-err" style="color:var(--coral-600);font-weight:800;margin-top:10px;min-height:22px;"></div>
