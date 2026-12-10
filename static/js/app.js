@@ -18,7 +18,9 @@ import {
   renderCertificateSvg,
   renderFlowerBadge,
   renderIconSvg,
+  renderTeacherSvg,
 } from './svg-art.js';
+import { COACH_LINES, TEACHER_NAME, TEACHER_SIGNATURE } from './coach-lines.js';
 import { GameSessionRunner } from './games/engine.js';
 import { buildNumberGameRounds } from './games/numbers.js';
 import { buildSplitMergeRounds } from './games/split_merge.js';
@@ -163,11 +165,14 @@ function renderTopbar() {
         }
 
         <div class="topbar-controls">
-          <button type="button" class="audio-toggle ${sound.voiceEnabled ? 'is-on' : ''}" id="toggle-voice-btn" title="Bật/tắt giọng đọc tiếng Việt">
-            ${sound.voiceEnabled ? '🔊 Giọng đọc' : '🔇 Tắt giọng'}
+          <button type="button" class="audio-toggle ${sound.voiceEnabled ? 'is-on' : ''}" id="toggle-voice-btn" title="Bật/tắt giọng đọc Cô Trang">
+            ${sound.voiceEnabled ? '🔊 Cô Trang' : '🔇 Tắt giọng'}
+          </button>
+          <button type="button" class="audio-toggle" id="open-voice-settings-btn" title="Chọn giọng đọc tự nhiên cho Cô Trang">
+            🎙️ Giọng
           </button>
           <button type="button" class="audio-toggle ${sound.sfxEnabled ? 'is-on' : ''}" id="toggle-sfx-btn" title="Bật/tắt âm thanh trò chơi">
-            ${sound.sfxEnabled ? '🎵 Âm thanh' : '🔕 Tắt nhạc'}
+            ${sound.sfxEnabled ? '🎵 Nhạc' : '🔕 Tắt nhạc'}
           </button>
           ${
             child
@@ -214,8 +219,16 @@ function bindTopbarEvents(root) {
     voiceBtn.addEventListener('click', () => {
       const on = sound.toggleVoice();
       voiceBtn.classList.toggle('is-on', on);
-      voiceBtn.textContent = on ? '🔊 Giọng đọc' : '🔇 Tắt giọng';
-      showToast(on ? '🔊 Đã bật giọng đọc câu hỏi tiếng Việt' : '🔇 Đã tắt giọng đọc');
+      voiceBtn.textContent = on ? '🔊 Cô Trang' : '🔇 Tắt giọng';
+      showToast(on ? `🔊 Đã bật giọng đọc dịu dàng của ${TEACHER_NAME}` : '🔇 Đã tắt giọng đọc');
+    });
+  }
+
+  const voiceSettingsBtn = root.querySelector('#open-voice-settings-btn');
+  if (voiceSettingsBtn) {
+    voiceSettingsBtn.addEventListener('click', () => {
+      sound.playTap();
+      openVoiceSettingsModal();
     });
   }
 
@@ -224,7 +237,7 @@ function bindTopbarEvents(root) {
     sfxBtn.addEventListener('click', () => {
       const on = sound.toggleSfx();
       sfxBtn.classList.toggle('is-on', on);
-      sfxBtn.textContent = on ? '🎵 Âm thanh' : '🔕 Tắt nhạc';
+      sfxBtn.textContent = on ? '🎵 Nhạc' : '🔕 Tắt nhạc';
       showToast(on ? '🎵 Đã bật âm thanh trò chơi' : '🔕 Đã tắt hiệu ứng âm thanh');
     });
   }
@@ -270,42 +283,42 @@ function renderLanding(root) {
           </div>
         </div>
         <div class="trust-strip">
-          <span class="pill pill-mint">✓ Chuẩn GD Mầm Non 4–5 tuổi</span>
-          <span class="pill pill-sun">🏅 18 Trò Chơi &amp; Phiếu Bé Ngoan</span>
-          <span class="pill pill-sky">🔊 Có Giọng Đọc Tiếng Việt</span>
+          <span class="pill pill-mint">📷 Nghiêng đầu qua Camera không chạm máy</span>
+          <span class="pill pill-sun">🏅 30 Trò Chơi &amp; Phiếu Bé Ngoan</span>
+          <span class="pill pill-pink">👩‍🏫 Cô Trang giảng dịu dàng</span>
         </div>
       </header>
 
       <main class="landing-grid">
         <section class="hero-card anim-pop">
-          <div class="hero-eyebrow">🌟 Hơn 18 trò chơi tương tác sinh động cho bé 4–5 tuổi</div>
+          <div class="hero-eyebrow">🌟 30 trò chơi toán 4–5 tuổi • Chọn 2 đáp án bằng nghiêng đầu</div>
           <h1 class="hero-title">
-            Bé Yêu Học Toán Thật Vui — <span>Nhận Phiếu Bé Ngoan</span> Mỗi Ngày!
+            Bé Nghiêng Đầu Học Toán Cùng <span>Cô Trang</span> — Nhận Phiếu Bé Ngoan!
           </h1>
           <p class="hero-desc">
-            Chương trình toán tư duy mầm non thiết kế bài bản theo từng độ tuổi 4–5: làm quen <strong>Số &amp; Lượng phạm vi 10</strong>, <strong>Tách Gộp phạm vi 5</strong>, <strong>Toán tư duy</strong>, <strong>Kích thước</strong>, <strong>Thời gian</strong> và <strong>Quy luật – Ma trận 2×2, 3×3</strong>.
+            Thiết kế riêng cho trẻ mầm non 4–5 tuổi <strong>không cần chạm tay vào máy tính</strong>: chỉ cần nghiêng đầu sang <strong>Trái ⬅️</strong> hoặc <strong>Phải ➡️</strong> trước camera laptop để chọn 1 trong 2 đáp án lớn. Đầy đủ <strong>Số &amp; Lượng 1–10</strong>, <strong>Tách Gộp ≤5</strong>, <strong>Toán tư duy</strong>, <strong>Kích thước</strong>, <strong>Thời gian</strong> và <strong>Quy luật – Ma trận 2×2, 3×3</strong>.
           </p>
 
           <div class="hero-pillars">
             <div class="pillar-card">
+              <div style="font-size:1.8rem;">📷</div>
+              <h4>Nghiêng Đầu Chọn</h4>
+              <p>Camera laptop nhận diện góc nghiêng Trái/Phải êm mượt, chỉ 2 đáp án cực rõ.</p>
+            </div>
+            <div class="pillar-card">
+              <div style="font-size:1.8rem;">👩‍🏫</div>
+              <h4>Giọng Cô Trang</h4>
+              <p>Cô Trang đọc câu hỏi chậm rãi, dịu dàng, khen thưởng &amp; ký tặng Phiếu Bé Ngoan.</p>
+            </div>
+            <div class="pillar-card">
               <div style="font-size:1.8rem;">🎮</div>
-              <h4>Chơi Mà Học</h4>
-              <p>Chạm đếm thành tiếng, chia bánh, xếp hình, lái đoàn tàu quy luật cực cuốn.</p>
-            </div>
-            <div class="pillar-card">
-              <div style="font-size:1.8rem;">🌸</div>
-              <h4>Phiếu Bé Ngoan</h4>
-              <p>Thưởng Hoa Bé Ngoan, bộ 24 sticker và tải/in Phiếu Bé Ngoan thật cho bé.</p>
-            </div>
-            <div class="pillar-card">
-              <div style="font-size:1.8rem;">📊</div>
-              <h4>Góc Phụ Huynh</h4>
-              <p>Quản lý nhiều hồ sơ bé, xem biểu đồ 6 kỹ năng và tự ký tặng phiếu khen.</p>
+              <h4>30 Trò Chơi Hay</h4>
+              <p>6 chủ đề chuẩn mầm non × 5 trò chơi tương tác mỗi chủ đề, lưu tiến độ từng bé.</p>
             </div>
           </div>
 
           <div class="hero-curriculum-preview">
-            <h3 style="font-size:1.18rem;">📚 Lộ trình 6 Chủ Đề Chuẩn Mầm Non 4–5 Tuổi</h3>
+            <h3 style="font-size:1.18rem;">📚 Lộ trình 6 Chủ Đề × 5 Trò Chơi (30 Trò)</h3>
             <div class="curriculum-chip-grid">
               ${TOPICS.map(
                 (t) => `
@@ -313,7 +326,7 @@ function renderLanding(root) {
                   ${renderIconSvg(t.icon, 36)}
                   <div>
                     <div style="color:var(--ink-900);">${t.shortTitle}</div>
-                    <div style="font-size:0.78rem;color:var(--ink-500);font-weight:700;">3 trò chơi tương tác</div>
+                    <div style="font-size:0.78rem;color:var(--ink-500);font-weight:700;">5 trò nghiêng đầu 2 đáp án</div>
                   </div>
                 </div>`
               ).join('')}
@@ -503,7 +516,7 @@ function renderProfilesView(root) {
               <div style="display:flex;gap:12px;font-weight:800;font-size:0.9rem;color:var(--ink-700);margin-top:4px;">
                 <span>⭐ ${c.stars}</span>
                 <span>🏅 ${c.certificates_count ?? 0} phiếu</span>
-                <span>🎯 ${c.completed_games ?? 0}/18</span>
+                <span>🎯 ${c.completed_games ?? 0}/${ALL_GAMES.length}</span>
               </div>
               <span class="btn btn-primary btn-sm" style="margin-top:8px;">Vào học ngay ▶</span>
             </button>`
@@ -547,11 +560,11 @@ function renderHubView(root) {
     ${renderTopbar()}
     <main class="container anim-pop">
       <section class="kid-banner">
-        <div class="kid-mascot-wrap anim-float">${renderIconSvg(child.avatar, 66)}</div>
+        <div class="kid-mascot-wrap anim-float">${renderTeacherSvg(72)}</div>
         <div>
-          <h1>Chào ${escapeHtml(child.name)}! Hôm nay mình học toán thật vui nhé! 🌟</h1>
+          <h1>${TEACHER_NAME} chào ${escapeHtml(child.name)} yêu! Mình cùng nghiêng đầu học toán nhé! 🌸</h1>
           <p style="opacity:0.94;font-weight:700;">
-            ${escapeHtml(child.class_name)} • Chọn 1 trong 6 Đảo Toán Học bên dưới để chơi và săn Phiếu Bé Ngoan!
+            ${escapeHtml(child.class_name)} • 30 trò chơi không chạm máy tính — chọn 1 trong 6 Đảo Toán Học để nhận Phiếu Bé Ngoan của ${TEACHER_NAME}!
           </p>
           <div class="kid-stats-row">
             <span class="kid-stat-badge">⭐ ${child.stars} Sao</span>
@@ -567,8 +580,8 @@ function renderHubView(root) {
 
       <div class="section-head">
         <div>
-          <h2>🗺️ 6 Đảo Toán Học Mầm Non (4–5 Tuổi)</h2>
-          <p style="color:var(--ink-500);">Mỗi chủ đề có 3 trò chơi tương tác vui nhộn, hoàn thành nhận ngay Hoa &amp; Phiếu Bé Ngoan.</p>
+          <h2>🗺️ 6 Đảo Toán Học Mầm Non (30 Trò Chơi Nghiêng Đầu)</h2>
+          <p style="color:var(--ink-500);">Mỗi chủ đề gồm 5 trò chơi 2 đáp án lớn — bé chỉ cần nghiêng đầu sang Trái hoặc Phải trước camera!</p>
         </div>
       </div>
 
@@ -584,6 +597,7 @@ function renderHubView(root) {
             }
           });
           const pct = Math.round((done / topic.games.length) * 100);
+          const maxFl = topic.games.length * 3;
 
           return `
             <button type="button" class="topic-card" data-open-topic="${topic.id}" style="border-color:${topic.border};">
@@ -592,7 +606,7 @@ function renderHubView(root) {
                   ${renderIconSvg(topic.icon, 48)}
                 </div>
                 <span class="pill" style="background:${topic.softBg};color:${topic.color};border:1.5px solid ${topic.border};">
-                  🌸 ${flowers}/9 Hoa
+                  🌸 ${flowers}/${maxFl} Hoa
                 </span>
               </div>
               <h3>${escapeHtml(topic.title)}</h3>
@@ -736,6 +750,7 @@ function renderPlayView(root) {
           total,
           first_try_correct: firstTryCorrect,
           duration_sec: durationSec,
+          issuer_name: TEACHER_SIGNATURE,
           cert_theme: topic.certTheme,
         });
         await loadChildDashboard(child.id);
@@ -926,6 +941,101 @@ function renderDashboardView(root) {
     },
     getDashboardCallbacks()
   );
+}
+
+function openVoiceSettingsModal() {
+  const modalRoot = document.getElementById('modal-root');
+  if (!modalRoot) return;
+  const voices = sound.listVietnameseVoices();
+  const activeName = sound.viVoice?.name || '';
+  const currentRate = sound.getEffectiveRate(false);
+
+  const close = () => {
+    sound.stopSpeech();
+    modalRoot.innerHTML = '';
+  };
+
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop" id="voice-modal-bg">
+      <div class="modal-box" style="max-width:540px;" role="dialog" aria-modal="true" aria-label="Cài đặt giọng đọc Cô Trang">
+        <button type="button" class="modal-close" id="voice-modal-close">×</button>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+          <div class="teacher-avatar">${renderTeacherSvg(52)}</div>
+          <div>
+            <h2 style="font-size:1.45rem;">🎙️ Tùy Chỉnh Giọng Đọc ${TEACHER_NAME}</h2>
+            <p style="font-size:0.88rem;color:var(--ink-500);">Chọn giọng nữ tiếng Việt tự nhiên, dịu dàng nhất trên máy tính của bạn.</p>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="voice-select">Giọng đọc tiếng Việt trên máy (${voices.length} giọng tìm thấy)</label>
+          <select id="voice-select" class="form-control">
+            <option value="">✨ Tự động chọn giọng hay nhất (${escapeHtml(sound.getActiveVoiceName())})</option>
+            ${voices
+              .map(
+                (v) => `<option value="${escapeHtml(v.name)}" ${v.name === activeName ? 'selected' : ''}>
+                  ${escapeHtml(v.name)} (${escapeHtml(v.lang)})
+                </option>`
+              )
+              .join('')}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="voice-rate">Tốc độ đọc dịu dàng: <strong id="voice-rate-val">${currentRate.toFixed(2)}×</strong></label>
+          <input id="voice-rate" type="range" min="0.78" max="1.05" step="0.02" value="${currentRate.toFixed(2)}" style="width:100%;" />
+          <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--ink-500);font-weight:700;">
+            <span>Chậm thật dịu (0.78×)</span>
+            <span>Tự nhiên (0.90×)</span>
+            <span>Nhanh vừa (1.05×)</span>
+          </div>
+        </div>
+
+        <div style="background:#FFF8E6;border:2px solid #F7DCA0;border-radius:16px;padding:12px 14px;font-size:0.85rem;color:#6E4200;margin-bottom:16px;">
+          💡 <strong>Mẹo để giọng Cô Trang hay như người thật trên macOS:</strong><br/>
+          Vào <em>Cài đặt hệ thống (System Settings) → Trợ năng (Accessibility) → Nội dung được đọc → Giọng nói hệ thống → Tiếng Việt</em> và tải giọng <strong>Linh (Nâng cao / Enhanced)</strong>, sau đó tải lại trang này!
+        </div>
+
+        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sun btn-sm" id="btn-test-voice">🔊 Nghe thử giọng ${TEACHER_NAME}</button>
+          <button type="button" class="btn btn-success btn-sm" id="btn-save-voice">✅ Lưu &amp; Đóng</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const rateInput = modalRoot.querySelector('#voice-rate');
+  const rateVal = modalRoot.querySelector('#voice-rate-val');
+  const voiceSelect = modalRoot.querySelector('#voice-select');
+
+  rateInput.addEventListener('input', () => {
+    const r = Number(rateInput.value);
+    rateVal.textContent = `${r.toFixed(2)}×`;
+    sound.setRate(r);
+  });
+
+  voiceSelect.addEventListener('change', () => {
+    sound.setPreferredVoice(voiceSelect.value);
+  });
+
+  modalRoot.querySelector('#btn-test-voice').addEventListener('click', () => {
+    sound.unlockFromGesture();
+    sound.setPreferredVoice(voiceSelect.value);
+    sound.setRate(Number(rateInput.value));
+    sound.speakScript(COACH_LINES.voiceTestSample, { force: true, gentle: false });
+  });
+
+  modalRoot.querySelector('#btn-save-voice').addEventListener('click', () => {
+    sound.setPreferredVoice(voiceSelect.value);
+    sound.setRate(Number(rateInput.value));
+    showToast(`✨ Đã lưu giọng đọc cho ${TEACHER_NAME}!`, 'success');
+    close();
+  });
+
+  modalRoot.querySelector('#voice-modal-close').addEventListener('click', close);
+  modalRoot.querySelector('#voice-modal-bg').addEventListener('click', (e) => {
+    if (e.target.id === 'voice-modal-bg') close();
+  });
 }
 
 /* ==================== Main Render & Boot ==================== */

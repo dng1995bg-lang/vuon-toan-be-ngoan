@@ -1,342 +1,303 @@
 /**
- * Topic 4: Kích Thước & Đo Lường (3 interactive games)
- * - meas-compare: Compare tall/short, long/short, big/small (2-3 proportional SVGs)
- * - meas-order: Order 3-4 objects from smallest->largest or tallest->shortest onto pedestals
- * - meas-blocks: Montessori unit-block measurement (count how many colorful blocks long)
+ * Topic 4: Kích Thước & Đo Lường — 5 Hands-Free 2-Choice Games (Cô Trang).
+ * - meas-compare: So Sánh Cao – Dài – To
+ * - meas-order: Hàng Nào Xếp Đúng Thứ Tự?
+ * - meas-blocks: Đo Bút Chì Bằng Khối Vuông (Exact 48x48px flush blocks!)
+ * - meas-heavy-light: Nặng Hơn Hay Nhẹ Hơn? (Bập bênh vui)
+ * - meas-full-empty: Cốc Nào Đầy Hơn – Vơi Hơn?
  */
 
-import { sound, VN_NUMBERS } from '../audio.js';
-import { renderSizedProp } from '../svg-art.js';
-import { shuffle, buildNumberChoices } from './engine.js';
+import { numberToWordVN } from '../coach-lines.js';
+import { renderSizedProp, renderGlassSvg, renderSeesawSvg, renderIconSvg } from '../svg-art.js';
+import { shuffle, buildTwoChoice } from './engine.js';
 
-export function buildMeasurementRounds(gameId, childAge = 4) {
-  if (gameId === 'meas-compare') return buildCompareSize();
-  if (gameId === 'meas-order') return buildOrderSize(childAge);
-  return buildMeasureBlocks();
+export function buildMeasurementRounds(gameId) {
+  switch (gameId) {
+    case 'meas-compare':
+      return buildCompareSize();
+    case 'meas-order':
+      return buildOrderSize();
+    case 'meas-blocks':
+      return buildMeasureBlocks();
+    case 'meas-heavy-light':
+      return buildHeavyLight();
+    case 'meas-full-empty':
+      return buildFullEmpty();
+    default:
+      return buildCompareSize();
+  }
 }
 
-/** Game 4.1: Thám Tử Kích Thước */
+/** 4.1 So Sánh Cao – Dài – To */
 function buildCompareSize() {
-  const puzzles = shuffle([
+  const bank = shuffle([
     {
-      prompt: 'Bé hãy chọn bạn HƯƠU CAO CỔ nào CAO NHẤT nhé!',
-      hint: 'So sánh đỉnh đầu của 3 bạn hươu xem bạn nào vươn cao nhất!',
+      prompt: 'Bé nhìn 2 bạn Hươu Cao Cổ! Bạn bên nào CAO hơn nhé?',
+      hint: 'Bạn hươu cao hơn có cái cổ vươn cao lên trời đó con!',
       kind: 'giraffe',
-      targetRank: 2, // highest
-      items: [
-        { rank: 0, scale: 0.25, color: '#FFD04C', label: 'Hươu A' },
-        { rank: 1, scale: 0.62, color: '#FFD04C', label: 'Hươu B' },
-        { rank: 2, scale: 1.0, color: '#FFD04C', label: 'Hươu C' },
-      ],
+      good: { scale: 0.96, color: '#FFD04C', label: 'Hươu cao' },
+      bad: { scale: 0.28, color: '#FFD04C', label: 'Hươu thấp' },
     },
     {
-      prompt: 'Cây thông nào THẤP NHẤT trong khu rừng?',
-      hint: 'Tìm cây thông bé xíu thấp nhất trong 3 cây nhé!',
+      prompt: 'Cây thông bên nào THẤP hơn nhỉ bé ơi?',
+      hint: 'Con tìm cây thông nhỏ xinh thấp hơn nha!',
       kind: 'tree',
-      targetRank: 0,
-      items: [
-        { rank: 0, scale: 0.22, color: '#28C77B', label: 'Cây A' },
-        { rank: 1, scale: 0.6, color: '#22A865', label: 'Cây B' },
-        { rank: 2, scale: 1.0, color: '#1A8D54', label: 'Cây C' },
-      ],
+      good: { scale: 0.25, color: '#28C77B', label: 'Cây thấp' },
+      bad: { scale: 0.95, color: '#1B8F56', label: 'Cây cao' },
     },
     {
-      prompt: 'Chiếc bút chì nào DÀI NHẤT?',
-      hint: 'Nhìn chiều ngang của 3 chiếc bút chì xem chiếc nào dài hơn cả!',
+      prompt: 'Chiếc bút chì bên nào DÀI hơn?',
+      hint: 'So sánh chiều ngang của hai chiếc bút chì xem bên nào dài hơn nhé!',
       kind: 'pencil',
-      targetRank: 2,
-      horizontal: true,
-      items: [
-        { rank: 0, scale: 0.15, color: '#FF6B6B', label: 'Bút Đỏ' },
-        { rank: 1, scale: 0.55, color: '#2E9BFF', label: 'Bút Xanh' },
-        { rank: 2, scale: 1.0, color: '#FFB800', label: 'Bút Vàng' },
-      ],
+      good: { scale: 0.96, color: '#FFB800', label: 'Bút dài' },
+      bad: { scale: 0.2, color: '#FF6B6B', label: 'Bút ngắn' },
     },
     {
-      prompt: 'Chiếc bút chì nào NGẮN NHẤT?',
-      hint: 'Tìm chiếc bút chì ngắn xíu nhất trong 3 chiếc nhé!',
-      kind: 'pencil',
-      targetRank: 0,
-      horizontal: true,
-      items: [
-        { rank: 0, scale: 0.12, color: '#8B68F6', label: 'Bút Tím' },
-        { rank: 1, scale: 0.52, color: '#25C27A', label: 'Bút Xanh Lá' },
-        { rank: 2, scale: 0.96, color: '#FF8A3D', label: 'Bút Cam' },
-      ],
-    },
-    {
-      prompt: 'Quả bóng nào TO NHẤT?',
-      hint: 'Quả bóng to nhất chiếm diện tích lớn nhất trong 3 quả!',
+      prompt: 'Quả bóng bên nào TO hơn?',
+      hint: 'Quả bóng to hơn tròn lớn hơn hẳn quả bóng nhỏ đó con!',
       kind: 'ball',
-      targetRank: 2,
-      items: [
-        { rank: 0, scale: 0.15, color: '#FF6B6B', label: 'Bóng Đỏ' },
-        { rank: 1, scale: 0.55, color: '#2E9BFF', label: 'Bóng Xanh' },
-        { rank: 2, scale: 1.0, color: '#FFB800', label: 'Bóng Vàng' },
-      ],
+      good: { scale: 0.96, color: '#2E9BFF', label: 'Bóng to' },
+      bad: { scale: 0.2, color: '#FF6B6B', label: 'Bóng nhỏ' },
     },
     {
-      prompt: 'Bạn Gấu Nâu nào NHỎ NHẤT?',
-      hint: 'Quan sát kích thước 3 bạn Gấu, chọn bạn Gấu nhỏ xíu nhất nhé!',
+      prompt: 'Bạn Gấu Nâu bên nào NHỎ hơn?',
+      hint: 'Tìm bạn Gấu Em nhỏ nhắn hơn bạn Gấu Bố nhé!',
       kind: 'bear',
-      targetRank: 0,
-      items: [
-        { rank: 0, scale: 0.12, color: '#B5723F', label: 'Gấu Em' },
-        { rank: 1, scale: 0.55, color: '#B5723F', label: 'Gấu Anh' },
-        { rank: 2, scale: 1.0, color: '#B5723F', label: 'Gấu Bố' },
-      ],
+      good: { scale: 0.2, color: '#B5723F', label: 'Gấu nhỏ' },
+      bad: { scale: 0.95, color: '#B5723F', label: 'Gấu to' },
     },
-  ]).slice(0, 5);
-
-  return puzzles.map((pz) => {
-    const shuffled = shuffle(pz.items);
-    return {
-      prompt: pz.prompt,
-      speakText: pz.prompt,
-      hint: pz.hint,
-      render(stage, api) {
-        if (pz.horizontal) {
-          stage.innerHTML = `
-            <div style="display:flex;flex-direction:column;gap:14px;">
-              ${shuffled
-                .map(
-                  (it, i) => `
-                <button type="button" class="choice-card" data-idx="${i}" style="flex-direction:row;justify-content:space-between;padding:14px 22px;min-height:76px;">
-                  <div style="display:flex;align-items:center;gap:12px;">${renderSizedProp(pz.kind, it.scale, it.color)}</div>
-                  <span class="choice-sub">${it.label}</span>
-                </button>`
-                )
-                .join('')}
-            </div>
-          `;
-        } else {
-          stage.innerHTML = `
-            <div class="choice-grid choice-grid-3">
-              ${shuffled
-                .map(
-                  (it, i) => `
-                <button type="button" class="choice-card" data-idx="${i}" style="min-height:190px;justify-content:flex-end;padding-bottom:14px;">
-                  <div style="display:flex;align-items:flex-end;justify-content:center;min-height:142px;">
-                    ${renderSizedProp(pz.kind, it.scale, it.color)}
-                  </div>
-                  <span class="choice-sub">${it.label}</span>
-                </button>`
-                )
-                .join('')}
-            </div>
-          `;
-        }
-
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const it = shuffled[Number(btn.dataset.idx)];
-            if (it.rank === pz.targetRank) {
-              btn.classList.add('is-correct');
-              api.markCorrect('Mắt bé quan sát kích thước chuẩn quá!');
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong('Chưa phải bạn này rồi, bé so sánh lại thật kỹ nhé!');
-            }
-          });
-        });
-      },
-    };
-  });
-}
-
-/** Game 4.2: Xếp Hàng Theo Thứ Tự (Ascending or Descending) */
-function buildOrderSize(childAge) {
-  const count = childAge === 5 ? 4 : 3;
-  const scales3 = [0.16, 0.56, 1.0];
-  const scales4 = [0.1, 0.38, 0.68, 1.0];
-  const scales = count === 4 ? scales4 : scales3;
-
-  const configs = shuffle([
-    { kind: 'tree', dir: 'asc', prompt: `Xếp các cây thông từ THẤP đến CAO (1 → ${count})!`, color: '#25C27A' },
-    { kind: 'giraffe', dir: 'desc', prompt: `Xếp các bạn hươu từ CAO đến THẤP (1 → ${count})!`, color: '#FFD04C' },
-    { kind: 'ball', dir: 'asc', prompt: `Xếp các quả bóng từ NHỎ đến TO (1 → ${count})!`, color: '#2E9BFF' },
-    { kind: 'bear', dir: 'desc', prompt: `Xếp gia đình Gấu từ TO đến NHỎ (1 → ${count})!`, color: '#B5723F' },
-    { kind: 'ball', dir: 'desc', prompt: `Xếp các quả bóng từ TO đến NHỎ (1 → ${count})!`, color: '#FF6B6B' },
   ]);
 
-  return configs.map((cfg) => {
-    const orderedItems = scales.map((sc, idx) => ({ id: idx, rank: idx, scale: sc }));
-    const expectedOrder = cfg.dir === 'asc'
-      ? orderedItems.map((x) => x.rank)
-      : [...orderedItems.map((x) => x.rank)].reverse();
-    const poolInitial = shuffle(orderedItems);
+  return bank.map((q) => {
+    const pair = buildTwoChoice(
+      {
+        visual: `<div style="display:flex;align-items:flex-end;justify-content:center;min-height:142px;">${renderSizedProp(q.kind, q.good.scale, q.good.color)}</div>`,
+        label: '',
+        speak: '',
+      },
+      {
+        visual: `<div style="display:flex;align-items:flex-end;justify-content:center;min-height:142px;">${renderSizedProp(q.kind, q.bad.scale, q.bad.color)}</div>`,
+        label: '',
+        speak: '',
+      }
+    );
+    pair.leftChoice.label = 'Bên Trái';
+    pair.rightChoice.label = 'Bên Phải';
 
     return {
-      prompt: cfg.prompt,
-      speakText: cfg.prompt,
-      hint:
-        cfg.dir === 'asc'
-          ? 'Bé chọn hình nhỏ nhất / thấp nhất trước cho ô số 1, rồi lớn dần lên nhé!'
-          : 'Bé chọn hình to nhất / cao nhất trước cho ô số 1, rồi nhỏ dần lại nhé!',
-      render(stage, api) {
-        const placed = [];
-        let remaining = [...poolInitial];
-
-        const repaint = () => {
-          stage.innerHTML = `
-            <div class="order-slots">
-              ${expectedOrder
-                .map((_, slotIdx) => {
-                  const item = placed[slotIdx];
-                  return `
-                    <div class="order-slot" style="${item ? 'border-color:var(--mint-500);background:#F2FFF8;' : ''}">
-                      <div class="order-slot-num">${slotIdx + 1}</div>
-                      <div style="display:flex;align-items:flex-end;justify-content:center;min-height:92px;">
-                        ${item ? renderSizedProp(cfg.kind, item.scale * 0.72, cfg.color) : '<span style="color:var(--ink-400);font-weight:800;">Trống</span>'}
-                      </div>
-                    </div>`;
-                })
-                .join('')}
-            </div>
-
-            <div style="text-align:center;font-weight:800;color:var(--ink-500);margin-bottom:10px;">
-              ${remaining.length > 0 ? `👆 Chọn hình đặt vào ô số ${placed.length + 1}:` : '🎉 Tuyệt vời!'}
-            </div>
-
-            <div class="choice-grid" style="grid-template-columns:repeat(${Math.max(1, remaining.length)}, 1fr);">
-              ${remaining
-                .map(
-                  (it) => `
-                <button type="button" class="choice-card" data-id="${it.id}" style="min-height:150px;justify-content:flex-end;">
-                  ${renderSizedProp(cfg.kind, it.scale * 0.85, cfg.color)}
-                </button>`
-                )
-                .join('')}
-            </div>
-          `;
-
-          stage.querySelectorAll('[data-id]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-              if (api.isLocked()) return;
-              const id = Number(btn.dataset.id);
-              const nextExpectedRank = expectedOrder[placed.length];
-              const picked = remaining.find((x) => x.id === id);
-              if (!picked) return;
-
-              if (picked.rank === nextExpectedRank) {
-                sound.playCount(placed.length + 1);
-                placed.push(picked);
-                remaining = remaining.filter((x) => x.id !== id);
-                repaint();
-                if (remaining.length === 0) {
-                  api.markCorrect('Xuất sắc! Bé xếp hàng theo thứ tự kích thước chuẩn không cần chỉnh!');
-                }
-              } else {
-                btn.classList.add('is-wrong');
-                setTimeout(() => btn.classList.remove('is-wrong'), 450);
-                api.markWrong(
-                  cfg.dir === 'asc'
-                    ? 'Còn có hình nhỏ/thấp hơn nữa đấy, bé tìm hình nhỏ nhất còn lại nhé!'
-                    : 'Còn có hình to/cao hơn nữa đấy, bé tìm hình to nhất còn lại nhé!'
-                );
-              }
-            });
-          });
-        };
-
-        repaint();
-      },
+      prompt: q.prompt,
+      speakPrompt: q.prompt,
+      hint: q.hint,
+      correctExplain: 'Mắt bé so sánh kích thước chuẩn quá! Cô Trang khen bé nhé!',
+      ...pair,
     };
   });
 }
 
-/** Game 4.3: Đo Bằng Khối Vuông (Unit Block Measurement 2-7 blocks) */
+/** 4.2 Hàng Nào Xếp Đúng Thứ Tự? (Ascending vs Scrambled) */
+function buildOrderSize() {
+  const cases = shuffle([
+    { kind: 'tree', dir: 'asc', color: '#25C27A', prompt: 'Hàng nào xếp 3 cây thông đúng từ THẤP đến CAO?' },
+    { kind: 'ball', dir: 'asc', color: '#2E9BFF', prompt: 'Hàng nào xếp 3 quả bóng đúng từ NHỎ đến TO?' },
+    { kind: 'bear', dir: 'desc', color: '#B5723F', prompt: 'Hàng nào xếp gia đình Gấu đúng từ TO đến NHỎ?' },
+    { kind: 'giraffe', dir: 'desc', color: '#FFD04C', prompt: 'Hàng nào xếp 3 bạn Hươu đúng từ CAO đến THẤP?' },
+    { kind: 'ball', dir: 'desc', color: '#FF6B6B', prompt: 'Hàng nào xếp 3 quả bóng đúng từ TO đến NHỎ?' },
+  ]);
+
+  const rowOf = (kind, scales, color) => `
+    <div style="display:flex;align-items:flex-end;justify-content:center;gap:8px;min-height:110px;">
+      ${scales.map((s) => renderSizedProp(kind, s * 0.56, color)).join('')}
+    </div>`;
+
+  return cases.map((c) => {
+    const goodScales = c.dir === 'asc' ? [0.16, 0.56, 1.0] : [1.0, 0.56, 0.16];
+    const badScales = c.dir === 'asc' ? [0.98, 0.18, 0.62] : [0.22, 0.98, 0.56];
+    const pair = buildTwoChoice(
+      { visual: rowOf(c.kind, goodScales, c.color), label: 'Hàng này', speak: '' },
+      { visual: rowOf(c.kind, badScales, c.color), label: 'Hàng này', speak: '' }
+    );
+    pair.leftChoice.label = 'Hàng bên Trái';
+    pair.rightChoice.label = 'Hàng bên Phải';
+
+    return {
+      prompt: c.prompt,
+      speakPrompt: `${c.prompt} Bé nhìn từ trái sang phải nhé!`,
+      hint:
+        c.dir === 'asc'
+          ? 'Hàng đúng sẽ bắt đầu bằng bạn bé nhất rồi lớn dần lên như bậc thang đó con!'
+          : 'Hàng đúng sẽ bắt đầu bằng bạn to cao nhất rồi nhỏ dần xuống đó con!',
+      correctExplain: 'Xuất sắc! Bé nhận ra hàng xếp đúng thứ tự ngay lập tức!',
+      ...pair,
+    };
+  });
+}
+
+/** 4.3 Đo Bút Chì Bằng Khối Vuông (Exact 48x48px flush blocks) */
 function buildMeasureBlocks() {
-  const blockColors = ['#FF6B6B', '#FFB800', '#25C27A', '#2E9BFF', '#8B68F6', '#FF5DA2', '#FF8A3D', '#16B3B8'];
+  const blockColors = ['#FF6B6B', '#FFB800', '#25C27A', '#2E9BFF', '#8B68F6', '#FF5DA2', '#FF8A3D'];
   const lengths = shuffle([2, 3, 4, 5, 6, 7]).slice(0, 5);
-  const objects = shuffle([
-    { name: 'chiếc bút chì xanh', color: '#2E9BFF' },
-    { name: 'chiếc bút chì đỏ', color: '#FF6B6B' },
-    { name: 'chiếc bút chì vàng', color: '#FFB800' },
-    { name: 'chiếc bút chì tím', color: '#8B68F6' },
-    { name: 'chiếc bút chì xanh lá', color: '#25C27A' },
+  const pencils = shuffle([
+    { name: 'bút chì xanh', color: '#2E9BFF' },
+    { name: 'bút chì đỏ', color: '#FF6B6B' },
+    { name: 'bút chì vàng', color: '#FFB800' },
+    { name: 'bút chì tím', color: '#8B68F6' },
+    { name: 'bút chì xanh lá', color: '#25C27A' },
   ]);
 
   return lengths.map((len, idx) => {
-    const obj = objects[idx % objects.length];
-    const choices = buildNumberChoices(len, 2, 8, 4);
+    const pen = pencils[idx % pencils.length];
     const totalPx = len * 48;
     const tipX = totalPx - 1.25;
+    const wrong = len >= 6 ? len - 1 : len + 1;
+
+    const pair = buildTwoChoice(
+      {
+        visual: `<div style="font-family:var(--font-display);font-size:4rem;font-weight:800;color:var(--mint-600);">${len}</div>`,
+        label: `${len} khối vuông`,
+        speak: `${numberToWordVN(len)} khối vuông`,
+      },
+      {
+        visual: `<div style="font-family:var(--font-display);font-size:4rem;font-weight:800;color:var(--orange-500);">${wrong}</div>`,
+        label: `${wrong} khối vuông`,
+        speak: `${numberToWordVN(wrong)} khối vuông`,
+      }
+    );
 
     return {
-      prompt: `Bé hãy đếm xem ${obj.name} dài bằng MẤY khối vuông màu bên dưới nhé!`,
-      speakText: `Bé đếm các khối vuông thẳng hàng với ${obj.name} xem bút chì dài bằng mấy khối vuông nhé!`,
-      hint: `Chạm từng khối vuông bên dưới để đếm 1, 2, 3... cho đến hết đầu bút chì nhé!`,
-      render(stage, api) {
-        let tapped = 0;
-
-        stage.innerHTML = `
-          <div class="measure-stage">
-            <svg width="${totalPx}" height="46" viewBox="0 0 ${totalPx} 46" aria-hidden="true">
-              <rect x="1.25" y="8" width="22.75" height="30" rx="6" fill="#FF8FA3" stroke="#C84660" stroke-width="2.5"/>
-              <rect x="24" y="8" width="${totalPx - 54}" height="30" fill="${obj.color}" stroke="#1F2A44" stroke-width="2.5"/>
-              <polygon points="${totalPx - 30},8 ${tipX},23 ${totalPx - 30},38" fill="#FDE6B1" stroke="#1F2A44" stroke-width="2.5" stroke-linejoin="round"/>
-              <polygon points="${totalPx - 12},17 ${tipX},23 ${totalPx - 12},29" fill="#1F2A44"/>
-            </svg>
-
-            <div class="unit-blocks-row" id="unit-row">
-              ${Array.from({ length: len })
-                .map(
-                  (_, i) => `
-                <button type="button" class="unit-block" data-bidx="${i}" style="background:${blockColors[i % blockColors.length]};">
-                  ?
-                </button>`
-                )
-                .join('')}
-            </div>
-            <div style="font-weight:800;font-size:0.9rem;color:var(--ink-500);">👆 Chạm vào từng khối vuông để đếm cùng bạn Ếch nhé!</div>
-          </div>
-
-          <div class="choice-grid choice-grid-4">
-            ${choices
-              .map(
-                (n) => `
-              <button type="button" class="choice-card num-card" data-val="${n}">
-                <span>${n}</span>
-                <span class="choice-sub">${n} khối vuông</span>
-              </button>`
-              )
+      prompt: `Bé đếm các khối vuông bên dưới xem chiếc ${pen.name} dài bằng mấy khối vuông nhé!`,
+      speakPrompt: `Con đếm các khối vuông xếp khít ngay dưới chiếc ${pen.name} xem bút chì dài bằng mấy khối vuông nhỉ?`,
+      hint: `Mình đếm lần lượt từng ô vuông màu từ trái sang phải là ${numberToWordVN(len)} khối vuông đó con!`,
+      correctExplain: `Đúng rồi! Chiếc ${pen.name} dài đúng bằng ${numberToWordVN(len)} khối vuông!`,
+      questionHtml: `
+        <div class="measure-stage" style="padding:14px 18px;">
+          <svg width="${totalPx}" height="44" viewBox="0 0 ${totalPx} 44" aria-hidden="true">
+            <rect x="1.25" y="7" width="22.75" height="30" rx="6" fill="#FF8FA3" stroke="#C84660" stroke-width="2.5"/>
+            <rect x="24" y="7" width="${totalPx - 54}" height="30" fill="${pen.color}" stroke="#1F2A44" stroke-width="2.5"/>
+            <polygon points="${totalPx - 30},7 ${tipX},22 ${totalPx - 30},37" fill="#FDE6B1" stroke="#1F2A44" stroke-width="2.5" stroke-linejoin="round"/>
+            <polygon points="${totalPx - 12},16 ${tipX},22 ${totalPx - 12},28" fill="#1F2A44"/>
+          </svg>
+          <div class="unit-blocks-row">
+            ${Array.from({ length: len })
+              .map((_, i) => `<div class="unit-block" style="background:${blockColors[i % blockColors.length]};">${i + 1}</div>`)
               .join('')}
           </div>
-        `;
+        </div>
+      `,
+      ...pair,
+    };
+  });
+}
 
-        stage.querySelectorAll('.unit-block').forEach((blk) => {
-          blk.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            if (blk.dataset.counted) {
-              sound.playTap();
-              return;
-            }
-            tapped += 1;
-            blk.dataset.counted = '1';
-            blk.textContent = String(tapped);
-            sound.playCount(tapped);
-            if (sound.voiceEnabled) sound.speak(VN_NUMBERS[tapped], false);
-          });
-        });
+/** 4.4 Nặng Hơn Hay Nhẹ Hơn? (Seesaw balance) */
+function buildHeavyLight() {
+  const rounds = shuffle([
+    {
+      heavySide: 'left',
+      leftIcon: 'bear',
+      leftName: 'Bạn Gấu Nâu',
+      rightIcon: 'butterfly',
+      rightName: 'Bạn Bướm Xanh',
+      askHeavy: true,
+    },
+    {
+      heavySide: 'right',
+      leftIcon: 'bee',
+      leftName: 'Bạn Ong Vàng',
+      rightIcon: 'car',
+      rightName: 'Xe Ô Tô',
+      askHeavy: true,
+    },
+    {
+      heavySide: 'left',
+      leftIcon: 'train',
+      leftName: 'Đoàn Tàu',
+      rightIcon: 'balloon',
+      rightName: 'Quả Bóng Bay',
+      askHeavy: false,
+    },
+    {
+      heavySide: 'right',
+      leftIcon: 'strawberry',
+      leftName: 'Quả Dâu Tây',
+      rightIcon: 'bear',
+      rightName: 'Bạn Gấu Nâu',
+      askHeavy: false,
+    },
+    {
+      heavySide: 'left',
+      leftIcon: 'car',
+      leftName: 'Xe Ô Tô',
+      rightIcon: 'rose',
+      rightName: 'Bông Hoa Hồng',
+      askHeavy: true,
+    },
+  ]);
 
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const picked = Number(btn.dataset.val);
-            if (picked === len) {
-              btn.classList.add('is-correct');
-              api.markCorrect(`Tuyệt vời! ${obj.name} dài đúng bằng ${len} khối vuông!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong('Bé chạm từng khối vuông để đếm lại cho thật chính xác nhé!');
-            }
-          });
-        });
+  return rounds.map((r) => {
+    const heavyItem = r.heavySide === 'left'
+      ? { icon: r.leftIcon, name: r.leftName }
+      : { icon: r.rightIcon, name: r.rightName };
+    const lightItem = r.heavySide === 'left'
+      ? { icon: r.rightIcon, name: r.rightName }
+      : { icon: r.leftIcon, name: r.leftName };
+    const target = r.askHeavy ? heavyItem : lightItem;
+    const other = r.askHeavy ? lightItem : heavyItem;
+
+    // Keep left card matching left side of seesaw, right card matching right side!
+    const correctSide = r.askHeavy ? r.heavySide : r.heavySide === 'left' ? 'right' : 'left';
+    return {
+      prompt: r.askHeavy
+        ? 'Nhìn chiếc bập bênh kìa! Bạn nào NẶNG hơn nên làm bập bênh nghiêng xuống thấp?'
+        : 'Nhìn chiếc bập bênh kìa! Bạn nào NHẸ hơn nên được nâng bổng lên cao?',
+      speakPrompt: r.askHeavy
+        ? 'Bé nhìn chiếc bập bênh ở trên nhé... bạn nào nặng hơn nên ấn đầu bập bênh xuống thấp nhỉ?'
+        : 'Bé nhìn chiếc bập bênh ở trên nhé... bạn nào nhẹ hơn nên bay bổng lên cao nhỉ?',
+      hint: r.askHeavy
+        ? 'Bên nào nặng hơn thì đầu bập bênh bên đó sẽ chúi xuống sát mặt đất đó con!'
+        : 'Bên nào nhẹ hơn thì đầu bập bênh bên đó sẽ nâng cao lên trời đó con!',
+      correctExplain: `Giỏi quá! ${target.name} ${r.askHeavy ? 'nặng hơn' : 'nhẹ hơn'} ${other.name}!`,
+      questionHtml: renderSeesawSvg(r.heavySide, r.leftIcon, r.rightIcon),
+      leftChoice: {
+        visual: renderIconSvg(r.leftIcon, 82),
+        label: r.leftName,
+        speak: r.leftName,
       },
+      rightChoice: {
+        visual: renderIconSvg(r.rightIcon, 82),
+        label: r.rightName,
+        speak: r.rightName,
+      },
+      correctSide,
+    };
+  });
+}
+
+/** 4.5 Cốc Nào Đầy Hơn – Vơi Hơn? */
+function buildFullEmpty() {
+  const qs = shuffle([
+    { askFull: true, a: 'full', b: 'low', prompt: 'Cốc nước bên nào ĐẦY hơn bé nhỉ?' },
+    { askFull: false, a: 'low', b: 'full', prompt: 'Cốc nước bên nào VƠI (ít nước) hơn?' },
+    { askFull: true, a: 'full', b: 'half', prompt: 'Bé chọn cốc nước ĐẦY hơn cho bạn Thỏ uống nhé!' },
+    { askFull: false, a: 'low', b: 'half', prompt: 'Cốc nước nào có ÍT nước (vơi) hơn?' },
+    { askFull: true, a: 'half', b: 'low', prompt: 'Trong hai cốc này, cốc bên nào NHIỀU nước hơn?' },
+  ]);
+
+  return qs.map((q) => {
+    const pair = buildTwoChoice(
+      { visual: renderGlassSvg(q.a, 108), label: '', speak: '' },
+      { visual: renderGlassSvg(q.b, 108), label: '', speak: '' }
+    );
+    pair.leftChoice.label = 'Cốc bên Trái';
+    pair.rightChoice.label = 'Cốc bên Phải';
+
+    return {
+      prompt: q.prompt,
+      speakPrompt: q.prompt,
+      hint: q.askFull
+        ? 'Cốc đầy hơn có mực nước xanh dâng lên cao hơn đó bé!'
+        : 'Cốc vơi hơn có mực nước xanh ở thấp hơn dưới đáy đó bé!',
+      correctExplain: `Chính xác! Bé nhận biết ${q.askFull ? 'đầy hơn' : 'vơi hơn'} rất nhanh!`,
+      ...pair,
     };
   });
 }

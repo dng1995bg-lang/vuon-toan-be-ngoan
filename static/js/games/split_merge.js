@@ -1,13 +1,15 @@
 /**
- * Topic 2: Tách & Gộp trong phạm vi 5 (Preschool 4-5yo core milestone!)
- * - sm-share-cakes: Interactive splitting 2-5 items onto 2 plates (Thỏ & Mèo)
- * - sm-magic-merge: Merging 2 groups into 1 total group (sum <= 5)
- * - sm-number-house: Ngôi nhà số (3, 4, 5) — find the missing window part
+ * Topic 2: Tách & Gộp trong phạm vi 5 — 5 Hands-Free 2-Choice Games (Cô Trang).
+ * - sm-share-cakes: Chia Bánh Cho Thỏ & Mèo (Tách số 3–5)
+ * - sm-magic-merge: Cỗ Máy Gộp Số Diệu Kỳ (Gộp ≤ 5)
+ * - sm-number-house: Ngôi Nhà Số Bí Ẩn (3, 4, 5)
+ * - sm-five-fingers: Bàn Tay Tròn Năm (Ghép ngón tay đủ 5)
+ * - sm-hidden-box: Hộp Quà Bí Mật (Tìm phần trốn trong hộp)
  */
 
-import { sound, VN_NUMBERS } from '../audio.js';
-import { renderIconSvg } from '../svg-art.js';
-import { shuffle, pickRandom, buildNumberChoices } from './engine.js';
+import { numberToWordVN } from '../coach-lines.js';
+import { renderIconSvg, renderHandFingersSvg } from '../svg-art.js';
+import { shuffle, buildTwoChoice } from './engine.js';
 
 const SM_ITEMS = [
   { key: 'cupcake', label: 'chiếc bánh' },
@@ -17,133 +19,84 @@ const SM_ITEMS = [
   { key: 'star_gold', label: 'ngôi sao' },
 ];
 
-export function buildSplitMergeRounds(gameId) {
-  if (gameId === 'sm-share-cakes') return buildShareCakes();
-  if (gameId === 'sm-magic-merge') return buildMagicMerge();
-  return buildNumberHouse();
+function miniRow(iconKey, count, sz = 36) {
+  return `<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;">${Array.from({ length: count }).map(() => renderIconSvg(iconKey, sz)).join('')}</div>`;
 }
 
-/** Game 2.1: Chia Bánh Cho Hai Bạn (Tách nhóm 3, 4, 5 thành 2 phần) */
+export function buildSplitMergeRounds(gameId) {
+  switch (gameId) {
+    case 'sm-share-cakes':
+      return buildShareCakes();
+    case 'sm-magic-merge':
+      return buildMagicMerge();
+    case 'sm-number-house':
+      return buildNumberHouse();
+    case 'sm-five-fingers':
+      return buildFiveFingers();
+    case 'sm-hidden-box':
+      return buildHiddenBox();
+    default:
+      return buildShareCakes();
+  }
+}
+
+/** 2.1 Chia Bánh Cho Thỏ & Mèo (Chọn cách tách đúng đủ tổng số 3–5) */
 function buildShareCakes() {
-  const configs = shuffle([
-    { total: 4, targetLeft: 1, targetRight: 3 },
-    { total: 4, targetLeft: 2, targetRight: 2 },
-    { total: 5, targetLeft: 2, targetRight: 3 },
-    { total: 5, targetLeft: 1, targetRight: 4 },
-    { total: 3, targetLeft: 1, targetRight: 2 },
-    { total: 5, targetLeft: 3, targetRight: 2 },
+  const puzzles = shuffle([
+    { total: 4, good: [1, 3], bad: [1, 2] },
+    { total: 4, good: [2, 2], bad: [2, 3] },
+    { total: 5, good: [2, 3], bad: [2, 2] },
+    { total: 5, good: [1, 4], bad: [1, 3] },
+    { total: 3, good: [1, 2], bad: [2, 2] },
+    { total: 5, good: [3, 2], bad: [3, 1] },
   ]).slice(0, 5);
   const items = shuffle(SM_ITEMS);
 
-  return configs.map((cfg, idx) => {
+  return puzzles.map((pz, idx) => {
     const item = items[idx % items.length];
-    return {
-      prompt: `Có ${cfg.total} ${item.label}. Bé hãy chia cho Thỏ ${cfg.targetLeft} cái, phần còn lại cho Mèo nhé!`,
-      speakText: `Có ${cfg.total} ${item.label}. Bé hãy tách ${cfg.targetLeft} cái sang đĩa Thỏ Ngọc, còn lại sang đĩa Mèo Cam rồi bấm Kiểm tra nhé!`,
-      hint: `Bấm vào nút "Sang đĩa Thỏ" hoặc "Sang đĩa Mèo" để tách sao cho Thỏ có ${cfg.targetLeft} và Mèo có ${cfg.targetRight}!`,
-      render(stage, api) {
-        let left = 0;
-        let right = 0;
+    const plateBox = (a, b) => `
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div style="background:#FFF5F8;border:2px solid #FFA8C5;border-radius:16px;padding:8px 10px;text-align:center;">
+          <div style="font-size:0.78rem;font-weight:800;">🐰 ${a}</div>
+          ${miniRow(item.key, a, 32)}
+        </div>
+        <span style="font-weight:900;color:var(--ink-500);">+</span>
+        <div style="background:#FFF8EB;border:2px solid #FFC470;border-radius:16px;padding:8px 10px;text-align:center;">
+          <div style="font-size:0.78rem;font-weight:800;">🐱 ${b}</div>
+          ${miniRow(item.key, b, 32)}
+        </div>
+      </div>`;
 
-        const repaint = () => {
-          const remaining = cfg.total - left - right;
-          const tray = stage.querySelector('#sm-tray');
-          const lBox = stage.querySelector('#sm-left-items');
-          const rBox = stage.querySelector('#sm-right-items');
-          const lNum = stage.querySelector('#sm-left-num');
-          const rNum = stage.querySelector('#sm-right-num');
-          if (!tray) return;
-
-          tray.innerHTML =
-            remaining > 0
-              ? Array.from({ length: remaining }).map(() => renderIconSvg(item.key, 50)).join('')
-              : `<span style="font-weight:800;color:var(--mint-600);">🎉 Đã chia hết ${cfg.total} ${item.label}! Bấm Kiểm tra nhé!</span>`;
-
-          lBox.innerHTML = Array.from({ length: left }).map(() => renderIconSvg(item.key, 44)).join('');
-          rBox.innerHTML = Array.from({ length: right }).map(() => renderIconSvg(item.key, 44)).join('');
-          lNum.textContent = String(left);
-          rNum.textContent = String(right);
-        };
-
-        stage.innerHTML = `
-          <div style="text-align:center;margin-bottom:14px;">
-            <div class="pill pill-sun" style="margin-bottom:10px;">Khay chung: Tổng cộng ${cfg.total} ${item.label}</div>
-            <div class="garden-arena" id="sm-tray" style="min-height:92px;padding:12px;"></div>
-          </div>
-
-          <div class="two-baskets">
-            <div class="basket-box" style="border-color:#FFA8C5;background:#FFF7FA;">
-              <div class="basket-label">🐰 Đĩa Thỏ (cần ${cfg.targetLeft})</div>
-              <div class="basket-items" id="sm-left-items" style="min-height:54px;"></div>
-              <div class="bond-circle" id="sm-left-num" style="width:56px;height:56px;font-size:1.6rem;">0</div>
-              <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-coral btn-sm" id="add-left">➕ Cho Thỏ</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="sub-left">↩</button>
-              </div>
-            </div>
-
-            <div class="bond-diagram">
-              <div class="bond-circle total">${cfg.total}</div>
-              <div style="font-weight:900;color:var(--ink-500);font-size:0.9rem;">TÁCH THÀNH</div>
-              <button type="button" class="btn btn-success" id="btn-check-split">✅ Kiểm tra</button>
-            </div>
-
-            <div class="basket-box" style="border-color:#FFC078;background:#FFF9F0;">
-              <div class="basket-label">🐱 Đĩa Mèo (phần còn lại)</div>
-              <div class="basket-items" id="sm-right-items" style="min-height:54px;"></div>
-              <div class="bond-circle" id="sm-right-num" style="width:56px;height:56px;font-size:1.6rem;">0</div>
-              <div style="display:flex;gap:8px;">
-                <button type="button" class="btn btn-sun btn-sm" id="add-right">➕ Cho Mèo</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="sub-right">↩</button>
-              </div>
-            </div>
-          </div>
-        `;
-
-        repaint();
-
-        stage.querySelector('#add-left').addEventListener('click', () => {
-          if (api.isLocked() || left + right >= cfg.total) return;
-          left += 1;
-          sound.playCount(left);
-          repaint();
-        });
-        stage.querySelector('#sub-left').addEventListener('click', () => {
-          if (api.isLocked() || left <= 0) return;
-          left -= 1;
-          sound.playTap();
-          repaint();
-        });
-        stage.querySelector('#add-right').addEventListener('click', () => {
-          if (api.isLocked() || left + right >= cfg.total) return;
-          right += 1;
-          sound.playCount(right);
-          repaint();
-        });
-        stage.querySelector('#sub-right').addEventListener('click', () => {
-          if (api.isLocked() || right <= 0) return;
-          right -= 1;
-          sound.playTap();
-          repaint();
-        });
-        stage.querySelector('#btn-check-split').addEventListener('click', () => {
-          if (api.isLocked()) return;
-          if (left + right < cfg.total) {
-            api.markWrong(`Trên khay vẫn còn ${cfg.total - left - right} ${item.label}, bé chia hết ra 2 đĩa nhé!`);
-            return;
-          }
-          if (left === cfg.targetLeft && right === cfg.targetRight) {
-            api.markCorrect(`Tuyệt vời! ${cfg.total} tách thành ${left} và ${right}!`);
-          } else {
-            api.markWrong(`Đĩa Thỏ cần đúng ${cfg.targetLeft} cái nhé, bé bấm ↩ để điều chỉnh lại nha!`);
-          }
-        });
+    const pair = buildTwoChoice(
+      {
+        visual: plateBox(pz.good[0], pz.good[1]),
+        label: `Tách ${pz.good[0]} và ${pz.good[1]}`,
+        speak: `tách ${numberToWordVN(pz.good[0])} và ${numberToWordVN(pz.good[1])}`,
       },
+      {
+        visual: plateBox(pz.bad[0], pz.bad[1]),
+        label: `Tách ${pz.bad[0]} và ${pz.bad[1]}`,
+        speak: `tách ${numberToWordVN(pz.bad[0])} và ${numberToWordVN(pz.bad[1])}`,
+      }
+    );
+
+    return {
+      prompt: `Có tất cả ${pz.total} ${item.label}. Cách chia nào cho Thỏ và Mèo dùng VỪA ĐỦ ${pz.total} cái?`,
+      speakPrompt: `Cô Trang có ${numberToWordVN(pz.total)} ${item.label}. Cách chia nào ra hai đĩa có tổng vừa đủ ${numberToWordVN(pz.total)} nhỉ?`,
+      hint: `Con đếm gộp cả đĩa Thỏ và đĩa Mèo xem bên nào cộng lại đúng bằng ${numberToWordVN(pz.total)} nha!`,
+      correctExplain: `Giỏi lắm! ${numberToWordVN(pz.total)} tách thành ${numberToWordVN(pz.good[0])} và ${numberToWordVN(pz.good[1])}!`,
+      questionHtml: `
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div class="bond-circle total" style="width:66px;height:66px;font-size:1.9rem;">${pz.total}</div>
+          ${miniRow(item.key, pz.total, 46)}
+        </div>
+      `,
+      ...pair,
     };
   });
 }
 
-/** Game 2.2: Cỗ Máy Gộp Số Diệu Kỳ (Gộp 2 nhóm <= 5) */
+/** 2.2 Cỗ Máy Gộp Số Diệu Kỳ (a + b <= 5) */
 function buildMagicMerge() {
   const pairs = shuffle([
     [1, 1], [1, 2], [2, 1], [2, 2], [1, 3], [3, 1], [2, 3], [3, 2], [1, 4], [4, 1],
@@ -153,77 +106,51 @@ function buildMagicMerge() {
   return pairs.map(([a, b], idx) => {
     const sum = a + b;
     const item = items[idx % items.length];
-    const choices = buildNumberChoices(sum, 2, 5, 4);
+    const wrong = sum === 5 ? 4 : sum + 1;
+    const pair = buildTwoChoice(
+      {
+        visual: `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+          <div style="font-family:var(--font-display);font-size:3.6rem;font-weight:800;color:var(--mint-600);line-height:1;">${sum}</div>
+          ${miniRow(item.key, sum, 34)}
+        </div>`,
+        label: `Tất cả ${sum}`,
+        speak: `${numberToWordVN(sum)} ${item.label}`,
+      },
+      {
+        visual: `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+          <div style="font-family:var(--font-display);font-size:3.6rem;font-weight:800;color:var(--orange-500);line-height:1;">${wrong}</div>
+          ${miniRow(item.key, wrong, 34)}
+        </div>`,
+        label: `Tất cả ${wrong}`,
+        speak: `${numberToWordVN(wrong)} ${item.label}`,
+      }
+    );
 
     return {
       prompt: `Gộp ${a} ${item.label} với ${b} ${item.label} lại thành tất cả bao nhiêu?`,
-      speakText: `Gộp ${a} ${item.label} và ${b} ${item.label} thì được tất cả mấy ${item.label}?`,
-      hint: `Bé đếm gộp tất cả các hình ở hai giỏ lại với nhau nhé: ${a} thêm ${b}!`,
-      render(stage, api) {
-        stage.innerHTML = `
-          <div class="two-baskets">
-            <div class="basket-box" style="background:#FFF8E7;border-color:#FFD470;">
-              <div class="basket-label">Nhóm 1: ${a}</div>
-              <div class="basket-items">${Array.from({ length: a }).map(() => renderIconSvg(item.key, 52)).join('')}</div>
-              <div class="bond-circle" style="width:58px;height:58px;font-size:1.7rem;">${a}</div>
-            </div>
-
-            <div style="text-align:center;">
-              <div style="font-family:var(--font-display);font-size:2.6rem;font-weight:800;color:var(--mint-600);">➕</div>
-              <div class="pill pill-mint">GỘP LẠI</div>
-            </div>
-
-            <div class="basket-box" style="background:#EBF8FF;border-color:#94D0FF;">
-              <div class="basket-label">Nhóm 2: ${b}</div>
-              <div class="basket-items">${Array.from({ length: b }).map(() => renderIconSvg(item.key, 52)).join('')}</div>
-              <div class="bond-circle" style="width:58px;height:58px;font-size:1.7rem;">${b}</div>
-            </div>
+      speakPrompt: `Mình gộp ${numberToWordVN(a)} ${item.label} với ${numberToWordVN(b)} ${item.label} lại thì được tất cả mấy nhỉ?`,
+      hint: `Con đếm tất cả các hình ở hai giỏ trên màn hình lại cùng cô Trang nhé!`,
+      correctExplain: `Xuất sắc! ${numberToWordVN(a)} gộp với ${numberToWordVN(b)} bằng ${numberToWordVN(sum)}!`,
+      questionHtml: `
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center;">
+          <div style="background:#FFF8E7;border:2.5px solid #FFD470;border-radius:18px;padding:10px 14px;text-align:center;">
+            ${miniRow(item.key, a, 42)}
+            <div style="font-family:var(--font-display);font-weight:800;font-size:1.3rem;">${a}</div>
           </div>
-
-          <div style="display:flex;justify-content:center;align-items:center;gap:14px;margin:16px 0 8px;">
-            <span style="font-family:var(--font-display);font-size:1.5rem;font-weight:800;">${a} + ${b} =</span>
-            <div class="bond-circle missing" id="merge-answer-slot">?</div>
+          <span style="font-size:2rem;font-weight:900;color:var(--mint-600);">➕</span>
+          <div style="background:#EBF8FF;border:2.5px solid #94D0FF;border-radius:18px;padding:10px 14px;text-align:center;">
+            ${miniRow(item.key, b, 42)}
+            <div style="font-family:var(--font-display);font-weight:800;font-size:1.3rem;">${b}</div>
           </div>
-
-          <div class="choice-grid choice-grid-4">
-            ${choices
-              .map(
-                (n) => `
-              <button type="button" class="choice-card num-card" data-val="${n}">
-                <span>${n}</span>
-                <span class="choice-sub">${VN_NUMBERS[n]}</span>
-              </button>`
-              )
-              .join('')}
-          </div>
-        `;
-
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const picked = Number(btn.dataset.val);
-            if (picked === sum) {
-              btn.classList.add('is-correct');
-              const slot = stage.querySelector('#merge-answer-slot');
-              if (slot) {
-                slot.classList.remove('missing');
-                slot.classList.add('total');
-                slot.textContent = String(sum);
-              }
-              api.markCorrect(`Đúng rồi! ${a} gộp với ${b} bằng ${sum}!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong(`Bé đếm lại toàn bộ ${item.label} ở cả hai giỏ nhé!`);
-            }
-          });
-        });
-      },
+          <span style="font-size:2rem;font-weight:900;color:var(--ink-500);">= ?</span>
+        </div>
+      `,
+      ...pair,
     };
   });
 }
 
-/** Game 2.3: Ngôi Nhà Số Bí Ẩn (3, 4, 5 — Find missing part) */
+/** 2.3 Ngôi Nhà Số Bí Ẩn (3, 4, 5) */
 function buildNumberHouse() {
   const puzzles = shuffle([
     { total: 3, known: 1, missing: 2 },
@@ -240,71 +167,129 @@ function buildNumberHouse() {
 
   return puzzles.map((pz, idx) => {
     const item = items[idx % items.length];
-    const choices = buildNumberChoices(pz.missing, 1, 5, 4);
+    const wrong = pz.missing === 1 ? 2 : pz.missing - 1;
+    const pair = buildTwoChoice(
+      {
+        visual: `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">${miniRow(item.key, pz.missing, 40)}<span style="font-family:var(--font-display);font-size:2.4rem;font-weight:800;color:var(--sky-600);">${pz.missing}</span></div>`,
+        label: `Thêm ${pz.missing}`,
+        speak: `số ${numberToWordVN(pz.missing)}`,
+      },
+      {
+        visual: `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">${miniRow(item.key, wrong, 40)}<span style="font-family:var(--font-display);font-size:2.4rem;font-weight:800;color:var(--pink-600);">${wrong}</span></div>`,
+        label: `Thêm ${wrong}`,
+        speak: `số ${numberToWordVN(wrong)}`,
+      }
+    );
 
     return {
-      prompt: `Đây là Ngôi Nhà Số ${pz.total}. Ô bên trái có ${pz.known}, vậy ô dấu hỏi (?) cần mấy để đủ ${pz.total}?`,
-      speakText: `Ngôi nhà số ${pz.total}! Cửa sổ bên trái có ${pz.known} ${item.label}. Cửa sổ bên phải cần thêm mấy để gộp lại bằng ${pz.total}?`,
-      hint: `Bé xòe ${pz.total} ngón tay, gập bớt ${pz.known} ngón xem còn lại mấy ngón nhé!`,
-      render(stage, api) {
-        stage.innerHTML = `
-          <div class="number-house">
-            <div class="house-roof">🏠 Số ${pz.total}</div>
-            <div class="house-body">
-              <div class="house-window">
-                <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:4px;">
-                  ${Array.from({ length: pz.known }).map(() => renderIconSvg(item.key, 36)).join('')}
-                </div>
-                <strong style="font-family:var(--font-display);font-size:1.7rem;color:var(--sky-600);">${pz.known}</strong>
-              </div>
-              <div class="house-window mystery" id="house-mystery-win">
-                <span style="font-family:var(--font-display);font-size:2.6rem;color:var(--coral-600);">?</span>
-              </div>
+      prompt: `Ngôi nhà số ${pz.total} đã có ${pz.known}. Ô dấu hỏi (?) cần mấy để đủ ${pz.total}?`,
+      speakPrompt: `Ngôi nhà số ${numberToWordVN(pz.total)} có một cửa sổ là ${numberToWordVN(pz.known)}. Cửa sổ dấu hỏi cần thêm mấy để gộp lại bằng ${numberToWordVN(pz.total)} nhỉ?`,
+      hint: `Con xòe ${numberToWordVN(pz.total)} ngón tay, gập bớt ${numberToWordVN(pz.known)} ngón xem còn mấy ngón nha!`,
+      correctExplain: `Đúng rồi! ${numberToWordVN(pz.known)} và ${numberToWordVN(pz.missing)} tạo thành ngôi nhà số ${numberToWordVN(pz.total)}!`,
+      questionHtml: `
+        <div class="number-house" style="margin:0;width:270px;">
+          <div class="house-roof" style="font-size:1.75rem;padding:10px;">🏠 Số ${pz.total}</div>
+          <div class="house-body" style="padding:12px;">
+            <div class="house-window" style="min-height:84px;padding:8px;">
+              ${miniRow(item.key, pz.known, 30)}
+              <strong style="font-family:var(--font-display);font-size:1.4rem;color:var(--sky-600);">${pz.known}</strong>
+            </div>
+            <div class="house-window mystery" style="min-height:84px;padding:8px;">
+              <span style="font-family:var(--font-display);font-size:2.2rem;color:var(--coral-600);">?</span>
             </div>
           </div>
+        </div>
+      `,
+      ...pair,
+    };
+  });
+}
 
-          <div class="choice-grid choice-grid-4">
-            ${choices
-              .map(
-                (n) => `
-              <button type="button" class="choice-card" data-val="${n}">
-                <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:3px;">
-                  ${Array.from({ length: n }).map(() => renderIconSvg(item.key, 30)).join('')}
-                </div>
-                <span style="font-size:1.7rem;">${n}</span>
-              </button>`
-              )
-              .join('')}
-          </div>
-        `;
+/** 2.4 Bàn Tay Tròn Năm (Ghép ngón tay đủ 5) */
+function buildFiveFingers() {
+  const splits = shuffle([
+    { shown: 1, need: 4, wrong: 3 },
+    { shown: 2, need: 3, wrong: 2 },
+    { shown: 3, need: 2, wrong: 3 },
+    { shown: 4, need: 1, wrong: 2 },
+    { shown: 2, need: 3, wrong: 1 },
+  ]);
 
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const picked = Number(btn.dataset.val);
-            if (picked === pz.missing) {
-              btn.classList.add('is-correct');
-              const win = stage.querySelector('#house-mystery-win');
-              if (win) {
-                win.classList.remove('mystery');
-                win.style.borderColor = 'var(--mint-500)';
-                win.style.background = 'var(--mint-100)';
-                win.innerHTML = `
-                  <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:4px;">
-                    ${Array.from({ length: pz.missing }).map(() => renderIconSvg(item.key, 36)).join('')}
-                  </div>
-                  <strong style="font-family:var(--font-display);font-size:1.7rem;color:#0E6B3E;">${pz.missing}</strong>
-                `;
-              }
-              api.markCorrect(`Quá đỉnh! ${pz.known} và ${pz.missing} tạo thành ngôi nhà số ${pz.total}!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong(`Nếu chọn ${picked} thì ${pz.known} và ${picked} là ${pz.known + picked}, chưa phải ${pz.total} bé ơi!`);
-            }
-          });
-        });
+  return splits.map((sp) => {
+    const pair = buildTwoChoice(
+      {
+        visual: renderHandFingersSvg(sp.need, 96),
+        label: `${sp.need} ngón tay`,
+        speak: `${numberToWordVN(sp.need)} ngón tay`,
       },
+      {
+        visual: renderHandFingersSvg(sp.wrong, 96),
+        label: `${sp.wrong} ngón tay`,
+        speak: `${numberToWordVN(sp.wrong)} ngón tay`,
+      }
+    );
+
+    return {
+      prompt: `Cô Trang giơ ${sp.shown} ngón tay. Cần ghép thêm bàn tay mấy ngón để tròn 5 ngón nhé?`,
+      speakPrompt: `Cô Trang đang giơ ${numberToWordVN(sp.shown)} ngón tay xinh. Mình ghép thêm bàn tay mấy ngón để đủ năm ngón nhỉ?`,
+      hint: `${numberToWordVN(sp.shown)} cộng thêm ${numberToWordVN(sp.need)} sẽ vừa tròn năm ngón tay đó con!`,
+      correctExplain: `Hoan hô! ${numberToWordVN(sp.shown)} ngón và ${numberToWordVN(sp.need)} ngón là vừa tròn năm ngón tay!`,
+      questionHtml: `
+        <div style="display:flex;align-items:center;gap:14px;">
+          ${renderHandFingersSvg(sp.shown, 90)}
+          <span style="font-family:var(--font-display);font-size:1.8rem;font-weight:800;color:var(--mint-600);">➕ ? = 🖐️ 5</span>
+        </div>
+      `,
+      ...pair,
+    };
+  });
+}
+
+/** 2.5 Hộp Quà Bí Mật */
+function buildHiddenBox() {
+  const cases = shuffle([
+    { total: 4, outside: 2, inside: 2, wrong: 1 },
+    { total: 5, outside: 3, inside: 2, wrong: 3 },
+    { total: 5, outside: 1, inside: 4, wrong: 3 },
+    { total: 3, outside: 2, inside: 1, wrong: 2 },
+    { total: 4, outside: 1, inside: 3, wrong: 2 },
+  ]);
+  const items = shuffle(SM_ITEMS);
+
+  return cases.map((c, idx) => {
+    const item = items[idx % items.length];
+    const pair = buildTwoChoice(
+      {
+        visual: `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">${miniRow(item.key, c.inside, 40)}<span style="font-family:var(--font-display);font-size:2.4rem;font-weight:800;color:var(--plum-600);">${c.inside}</span></div>`,
+        label: `${c.inside} cái trong hộp`,
+        speak: `${numberToWordVN(c.inside)} cái`,
+      },
+      {
+        visual: `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">${miniRow(item.key, c.wrong, 40)}<span style="font-family:var(--font-display);font-size:2.4rem;font-weight:800;color:var(--coral-500);">${c.wrong}</span></div>`,
+        label: `${c.wrong} cái trong hộp`,
+        speak: `${numberToWordVN(c.wrong)} cái`,
+      }
+    );
+
+    return {
+      prompt: `Tất cả có ${c.total} ${item.label}. Bên ngoài có ${c.outside} cái, vậy trong Hộp Quà 🎁 có mấy cái?`,
+      speakPrompt: `Cô Trang có ${numberToWordVN(c.total)} ${item.label}. Ở ngoài đã thấy ${numberToWordVN(c.outside)} cái rồi. Vậy mấy cái đang trốn trong hộp quà bí mật nhỉ?`,
+      hint: `Con đếm tiếp từ ${numberToWordVN(c.outside)} đến ${numberToWordVN(c.total)} xem thiếu mấy nhé!`,
+      correctExplain: `Thông minh quá! Trong hộp quà giấu đúng ${numberToWordVN(c.inside)} ${item.label}!`,
+      questionHtml: `
+        <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:center;">
+          <div class="pill pill-sun" style="font-size:1.05rem;">Tổng: ${c.total}</div>
+          <div style="padding:10px 14px;border-radius:18px;background:#FFF;border:2px solid var(--border-soft);">
+            <div style="font-size:0.78rem;font-weight:800;text-align:center;margin-bottom:4px;">Ở ngoài (${c.outside})</div>
+            ${miniRow(item.key, c.outside, 40)}
+          </div>
+          <div style="padding:12px 18px;border-radius:20px;background:#FFF1F6;border:3px dashed var(--pink-500);text-align:center;">
+            <div style="font-size:2.4rem;">🎁</div>
+            <div style="font-weight:900;color:var(--pink-600);">Mấy cái?</div>
+          </div>
+        </div>
+      `,
+      ...pair,
     };
   });
 }

@@ -112,7 +112,7 @@ export function renderParentDashboard(container, state, callbacks) {
             <div class="skill-bar-item">
               <div class="skill-bar-top">
                 <span>${escapeHtml(st.topic.title)}</span>
-                <span style="color:var(--ink-500);">${st.completed}/${st.total} trò • ${st.flowers}/9 🌸 ${st.acc ? `• Đúng ${st.acc}%` : ''}</span>
+                <span style="color:var(--ink-500);">${st.completed}/${st.total} trò • ${st.flowers}/${st.total * 3} 🌸 ${st.acc ? `• Đúng ${st.acc}%` : ''}</span>
               </div>
               <div class="progress-track">
                 <div class="progress-fill" style="width:${Math.max(st.pct, st.flowers > 0 ? 15 : 0)}%;background:${st.topic.color};"></div>

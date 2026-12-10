@@ -25,12 +25,12 @@ const ALL_STICKER_IDS = [
 const VALID_AVATARS = new Set(['bear', 'bunny', 'cat', 'fox', 'owl', 'frog', 'duck', 'bee']);
 const VALID_CERT_THEMES = new Set(['rose', 'star', 'crown', 'garden']);
 const VALID_GAMES_BY_TOPIC = new Map([
-  ['numbers', new Set(['num-count-garden', 'num-fill-jar', 'num-compare'])],
-  ['split_merge', new Set(['sm-share-cakes', 'sm-magic-merge', 'sm-number-house'])],
-  ['thinking', new Set(['think-odd-one', 'think-sort-baskets', 'think-clue-detective'])],
-  ['measurement', new Set(['meas-compare', 'meas-order', 'meas-blocks'])],
-  ['time_daily', new Set(['time-day-parts', 'time-sequence', 'time-clock-week'])],
-  ['patterns', new Set(['pat-train', 'pat-matrix-2x2', 'pat-matrix-3x3'])],
+  ['numbers', new Set(['num-count-garden', 'num-fill-jar', 'num-compare', 'num-find-group', 'num-more-less-one'])],
+  ['split_merge', new Set(['sm-share-cakes', 'sm-magic-merge', 'sm-number-house', 'sm-five-fingers', 'sm-hidden-box'])],
+  ['thinking', new Set(['think-odd-one', 'think-sort-baskets', 'think-clue-detective', 'think-shadow-match', 'think-logic-pair'])],
+  ['measurement', new Set(['meas-compare', 'meas-order', 'meas-blocks', 'meas-heavy-light', 'meas-full-empty'])],
+  ['time_daily', new Set(['time-day-parts', 'time-sequence', 'time-clock-week', 'time-day-night', 'time-week-seasons'])],
+  ['patterns', new Set(['pat-train', 'pat-color-chain', 'pat-matrix-2x2', 'pat-matrix-3x3', 'pat-symmetry'])],
 ]);
 
 const THEME_MAP = {
@@ -797,7 +797,7 @@ async function handleApi(request, env) {
     const yesterday = vnDateStr(-1);
 
     const titleClean = cleanStr(body.game_title, 80) || 'Trò chơi toán vui';
-    const issuerClean = cleanStr(body.issuer_name, 80) || `Vườn Toán Bé Ngoan • ${user.full_name}`;
+    const issuerClean = cleanStr(body.issuer_name, 80) || 'Cô Trang • Vườn Toán Bé Ngoan';
     const chosenTheme = VALID_CERT_THEMES.has(body.cert_theme) ? body.cert_theme : THEME_MAP[topicId] || 'rose';
 
     const certTitle =

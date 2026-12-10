@@ -215,13 +215,14 @@ class VuonToanBackendTests(unittest.TestCase):
         st_nan, _ = teacher.req("POST", "/api/children", b'{"name":"A","age":NaN}')
         self.assertEqual(st_nan, 400)
 
-    def test_05_js_all_18_games_and_certificate_xml(self):
+    def test_05_js_all_30_handsfree_games_and_certificate_xml(self):
         jsc = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc")
         if not jsc.exists():
             self.skipTest("JavaScriptCore CLI not present")
 
         root = Path(__file__).resolve().parent.parent / "static" / "js"
         files = [
+            root / "coach-lines.js",
             root / "curriculum.js",
             root / "svg-art.js",
             root / "games" / "numbers.js",
@@ -233,13 +234,10 @@ class VuonToanBackendTests(unittest.TestCase):
         ]
         engine_lines = (root / "games" / "engine.js").read_text().splitlines()
         s_idx = next(i for i, l in enumerate(engine_lines) if l.startswith("export function shuffle"))
-        e_idx = next(i for i, l in enumerate(engine_lines[s_idx:], s_idx) if l.startswith("export class"))
+        e_idx = next(i for i, l in enumerate(engine_lines[s_idx:], s_idx) if l.startswith("const DWELL_MS"))
         combined = "\n".join(engine_lines[s_idx:e_idx]) + "\n" + "\n".join(f.read_text() for f in files)
         combined = re.sub(r"^import .*\n|^export ", "", combined, flags=re.M)
         combined += r"""
-const sound = { playCount() {}, playTap() {}, speak() {}, voiceEnabled: false };
-const VN_NUMBERS = ['Không','Một','Hai','Ba','Bốn','Năm','Sáu','Bảy','Tám','Chín','Mười'];
-const api = { isLocked: () => false, markCorrect() {}, markWrong() {}, showHint() {} };
 const builders = {
   numbers: buildNumberGameRounds,
   split_merge: buildSplitMergeRounds,
@@ -248,25 +246,25 @@ const builders = {
   time_daily: buildTimeRounds,
   patterns: buildPatternMatrixRounds,
 };
-if (ALL_GAMES.length !== 18) throw new Error('Expected 18 games, got ' + ALL_GAMES.length);
+if (ALL_GAMES.length !== 30) throw new Error('Expected 30 games, got ' + ALL_GAMES.length);
 for (const g of ALL_GAMES) {
   const rounds = builders[g.topicId](g.id, 5);
   if (rounds.length !== 5) throw new Error(g.id + ' did not return 5 rounds');
   for (const r of rounds) {
-    const stage = { innerHTML: '', querySelectorAll: () => [], querySelector: () => ({ addEventListener() {}, querySelectorAll: () => [] }) };
-    r.render(stage, api);
-    if (!stage.innerHTML || stage.innerHTML.length < 40) throw new Error(g.id + ' empty stage');
+    if (!r.prompt || !r.leftChoice || !r.rightChoice) throw new Error(g.id + ' missing 2-choice structure');
+    if (r.correctSide !== 'left' && r.correctSide !== 'right') throw new Error(g.id + ' invalid correctSide');
+    if (!r.leftChoice.visual || !r.rightChoice.visual) throw new Error(g.id + ' missing visual');
   }
 }
 const certSvg = renderCertificateSvg({
   id: 99,
   title: 'Phiếu Bé Ngoan Xuất Sắc Đặc Biệt Dành Cho Thiên Tài Toán Nhí',
   reason: 'Hoàn thành xuất sắc Ma Trận 3×3 & Quy Luật với 5/5 câu đúng ngay lần đầu',
-  praise_note: 'Bé Bông \u0007\u0008 rất chăm ngoan & thông minh <3! Bố mẹ và cô giáo rất tự hào về con mỗi ngày học toán thật vui nhé!',
-  issuer_name: 'Cô Lan Hương & Vườn Toán Bé Ngoan',
+  praise_note: 'Bé Bông \u0007\u0008 rất chăm ngoan & thông minh <3! Cô Trang và bố mẹ rất tự hào về con mỗi ngày học toán thật vui nhé!',
+  issuer_name: 'Cô Trang • Vườn Toán Bé Ngoan',
   theme: 'crown',
   flowers: 3,
-  awarded_at: '2026-12-10T10:00:00Z'
+  awarded_at: '2026-12-11T00:00:00Z'
 }, 'Bé Bông & Bạn Thỏ');
 print('CERT_SVG_START');
 print(certSvg);
@@ -275,7 +273,6 @@ print('CERT_SVG_END');
         proc = subprocess.run([str(jsc), "-e", combined], capture_output=True, text=True, check=True)
         out = proc.stdout
         svg_str = out.split("CERT_SVG_START\n")[1].split("\nCERT_SVG_END")[0]
-        # Verify XML well-formedness (catches any unescaped chars or illegal XML 1.0 control chars!)
         parsed_svg = ET.fromstring(svg_str)
         self.assertTrue(parsed_svg.tag.endswith("svg"))
 

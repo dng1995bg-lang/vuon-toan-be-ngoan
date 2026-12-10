@@ -1,331 +1,272 @@
 /**
- * Topic 1: Số & Lượng trong phạm vi 10 (3 distinct interactive games)
- * - num-count-garden: Tap-to-count objects (1-10) + numeral choice
- * - num-fill-jar: Add/remove objects into basket to reach target number (1-10)
- * - num-compare: Compare two baskets (nhiều hơn, ít hơn, thêm cho bằng nhau)
+ * Topic 1: Số & Lượng trong phạm vi 10 — 5 Hands-Free 2-Choice Games (Cô Trang).
+ * - num-count-garden: Đếm Quả Vườn Xanh (1–10)
+ * - num-fill-jar: Giỏ Kẹo Đúng Số (1–10)
+ * - num-compare: Giỏ Nào Nhiều Hơn – Ít Hơn?
+ * - num-find-group: Chữ Số Nào Khớp Hình? (1–10)
+ * - num-more-less-one: Thêm Một – Bớt Một (1–10)
  */
 
-import { sound, VN_NUMBERS } from '../audio.js';
+import { numberToWordVN } from '../coach-lines.js';
 import { renderIconSvg } from '../svg-art.js';
-import { shuffle, pickRandom, buildNumberChoices } from './engine.js';
+import { shuffle, pickRandom, buildTwoChoice } from './engine.js';
 
 const COUNT_ITEMS = [
-  { key: 'apple', label: 'quả táo', plural: 'quả táo' },
-  { key: 'strawberry', label: 'quả dâu', plural: 'quả dâu' },
-  { key: 'orange', label: 'quả cam', plural: 'quả cam' },
-  { key: 'banana', label: 'quả chuối', plural: 'quả chuối' },
-  { key: 'butterfly', label: 'bạn bướm', plural: 'bạn bướm' },
-  { key: 'star_gold', label: 'ngôi sao', plural: 'ngôi sao' },
-  { key: 'fish', label: 'chú cá vàng', plural: 'chú cá vàng' },
-  { key: 'balloon', label: 'quả bóng bay', plural: 'quả bóng bay' },
-  { key: 'rose', label: 'bông hoa hồng', plural: 'bông hoa hồng' },
+  { key: 'apple', label: 'quả táo' },
+  { key: 'strawberry', label: 'quả dâu tây' },
+  { key: 'orange', label: 'quả cam' },
+  { key: 'banana', label: 'quả chuối' },
+  { key: 'butterfly', label: 'bạn bướm' },
+  { key: 'star_gold', label: 'ngôi sao' },
+  { key: 'fish', label: 'chú cá vàng' },
+  { key: 'balloon', label: 'quả bóng bay' },
+  { key: 'rose', label: 'bông hoa hồng' },
 ];
 
-const COUNT_TARGETS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const TARGETS_1_TO_10 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-export function buildNumberGameRounds(gameId, childAge = 4) {
-  if (gameId === 'num-count-garden') return buildCountGarden();
-  if (gameId === 'num-fill-jar') return buildFillJar();
-  return buildCompareBaskets(childAge);
+function pickDistractorNumber(target, min = 1, max = 10) {
+  const candidates = [];
+  for (let d = -2; d <= 2; d++) {
+    const n = target + d;
+    if (d !== 0 && n >= min && n <= max) candidates.push(n);
+  }
+  return pickRandom(candidates);
 }
 
-/** Game 1.1: Đếm Quả Vườn Xanh (Interactive tap-to-count 1-10) */
+function renderItemCluster(iconKey, count, iconSize = 46) {
+  return `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:300px;">
+    ${Array.from({ length: count }).map(() => renderIconSvg(iconKey, iconSize)).join('')}
+  </div>`;
+}
+
+export function buildNumberGameRounds(gameId) {
+  switch (gameId) {
+    case 'num-count-garden':
+      return buildCountGarden();
+    case 'num-fill-jar':
+      return buildFillJar();
+    case 'num-compare':
+      return buildCompareBaskets();
+    case 'num-find-group':
+      return buildFindGroup();
+    case 'num-more-less-one':
+      return buildMoreLessOne();
+    default:
+      return buildCountGarden();
+  }
+}
+
+/** 1.1 Đếm Quả Vườn Xanh (1–10) */
 function buildCountGarden() {
-  const targets = shuffle(COUNT_TARGETS).slice(0, 5);
+  const targets = shuffle(TARGETS_1_TO_10).slice(0, 5);
   const items = shuffle(COUNT_ITEMS);
 
   return targets.map((target, idx) => {
     const item = items[idx % items.length];
-    const choices = buildNumberChoices(target, 1, 10, 4);
+    const wrong = pickDistractorNumber(target, 1, 10);
+    const pair = buildTwoChoice(
+      {
+        visual: `<div style="font-family:var(--font-display);font-size:4.4rem;font-weight:800;color:var(--sky-600);line-height:1;">${target}</div>`,
+        label: `Số ${target} (${numberToWordVN(target)})`,
+        speak: `số ${numberToWordVN(target)}`,
+      },
+      {
+        visual: `<div style="font-family:var(--font-display);font-size:4.4rem;font-weight:800;color:var(--pink-600);line-height:1;">${wrong}</div>`,
+        label: `Số ${wrong} (${numberToWordVN(wrong)})`,
+        speak: `số ${numberToWordVN(wrong)}`,
+      }
+    );
 
     return {
-      prompt: `Bé hãy chạm từng ${item.label} để đếm xem có tất cả bao nhiêu nhé!`,
-      speakText: `Bé hãy đếm xem có bao nhiêu ${item.label} trong vườn rồi chọn số đúng nhé!`,
-      hint: `Bé chạm lần lượt vào từng ${item.label}, mỗi lần chạm máy sẽ đếm giúp bé đó!`,
-      render(stage, api) {
-        let countedSet = new Map();
-        let nextOrder = 1;
-
-        stage.innerHTML = `
-          <div class="garden-arena" id="count-arena">
-            ${Array.from({ length: target })
-              .map(
-                (_, i) => `
-              <button type="button" class="count-item-btn" data-idx="${i}" aria-label="${item.label} số ${i + 1}">
-                ${renderIconSvg(item.key, 54)}
-              </button>
-            `
-              )
-              .join('')}
-          </div>
-          <div style="text-align:center;margin-top:12px;font-weight:800;color:var(--ink-500);" id="count-helper">
-            👆 Chạm vào từng hình để đếm thành tiếng, hoặc chọn luôn chữ số bên dưới!
-          </div>
-          <div class="choice-grid choice-grid-4">
-            ${choices
-              .map(
-                (n) => `
-              <button type="button" class="choice-card num-card" data-val="${n}">
-                <span>${n}</span>
-                <span class="choice-sub">${VN_NUMBERS[n]}</span>
-              </button>
-            `
-              )
-              .join('')}
-          </div>
-        `;
-
-        stage.querySelectorAll('.count-item-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const i = btn.dataset.idx;
-            if (!countedSet.has(i)) {
-              const order = nextOrder++;
-              countedSet.set(i, order);
-              btn.classList.add('counted');
-              const badge = document.createElement('span');
-              badge.className = 'count-badge';
-              badge.textContent = String(order);
-              btn.appendChild(badge);
-              sound.playCount(order);
-              if (sound.voiceEnabled) sound.speak(VN_NUMBERS[order], false);
-              const helper = stage.querySelector('#count-helper');
-              if (helper) {
-                helper.textContent =
-                  order === target
-                    ? `✨ Bé đã đếm đủ ${order} ${item.plural}! Bây giờ chọn số ${order} bên dưới nhé!`
-                    : `Đang đếm: ${order} ${item.plural}...`;
-              }
-            } else {
-              sound.playTap();
-            }
-          });
-        });
-
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const picked = Number(btn.dataset.val);
-            if (picked === target) {
-              btn.classList.add('is-correct');
-              api.markCorrect(`Đúng rồi! Có tất cả ${target} ${item.plural}!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 500);
-              api.markWrong(`Bé đếm lại từng ${item.label} cẩn thận nhé!`);
-            }
-          });
-        });
-      },
+      prompt: `Bé đếm cùng Cô Trang xem trong vườn có mấy ${item.label} nhé?`,
+      speakPrompt: `Bé yêu nhìn lên màn hình và đếm thật chậm cùng cô Trang nhé... có tất cả mấy ${item.label} nhỉ?`,
+      hint: `Mình đếm từ từ từ một đến ${numberToWordVN(target)} nha con!`,
+      correctExplain: `Giỏi quá! Trong vườn có đúng ${numberToWordVN(target)} ${item.label}. Cô Trang khen bé nhé!`,
+      questionHtml: `<div class="garden-arena" style="width:100%;min-height:110px;padding:14px;">${renderItemCluster(item.key, target, 52)}</div>`,
+      ...pair,
     };
   });
 }
 
-/** Game 1.2: Bỏ Kẹo Vào Giỏ (Create exact quantity 1-10) */
+/** 1.2 Giỏ Kẹo Đúng Số (Pick the basket with exact count 1–10) */
 function buildFillJar() {
-  const targets = shuffle(COUNT_TARGETS).slice(0, 5);
+  const targets = shuffle(TARGETS_1_TO_10).slice(0, 5);
   const items = shuffle(COUNT_ITEMS);
 
   return targets.map((target, idx) => {
     const item = items[idx % items.length];
+    const wrong = pickDistractorNumber(target, 1, 10);
+    const pair = buildTwoChoice(
+      {
+        visual: renderItemCluster(item.key, target, 42),
+        label: `Giỏ này`,
+        speak: `giỏ có ${numberToWordVN(target)} ${item.label}`,
+      },
+      {
+        visual: renderItemCluster(item.key, wrong, 42),
+        label: `Giỏ này`,
+        speak: `giỏ có ${numberToWordVN(wrong)} ${item.label}`,
+      }
+    );
+    // Keep spoken choices neutral so Cô Trang doesn't give away the answer!
+    pair.leftChoice.speak = 'giỏ bên trái';
+    pair.rightChoice.speak = 'giỏ bên phải';
 
     return {
-      prompt: `Bé hãy bỏ đúng ${target} ${item.plural} vào giỏ cho bạn Gấu nhé!`,
-      speakText: `Bé hãy bỏ đúng ${target} ${item.plural} vào giỏ rồi bấm nút Kiểm tra nhé!`,
-      hint: `Mỗi lần bấm nút Thêm (+), một ${item.label} sẽ nhảy vào giỏ. Cần đúng ${target} nha!`,
-      render(stage, api) {
-        let count = 0;
-
-        const repaint = () => {
-          const basket = stage.querySelector('#jar-basket');
-          const counter = stage.querySelector('#jar-current-count');
-          if (!basket || !counter) return;
-          counter.textContent = String(count);
-          if (count === 0) {
-            basket.innerHTML = `<div style="color:var(--ink-400);font-weight:800;font-size:1.05rem;">Giỏ đang trống — bấm nút Thêm (+) bên phải nhé!</div>`;
-          } else {
-            basket.innerHTML = Array.from({ length: count })
-              .map(
-                (_, i) => `
-                <button type="button" class="count-item-btn counted anim-pop" data-remove="${i}" title="Chạm để lấy ra">
-                  ${renderIconSvg(item.key, 50)}
-                  <span class="count-badge">${i + 1}</span>
-                </button>`
-              )
-              .join('');
-            basket.querySelectorAll('[data-remove]').forEach((b) => {
-              b.addEventListener('click', () => {
-                if (api.isLocked() || count <= 0) return;
-                count -= 1;
-                sound.playTap();
-                repaint();
-              });
-            });
-          }
-        };
-
-        stage.innerHTML = `
-          <div class="jar-workspace">
-            <div class="jar-basket" id="jar-basket"></div>
-            <div class="jar-target-sign">
-              <div style="font-weight:800;color:var(--ink-500);font-size:0.9rem;">SỐ CẦN BỎ</div>
-              <div class="jar-target-num">${target}</div>
-              <div>${renderIconSvg(item.key, 48)}</div>
-              <div class="pill pill-sky">Trong giỏ: <strong id="jar-current-count">0</strong></div>
-              <div style="display:flex;gap:8px;width:100%;">
-                <button type="button" class="btn btn-success" id="btn-add-one" style="flex:1;">➕ Thêm</button>
-                <button type="button" class="btn btn-ghost" id="btn-sub-one" title="Bớt 1">➖</button>
-              </div>
-              <button type="button" class="btn btn-sun" id="btn-check-jar" style="width:100%;">✅ Kiểm tra</button>
-            </div>
+      prompt: `Bạn Gấu cần đúng ${target} ${item.label}. Giỏ nào có đúng ${target} nhỉ?`,
+      speakPrompt: `Bạn Gấu nhờ bé chọn giỏ có đúng ${numberToWordVN(target)} ${item.label}. Bé đếm hai giỏ bên dưới nhé!`,
+      hint: `Con đếm từng giỏ một xem giỏ nào có đúng ${numberToWordVN(target)} ${item.label} nha!`,
+      correctExplain: `Đúng rồi! Giỏ này có vừa tròn ${numberToWordVN(target)} ${item.label}. Cô Trang vỗ tay khen bé!`,
+      questionHtml: `
+        <div style="display:flex;align-items:center;gap:16px;">
+          ${renderIconSvg('bear', 64)}
+          <div style="background:#FFF8DF;border:3px solid var(--sun-500);border-radius:20px;padding:10px 26px;text-align:center;">
+            <div style="font-size:0.82rem;font-weight:800;color:#8A5200;">CẦN ĐÚNG SỐ</div>
+            <div style="font-family:var(--font-display);font-size:3rem;font-weight:800;color:var(--sky-600);line-height:1;">${target}</div>
           </div>
-        `;
-
-        repaint();
-
-        stage.querySelector('#btn-add-one').addEventListener('click', () => {
-          if (api.isLocked()) return;
-          if (count >= 10) {
-            api.showHint('Giỏ đã đầy 10 món rồi, bé bấm nút Bớt (➖) nếu thừa nhé!');
-            return;
-          }
-          count += 1;
-          sound.playCount(count);
-          if (sound.voiceEnabled) sound.speak(VN_NUMBERS[count], false);
-          repaint();
-        });
-
-        stage.querySelector('#btn-sub-one').addEventListener('click', () => {
-          if (api.isLocked() || count <= 0) return;
-          count -= 1;
-          sound.playTap();
-          repaint();
-        });
-
-        stage.querySelector('#btn-check-jar').addEventListener('click', () => {
-          if (api.isLocked()) return;
-          if (count === target) {
-            api.markCorrect(`Xuất sắc! Đúng ${target} ${item.plural} trong giỏ rồi!`);
-          } else if (count < target) {
-            api.markWrong(`Trong giỏ mới có ${count} thôi, bé thêm ${target - count} nữa nhé!`);
-          } else {
-            api.markWrong(`Trong giỏ có ${count} rồi, nhiều hơn ${target}! Bé bớt ${count - target} ra nhé!`);
-          }
-        });
-      },
+          ${renderIconSvg(item.key, 54)}
+        </div>
+      `,
+      ...pair,
     };
   });
 }
 
-/** Game 1.3: Cân So Sánh Nhiều – Ít – Bằng Nhau */
+/** 1.3 Giỏ Nào Nhiều Hơn – Ít Hơn? */
 function buildCompareBaskets() {
-  const modes = shuffle(['more', 'less', 'more', 'equalize', 'less']);
+  const modes = shuffle(['more', 'less', 'more', 'less', 'more']);
   const items = shuffle(COUNT_ITEMS);
 
   return modes.map((mode, idx) => {
     const item = items[idx % items.length];
-    let leftCount = pickRandom([2, 3, 4, 5, 6, 7, 8]);
-    let rightCount = pickRandom([2, 3, 4, 5, 6, 7, 8].filter((n) => n !== leftCount));
-
-    if (mode === 'equalize') {
-      const diff = pickRandom([1, 2, 3]);
-      leftCount = pickRandom([2, 3, 4, 5]);
-      rightCount = leftCount + diff;
-      const choices = buildNumberChoices(diff, 1, 5, 4);
-
-      return {
-        prompt: `Giỏ Thỏ có ${leftCount} ${item.plural}, giỏ Gấu có ${rightCount} ${item.plural}. Cần thêm mấy ${item.label} vào giỏ Thỏ để hai giỏ BẰNG NHAU?`,
-        speakText: `Giỏ Thỏ có ${leftCount}, giỏ Gấu có ${rightCount}. Cần thêm mấy ${item.label} vào giỏ Thỏ để hai giỏ bằng nhau?`,
-        hint: `Bé đếm từ ${leftCount} đến ${rightCount} xem thiếu mấy nhé!`,
-        render(stage, api) {
-          stage.innerHTML = `
-            <div class="two-baskets">
-              <div class="basket-box">
-                <div class="basket-label">🐰 Giỏ Thỏ (${leftCount})</div>
-                <div class="basket-items">${Array.from({ length: leftCount }).map(() => renderIconSvg(item.key, 44)).join('')}</div>
-              </div>
-              <div style="font-family:var(--font-display);font-size:2rem;font-weight:800;color:var(--sky-600);">⚖️</div>
-              <div class="basket-box">
-                <div class="basket-label">🐻 Giỏ Gấu (${rightCount})</div>
-                <div class="basket-items">${Array.from({ length: rightCount }).map(() => renderIconSvg(item.key, 44)).join('')}</div>
-              </div>
-            </div>
-            <div class="choice-grid choice-grid-4">
-              ${choices
-                .map(
-                  (n) => `
-                <button type="button" class="choice-card num-card" data-val="${n}">
-                  <span>+${n}</span>
-                  <span class="choice-sub">Thêm ${n}</span>
-                </button>`
-                )
-                .join('')}
-            </div>
-          `;
-          stage.querySelectorAll('.choice-card').forEach((btn) => {
-            btn.addEventListener('click', () => {
-              if (api.isLocked()) return;
-              const picked = Number(btn.dataset.val);
-              if (picked === diff) {
-                btn.classList.add('is-correct');
-                api.markCorrect(`Đúng rồi! ${leftCount} thêm ${diff} bằng ${rightCount}, hai giỏ bằng nhau rồi!`);
-              } else {
-                btn.classList.add('is-wrong');
-                setTimeout(() => btn.classList.remove('is-wrong'), 450);
-                api.markWrong(`Thử đếm lại từ ${leftCount} lên ${rightCount} nhé bé!`);
-              }
-            });
-          });
-        },
-      };
-    }
-
     const askMore = mode === 'more';
-    const correctSide = askMore
-      ? leftCount > rightCount ? 'left' : 'right'
-      : leftCount < rightCount ? 'left' : 'right';
+    const small = pickRandom([1, 2, 3, 4, 5, 6]);
+    const diff = pickRandom([2, 3, 4]);
+    const big = Math.min(10, small + diff);
+    const correctNum = askMore ? big : small;
+    const wrongNum = askMore ? small : big;
+
+    const pair = buildTwoChoice(
+      {
+        visual: renderItemCluster(item.key, correctNum, 42),
+        label: `Giỏ A`,
+        speak: '',
+      },
+      {
+        visual: renderItemCluster(item.key, wrongNum, 42),
+        label: `Giỏ B`,
+        speak: '',
+      }
+    );
+    pair.leftChoice.label = '🐰 Giỏ Thỏ (Trái)';
+    pair.rightChoice.label = '🐻 Giỏ Gấu (Phải)';
 
     return {
       prompt: askMore
-        ? `Bé hãy chọn giỏ có NHIỀU ${item.plural} hơn nhé!`
-        : `Bé hãy chọn giỏ có ÍT ${item.plural} hơn nhé!`,
-      speakText: askMore
-        ? `Giỏ nào có nhiều ${item.plural} hơn? Bé bấm vào giỏ đó nhé!`
-        : `Giỏ nào có ít ${item.plural} hơn? Bé bấm vào giỏ đó nhé!`,
-      hint: `Giỏ Thỏ có ${leftCount}, giỏ Gấu có ${rightCount}. Số nào ${askMore ? 'lớn hơn' : 'nhỏ hơn'} nhỉ?`,
-      render(stage, api) {
-        stage.innerHTML = `
-          <div class="two-baskets">
-            <button type="button" class="basket-box clickable" data-side="left">
-              <div class="basket-label">🐰 Giỏ Thỏ Ngọc</div>
-              <div class="basket-items">${Array.from({ length: leftCount }).map(() => renderIconSvg(item.key, 48)).join('')}</div>
-              <div class="pill pill-pink">Chọn giỏ này</div>
-            </button>
-            <div style="font-family:var(--font-display);font-size:1.7rem;font-weight:800;color:var(--ink-400);">VS</div>
-            <button type="button" class="basket-box clickable" data-side="right">
-              <div class="basket-label">🐻 Giỏ Gấu Nâu</div>
-              <div class="basket-items">${Array.from({ length: rightCount }).map(() => renderIconSvg(item.key, 48)).join('')}</div>
-              <div class="pill pill-sun">Chọn giỏ này</div>
-            </button>
-          </div>
-        `;
-        stage.querySelectorAll('[data-side]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            if (btn.dataset.side === correctSide) {
-              btn.style.borderColor = 'var(--mint-500)';
-              btn.style.background = 'var(--mint-100)';
-              api.markCorrect(
-                `Chính xác! ${leftCount} và ${rightCount} — bé so sánh ${askMore ? 'nhiều hơn' : 'ít hơn'} rất giỏi!`
-              );
-            } else {
-              btn.classList.add('anim-wiggle');
-              setTimeout(() => btn.classList.remove('anim-wiggle'), 450);
-              api.markWrong(`Bé đếm số lượng từng giỏ rồi chọn giỏ ${askMore ? 'nhiều hơn' : 'ít hơn'} nhé!`);
-            }
-          });
-        });
+        ? `Bé nhìn xem giỏ bên nào có NHIỀU ${item.label} hơn nhé?`
+        : `Bé nhìn xem giỏ bên nào có ÍT ${item.label} hơn nhé?`,
+      speakPrompt: askMore
+        ? `Cô Trang đố bé... giỏ bên trái hay giỏ bên phải có nhiều ${item.label} hơn nhỉ?`
+        : `Cô Trang đố bé... giỏ bên trái hay giỏ bên phải có ít ${item.label} hơn nhỉ?`,
+      hint: `Con so sánh số lượng hai giỏ xem bên nào ${askMore ? 'nhiều' : 'ít'} hơn nhé!`,
+      correctExplain: `Tuyệt vời! Bé so sánh ${askMore ? 'nhiều hơn' : 'ít hơn'} cực kỳ tinh mắt!`,
+      ...pair,
+    };
+  });
+}
+
+/** 1.4 Chữ Số Nào Khớp Hình? (Visual card match) */
+function buildFindGroup() {
+  const targets = shuffle(TARGETS_1_TO_10).slice(0, 5);
+  const items = shuffle(COUNT_ITEMS);
+
+  return targets.map((target, idx) => {
+    const item = items[idx % items.length];
+    const wrong = pickDistractorNumber(target, 1, 10);
+    const pair = buildTwoChoice(
+      {
+        visual: `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+          <div style="font-family:var(--font-display);font-size:3.8rem;font-weight:800;color:var(--mint-600);line-height:1;">${target}</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center;max-width:190px;">${Array.from({ length: target }).map(() => '<span style="width:14px;height:14px;border-radius:50%;background:var(--mint-500);display:inline-block;"></span>').join('')}</div>
+        </div>`,
+        label: `Số ${target}`,
+        speak: `số ${numberToWordVN(target)}`,
       },
+      {
+        visual: `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+          <div style="font-family:var(--font-display);font-size:3.8rem;font-weight:800;color:var(--orange-500);line-height:1;">${wrong}</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center;max-width:190px;">${Array.from({ length: wrong }).map(() => '<span style="width:14px;height:14px;border-radius:50%;background:var(--orange-500);display:inline-block;"></span>').join('')}</div>
+        </div>`,
+        label: `Số ${wrong}`,
+        speak: `số ${numberToWordVN(wrong)}`,
+      }
+    );
+
+    return {
+      prompt: `Có bao nhiêu ${item.label} ở khung trên? Bé nghiêng đầu chọn thẻ số chấm tròn khớp nhé!`,
+      speakPrompt: `Con đếm xem ở trên có mấy ${item.label}, rồi chọn thẻ số đúng nhé!`,
+      hint: `Mỗi chấm tròn ứng với một ${item.label}, bé đếm cùng cô Trang là ra ngay!`,
+      correctExplain: `Chính xác! ${numberToWordVN(target)} ${item.label} ứng với số ${numberToWordVN(target)}!`,
+      questionHtml: `<div class="garden-arena" style="width:100%;min-height:104px;padding:12px;">${renderItemCluster(item.key, target, 48)}</div>`,
+      ...pair,
+    };
+  });
+}
+
+/** 1.5 Thêm Một – Bớt Một (1–10) */
+function buildMoreLessOne() {
+  const scenarios = shuffle([
+    { base: 3, delta: 1 },
+    { base: 5, delta: 1 },
+    { base: 7, delta: 1 },
+    { base: 4, delta: -1 },
+    { base: 6, delta: -1 },
+    { base: 8, delta: -1 },
+    { base: 9, delta: 1 },
+  ]).slice(0, 5);
+  const items = shuffle(COUNT_ITEMS);
+
+  return scenarios.map((sc, idx) => {
+    const item = items[idx % items.length];
+    const ans = sc.base + sc.delta;
+    const isAdd = sc.delta > 0;
+    const wrong = isAdd ? Math.max(1, sc.base - 1) : Math.min(10, sc.base + 1);
+
+    const pair = buildTwoChoice(
+      {
+        visual: `<div style="font-family:var(--font-display);font-size:4.2rem;font-weight:800;color:var(--sky-600);">${ans}</div>`,
+        label: `${ans} ${item.label}`,
+        speak: `${numberToWordVN(ans)} ${item.label}`,
+      },
+      {
+        visual: `<div style="font-family:var(--font-display);font-size:4.2rem;font-weight:800;color:var(--coral-500);">${wrong}</div>`,
+        label: `${wrong} ${item.label}`,
+        speak: `${numberToWordVN(wrong)} ${item.label}`,
+      }
+    );
+
+    return {
+      prompt: isAdd
+        ? `Có ${sc.base} ${item.label}, cô Trang THÊM 1 cái nữa thì được mấy?`
+        : `Có ${sc.base} ${item.label}, bạn Gấu ăn BỚT 1 cái thì còn lại mấy?`,
+      speakPrompt: isAdd
+        ? `Có ${numberToWordVN(sc.base)} ${item.label}... nếu cô Trang thêm một cái nữa thì thành tất cả mấy nhỉ?`
+        : `Có ${numberToWordVN(sc.base)} ${item.label}... nếu bớt đi một cái thì còn lại mấy nhỉ?`,
+      hint: isAdd
+        ? `${numberToWordVN(sc.base)} thêm một là số đứng ngay sau số ${numberToWordVN(sc.base)} đó con!`
+        : `${numberToWordVN(sc.base)} bớt một là số đứng ngay trước số ${numberToWordVN(sc.base)} đó con!`,
+      correctExplain: isAdd
+        ? `Đúng rồi! ${numberToWordVN(sc.base)} thêm một bằng ${numberToWordVN(ans)}. Bé giỏi quá!`
+        : `Chính xác! ${numberToWordVN(sc.base)} bớt một còn ${numberToWordVN(ans)}. Cô Trang khen bé!`,
+      questionHtml: `
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center;">
+          <div style="padding:10px 14px;border-radius:18px;background:#FFF;border:2px solid var(--border-soft);">${renderItemCluster(item.key, sc.base, 38)}</div>
+          <span class="pill ${isAdd ? 'pill-mint' : 'pill-pink'}" style="font-size:1.15rem;">${isAdd ? '➕ Thêm 1' : '➖ Bớt 1'}</span>
+          ${renderIconSvg(item.key, 44)}
+        </div>
+      `,
+      ...pair,
     };
   });
 }

@@ -35,12 +35,12 @@ VALID_AVATARS = {"bear", "bunny", "cat", "fox", "owl", "frog", "duck", "bee"}
 VALID_CERT_THEMES = {"rose", "star", "crown", "garden"}
 
 VALID_GAMES_BY_TOPIC: Dict[str, set] = {
-    "numbers": {"num-count-garden", "num-fill-jar", "num-compare"},
-    "split_merge": {"sm-share-cakes", "sm-magic-merge", "sm-number-house"},
-    "thinking": {"think-odd-one", "think-sort-baskets", "think-clue-detective"},
-    "measurement": {"meas-compare", "meas-order", "meas-blocks"},
-    "time_daily": {"time-day-parts", "time-sequence", "time-clock-week"},
-    "patterns": {"pat-train", "pat-matrix-2x2", "pat-matrix-3x3"},
+    "numbers": {"num-count-garden", "num-fill-jar", "num-compare", "num-find-group", "num-more-less-one"},
+    "split_merge": {"sm-share-cakes", "sm-magic-merge", "sm-number-house", "sm-five-fingers", "sm-hidden-box"},
+    "thinking": {"think-odd-one", "think-sort-baskets", "think-clue-detective", "think-shadow-match", "think-logic-pair"},
+    "measurement": {"meas-compare", "meas-order", "meas-blocks", "meas-heavy-light", "meas-full-empty"},
+    "time_daily": {"time-day-parts", "time-sequence", "time-clock-week", "time-day-night", "time-week-seasons"},
+    "patterns": {"pat-train", "pat-color-chain", "pat-matrix-2x2", "pat-matrix-3x3", "pat-symmetry"},
 }
 VALID_TOPIC_IDS = set(VALID_GAMES_BY_TOPIC.keys()) | {"custom"}
 
@@ -280,7 +280,7 @@ class Database:
                     "Phiếu Bé Ngoan Xuất Sắc",
                     "Hoàn thành trò chơi Đếm Quả Vườn Xanh (5/5 ngay lần đầu)",
                     "Bé Bông đếm số trong phạm vi 10 rất rõ ràng và tự tin! Cả nhà khen bé nhé!",
-                    "Vườn Toán Bé Ngoan • Cô Thỏ Ngọc",
+                    "Cô Trang • Vườn Toán Bé Ngoan",
                     "rose", 3,
                 ),
                 (
@@ -767,7 +767,7 @@ class Database:
         }
         chosen_theme = cert_theme if cert_theme in VALID_CERT_THEMES else theme_map.get(topic_id, "rose")
         title_clean = clean_str(game_title, 80) or "Trò chơi toán vui"
-        issuer_clean = clean_str(issuer_name, 80) or "Vườn Toán Bé Ngoan"
+        issuer_clean = clean_str(issuer_name, 80) or "Cô Trang • Vườn Toán Bé Ngoan"
 
         conn = self.connect(immediate=True)
         try:

@@ -1,355 +1,292 @@
 /**
- * Topic 5: Thời Gian & Sinh Hoạt (3 interactive games)
- * - time-day-parts: Sáng, Trưa, Chiều, Tối
- * - time-sequence: 3-step chronological story sequencing (Trước - Giữa - Sau)
- * - time-clock-week: Exact-hour analog clock (1h-12h) & Hôm qua / Hôm nay / Ngày mai
+ * Topic 5: Thời Gian & Sinh Hoạt — 5 Hands-Free 2-Choice Games (Cô Trang).
+ * - time-day-parts: Một Ngày Của Bé (Sáng – Trưa – Chiều – Tối)
+ * - time-sequence: Việc Nào Xảy Ra Trước – Sau?
+ * - time-clock-week: Đồng Hồ Giờ Đúng Của Bé (1h–12h)
+ * - time-day-night: Ngày Nắng Hay Đêm Trăng?
+ * - time-week-seasons: Lịch Tuần & Bốn Mùa Quanh Bé
  */
 
-import { sound } from '../audio.js';
-import { renderTimeScene, renderAnalogClock } from '../svg-art.js';
-import { shuffle, buildNumberChoices } from './engine.js';
+import { numberToWordVN } from '../coach-lines.js';
+import { renderTimeScene, renderAnalogClock, renderSeasonScene } from '../svg-art.js';
+import { shuffle, buildTwoChoice } from './engine.js';
 
 export function buildTimeRounds(gameId) {
-  if (gameId === 'time-day-parts') return buildDayParts();
-  if (gameId === 'time-sequence') return buildTimeSequence();
-  return buildClockAndWeek();
+  switch (gameId) {
+    case 'time-day-parts':
+      return buildDayParts();
+    case 'time-sequence':
+      return buildTimeSequence();
+    case 'time-clock-week':
+      return buildClockGame();
+    case 'time-day-night':
+      return buildDayNight();
+    case 'time-week-seasons':
+      return buildWeekAndSeasons();
+    default:
+      return buildDayParts();
+  }
 }
 
-/** Game 5.1: Một Ngày Của Bé (Sáng – Trưa – Chiều – Tối) */
+/** 5.1 Một Ngày Của Bé (Sáng – Trưa – Chiều – Tối) */
 function buildDayParts() {
-  const parts = [
-    { id: 'morning', label: 'Buổi Sáng', scene: 'morning' },
-    { id: 'noon', label: 'Buổi Trưa', scene: 'noon' },
-    { id: 'afternoon', label: 'Buổi Chiều', scene: 'afternoon' },
-    { id: 'night', label: 'Buổi Tối', scene: 'night' },
-  ];
-
-  const questions = shuffle([
+  const bank = shuffle([
     {
-      prompt: 'Ông mặt trời thức dậy, gà trống gáy vang, bé đánh răng đi học — đó là buổi nào?',
-      answer: 'morning',
-      hint: 'Mặt trời mới mọc và bé chuẩn bị đi học là Buổi Sáng đó!',
+      prompt: 'Ông mặt trời mọc, gà trống gáy vang, bé đánh răng đi học — là buổi nào?',
+      good: { scene: 'morning', label: 'Buổi Sáng' },
+      bad: { scene: 'night', label: 'Buổi Tối' },
+      hint: 'Mặt trời mới mọc để bé đi học là Buổi Sáng đó con!',
     },
     {
-      prompt: 'Mặt trời lên cao giữa bầu trời, bé ăn cơm và ngủ trưa ở lớp — đó là buổi nào?',
-      answer: 'noon',
-      hint: 'Lúc mặt trời đứng bóng và bé ngủ trưa là Buổi Trưa!',
+      prompt: 'Mặt trời lên cao giữa bầu trời, bé ăn cơm và ngủ trưa ở lớp — là buổi nào?',
+      good: { scene: 'noon', label: 'Buổi Trưa' },
+      bad: { scene: 'night', label: 'Buổi Tối' },
+      hint: 'Lúc mặt trời đứng bóng nắng rực rỡ là Buổi Trưa nha bé!',
     },
     {
-      prompt: 'Mặt trời ngả màu cam hoàng hôn, bố mẹ đón bé tan học về nhà — đó là buổi nào?',
-      answer: 'afternoon',
-      hint: 'Hoàng hôn màu cam khi tan học là Buổi Chiều bé ơi!',
+      prompt: 'Hoàng hôn màu cam dịu nhẹ, bố mẹ đón bé tan trường về nhà — là buổi nào?',
+      good: { scene: 'afternoon', label: 'Buổi Chiều' },
+      bad: { scene: 'morning', label: 'Buổi Sáng' },
+      hint: 'Mặt trời lặn màu cam khi tan học là Buổi Chiều đó con!',
     },
     {
-      prompt: 'Bầu trời tối có chị Hằng Nga và nhiều ngôi sao lấp lánh, bé lên giường đi ngủ — là buổi nào?',
-      answer: 'night',
-      hint: 'Trăng và sao xuất hiện khi bé đi ngủ là Buổi Tối!',
+      prompt: 'Bầu trời tối có trăng lưỡi liềm và ngôi sao lấp lánh, bé lên giường đi ngủ — là buổi nào?',
+      good: { scene: 'night', label: 'Buổi Tối' },
+      bad: { scene: 'noon', label: 'Buổi Trưa' },
+      hint: 'Trăng và sao xuất hiện khi bé đi ngủ là Buổi Tối nha!',
     },
     {
-      prompt: 'Sau khi ngủ một giấc thật ngon cả đêm, bé thức dậy đón bình minh — bắt đầu buổi nào?',
-      answer: 'morning',
-      hint: 'Bình minh sau giấc ngủ đêm là Buổi Sáng tinh mơ!',
+      prompt: 'Ngủ dậy sau một đêm thật ngon, bé đón ánh bình minh ấm áp — bắt đầu buổi nào?',
+      good: { scene: 'morning', label: 'Buổi Sáng' },
+      bad: { scene: 'afternoon', label: 'Buổi Chiều' },
+      hint: 'Bình minh bắt đầu ngày mới là Buổi Sáng tinh mơ đó bé!',
     },
   ]);
 
-  return questions.map((q) => {
-    const opts = shuffle(parts);
+  return bank.map((q) => {
+    const pair = buildTwoChoice(
+      { visual: renderTimeScene(q.good.scene, 176, 114), label: q.good.label, speak: q.good.label },
+      { visual: renderTimeScene(q.bad.scene, 176, 114), label: q.bad.label, speak: q.bad.label }
+    );
     return {
       prompt: q.prompt,
-      speakText: q.prompt,
+      speakPrompt: q.prompt,
       hint: q.hint,
-      render(stage, api) {
-        stage.innerHTML = `
-          <div class="choice-grid choice-grid-2">
-            ${opts
-              .map(
-                (p) => `
-              <button type="button" class="choice-card" data-val="${p.id}" style="padding:14px;">
-                <div style="border-radius:14px;overflow:hidden;">${renderTimeScene(p.scene, 180, 118)}</div>
-                <span style="margin-top:4px;font-size:1.25rem;">${p.label}</span>
-              </button>`
-              )
-              .join('')}
-          </div>
-        `;
-
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            if (btn.dataset.val === q.answer) {
-              btn.classList.add('is-correct');
-              const hit = parts.find((x) => x.id === q.answer);
-              api.markCorrect(`Chính xác! Đó chính là ${hit.label}!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong('Bé nhìn bầu trời và đọc lại gợi ý xem là buổi nào nhé!');
-            }
-          });
-        });
-      },
+      correctExplain: `Chính xác! Đó chính là ${q.good.label}. Cô Trang khen bé!`,
+      ...pair,
     };
   });
 }
 
-/** Game 5.2: Câu Chuyện Trước – Sau (3-Step Chronological Sequencing) */
+/** 5.2 Việc Nào Xảy Ra Trước – Sau? */
 function buildTimeSequence() {
-  const stories = shuffle([
+  const bank = shuffle([
     {
-      prompt: 'Bé hãy xếp câu chuyện CÂY HOA LỚN LÊN theo đúng thứ tự 1 → 2 → 3 nhé!',
-      hint: 'Đầu tiên phải gieo hạt giống, sau đó nảy cây mầm, cuối cùng mới nở hoa rực rỡ!',
-      steps: [
-        { order: 1, scene: 'seed', label: 'Gieo hạt giống' },
-        { order: 2, scene: 'sprout', label: 'Nảy cây mầm' },
-        { order: 3, scene: 'bloom', label: 'Hoa nở rực rỡ' },
-      ],
+      prompt: 'Muốn có bông hoa đẹp, việc nào xảy ra TRƯỚC nhé bé?',
+      good: { scene: 'seed', label: 'Gieo hạt giống' },
+      bad: { scene: 'bloom', label: 'Hoa nở rực rỡ' },
+      hint: 'Đầu tiên mình phải gieo hạt giống xuống đất trước rồi hoa mới mọc lên được!',
     },
     {
-      prompt: 'Xếp câu chuyện CHÚ GÀ CON CHÀO ĐỜI theo đúng trình tự thời gian 1 → 2 → 3!',
-      hint: 'Bắt đầu là quả trứng tròn, rồi trứng nứt vỏ, cuối cùng gà con chui ra!',
-      steps: [
-        { order: 1, scene: 'egg', label: 'Quả trứng tròn' },
-        { order: 2, scene: 'crack', label: 'Trứng tách vỏ' },
-        { order: 3, scene: 'chick', label: 'Gà con chào đời' },
-      ],
+      prompt: 'Trong câu chuyện gà con, hình nào xảy ra TRƯỚC?',
+      good: { scene: 'egg', label: 'Quả trứng tròn' },
+      bad: { scene: 'chick', label: 'Gà con chào đời' },
+      hint: 'Quả trứng có trước, sau đó gà con mới nở ra từ vỏ trứng đó con!',
     },
     {
-      prompt: 'Xếp thứ tự LÀM BÁNH SINH NHẬT từ bước đầu tiên đến khi hoàn thành (1 → 2 → 3)!',
-      hint: 'Nhào bột trước, cho vào lò nướng giữa, rồi mới có bánh kem thơm ngon!',
-      steps: [
-        { order: 1, scene: 'dough', label: 'Nhào bột bánh' },
-        { order: 2, scene: 'bake', label: 'Nướng trong lò' },
-        { order: 3, scene: 'cake', label: 'Bánh thơm ngon' },
-      ],
+      prompt: 'Khi làm bánh sinh nhật, việc nào làm SAU CÙNG?',
+      good: { scene: 'cake', label: 'Bánh kem thơm ngon' },
+      bad: { scene: 'dough', label: 'Nhào bột bánh' },
+      hint: 'Nhào bột trước, nướng xong rồi mới có chiếc bánh kem hoàn chỉnh sau cùng!',
     },
     {
-      prompt: 'Xếp các buổi trong ngày theo đúng thứ tự từ SÁNG → TRƯA → TỐI (1 → 2 → 3)!',
-      hint: 'Bắt đầu ngày mới là Buổi Sáng, đến Buổi Trưa nắng cao, rồi đến Buổi Tối có trăng sao!',
-      steps: [
-        { order: 1, scene: 'morning', label: 'Buổi Sáng' },
-        { order: 2, scene: 'noon', label: 'Buổi Trưa' },
-        { order: 3, scene: 'night', label: 'Buổi Tối' },
-      ],
+      prompt: 'Hạt giống đã gieo xuống đất, bước tiếp theo SAU ĐÓ là hình nào?',
+      good: { scene: 'sprout', label: 'Nảy cây mầm xanh' },
+      bad: { scene: 'egg', label: 'Quả trứng tròn' },
+      hint: 'Từ hạt giống sẽ nảy ra cây mầm xanh xinh xắn đó bé!',
     },
     {
-      prompt: 'Xếp thứ tự ánh nắng trong ngày từ TRƯA → CHIỀU → TỐI (1 → 2 → 3)!',
-      hint: 'Mặt trời đứng bóng buổi Trưa, rồi ngả hoàng hôn buổi Chiều, cuối cùng tối trời có trăng sao!',
-      steps: [
-        { order: 1, scene: 'noon', label: 'Buổi Trưa' },
-        { order: 2, scene: 'afternoon', label: 'Buổi Chiều' },
-        { order: 3, scene: 'night', label: 'Buổi Tối' },
-      ],
+      prompt: 'Trong một ngày, buổi nào đến TRƯỚC nhé bé?',
+      good: { scene: 'morning', label: 'Buổi Sáng' },
+      bad: { scene: 'night', label: 'Buổi Tối' },
+      hint: 'Ngày mới bắt đầu từ Buổi Sáng, rồi mới đến Buổi Tối đi ngủ nha con!',
     },
   ]);
 
-  return stories.map((story) => {
-    const initialPool = shuffle(story.steps);
+  return bank.map((q) => {
+    const pair = buildTwoChoice(
+      { visual: renderTimeScene(q.good.scene, 176, 114), label: q.good.label, speak: q.good.label },
+      { visual: renderTimeScene(q.bad.scene, 176, 114), label: q.bad.label, speak: q.bad.label }
+    );
     return {
-      prompt: story.prompt,
-      speakText: story.prompt,
-      hint: story.hint,
-      render(stage, api) {
-        const placed = [];
-        let remaining = [...initialPool];
-        const slotLabels = ['Bước 1 (Trước)', 'Bước 2 (Giữa)', 'Bước 3 (Sau)'];
-
-        const repaint = () => {
-          stage.innerHTML = `
-            <div class="order-slots time-sequence-slots">
-              ${slotLabels
-                .map((lbl, idx) => {
-                  const st = placed[idx];
-                  return `
-                    <div class="order-slot" style="${st ? 'border-color:var(--mint-500);background:#F2FFF8;' : ''}">
-                      <div class="pill pill-sky" style="font-size:0.8rem;padding:4px 10px;">${lbl}</div>
-                      <div class="order-slot-scene">
-                        ${st ? renderTimeScene(st.scene, 148, 96) : '<div class="order-slot-placeholder">Chọn tranh bên dưới</div>'}
-                      </div>
-                    </div>`;
-                })
-                .join('')}
-            </div>
-
-            <div class="choice-grid time-sequence-choices">
-              ${remaining
-                .map(
-                  (st) => `
-                <button type="button" class="choice-card" data-order="${st.order}" style="padding:12px;">
-                  ${renderTimeScene(st.scene, 156, 102)}
-                  <span class="choice-sub">${st.label}</span>
-                </button>`
-                )
-                .join('')}
-            </div>
-          `;
-
-          stage.querySelectorAll('[data-order]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-              if (api.isLocked()) return;
-              const ord = Number(btn.dataset.order);
-              const expected = placed.length + 1;
-              const picked = remaining.find((x) => x.order === ord);
-              if (!picked) return;
-
-              if (ord === expected) {
-                sound.playCount(expected);
-                placed.push(picked);
-                remaining = remaining.filter((x) => x.order !== ord);
-                repaint();
-                if (remaining.length === 0) {
-                  api.markCorrect('Xuất sắc! Bé kể lại trình tự thời gian trước – sau chuẩn quá!');
-                }
-              } else {
-                btn.classList.add('is-wrong');
-                setTimeout(() => btn.classList.remove('is-wrong'), 450);
-                api.markWrong(`Bức tranh này chưa phải Bước ${expected} đâu, bé nghĩ xem điều gì xảy ra trước nhé!`);
-              }
-            });
-          });
-        };
-
-        repaint();
-      },
+      prompt: q.prompt,
+      speakPrompt: q.prompt,
+      hint: q.hint,
+      correctExplain: `Tuyệt vời! ${q.good.label} là đáp án đúng rồi!`,
+      ...pair,
     };
   });
 }
 
-/** Game 5.3: Đồng Hồ & Lịch Tuần Vui */
-function buildClockAndWeek() {
-  const clockScenarios = shuffle([
-    { hour: 7, activity: 'bé thức dậy đi học buổi sáng' },
-    { hour: 12, activity: 'bé ăn cơm trưa ngon lành' },
-    { hour: 3, activity: 'bé ăn bữa phụ buổi chiều' },
-    { hour: 5, activity: 'bố mẹ đón bé tan trường' },
-    { hour: 9, activity: 'bé đi ngủ buổi tối' },
-    { hour: 8, activity: 'bé bắt đầu giờ học toán vui' },
-  ]).slice(0, 3);
+/** 5.3 Đồng Hồ Giờ Đúng Của Bé (1h–12h) */
+function buildClockGame() {
+  const scenarios = shuffle([
+    { hour: 7, wrong: 10, act: 'bé thức dậy đi học buổi sáng' },
+    { hour: 12, wrong: 6, act: 'bé ăn cơm trưa ngon lành' },
+    { hour: 3, wrong: 9, act: 'bé ăn bữa phụ buổi chiều' },
+    { hour: 5, wrong: 2, act: 'bố mẹ đón bé tan học' },
+    { hour: 9, wrong: 4, act: 'bé lên giường đi ngủ buổi tối' },
+    { hour: 8, wrong: 11, act: 'bé học toán vui cùng Cô Trang' },
+  ]).slice(0, 5);
 
-  const daysOfWeek = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
-  const weekScenarios = shuffle([
+  return scenarios.map((sc) => {
+    const pair = buildTwoChoice(
+      {
+        visual: `<div style="font-family:var(--font-display);font-size:3.5rem;font-weight:800;color:var(--sky-600);">${sc.hour}:00</div>`,
+        label: `${sc.hour} giờ đúng`,
+        speak: `${numberToWordVN(sc.hour)} giờ đúng`,
+      },
+      {
+        visual: `<div style="font-family:var(--font-display);font-size:3.5rem;font-weight:800;color:var(--pink-600);">${sc.wrong}:00</div>`,
+        label: `${sc.wrong} giờ đúng`,
+        speak: `${numberToWordVN(sc.wrong)} giờ đúng`,
+      }
+    );
+
+    return {
+      prompt: `Nhìn kim ngắn màu đỏ trên đồng hồ! Lúc ${sc.act} là MẤY GIỜ đúng?`,
+      speakPrompt: `Con nhìn kim ngắn màu đỏ trên đồng hồ xem... lúc ${sc.act} là mấy giờ đúng nhỉ?`,
+      hint: `Kim dài màu xanh chỉ số mười hai, kim ngắn màu đỏ chỉ thẳng vào số ${numberToWordVN(sc.hour)} đó bé!`,
+      correctExplain: `Giỏi quá! Đồng hồ chỉ đúng ${numberToWordVN(sc.hour)} giờ!`,
+      questionHtml: renderAnalogClock(sc.hour, 152),
+      ...pair,
+    };
+  });
+}
+
+/** 5.4 Ngày Nắng Hay Đêm Trăng? */
+function buildDayNight() {
+  const qs = shuffle([
     {
-      prompt: 'Hôm nay là THỨ BA. Vậy NGÀY MAI là thứ mấy bé ơi?',
-      todayIdx: 1,
-      answerIdx: 2,
-      hint: 'Đếm tiếp sau Thứ Ba trên đoàn tàu các ngày trong tuần: Thứ Hai → Thứ Ba → ...',
+      prompt: 'Bé đi học mầm non và vui chơi ngoài sân nắng vào BAN NGÀY hay BAN ĐÊM?',
+      isDay: true,
+      hint: 'Bé đi học lúc trời sáng có ông mặt trời là Ban Ngày đó con!',
     },
     {
-      prompt: 'Hôm nay là THỨ NĂM. Vậy NGÀY MAI là thứ mấy?',
-      todayIdx: 3,
-      answerIdx: 4,
-      hint: 'Ngay sau Thứ Năm là Thứ Sáu đó bé!',
+      prompt: 'Chị Hằng Nga và hàng ngàn ngôi sao lấp lánh xuất hiện vào BAN NGÀY hay BAN ĐÊM?',
+      isDay: false,
+      hint: 'Mặt trăng và ngôi sao tỏa sáng trên bầu trời tối là Ban Đêm nha!',
     },
     {
-      prompt: 'Hôm nay là THỨ TƯ. Vậy HÔM QUA là thứ mấy?',
-      todayIdx: 2,
-      answerIdx: 1,
-      hint: 'Hôm qua đứng ngay trước Thứ Tư trên dãy ngày trong tuần!',
+      prompt: 'Cả nhà tắt đèn đắp chăn ngủ một giấc thật dài vào BAN NGÀY hay BAN ĐÊM?',
+      isDay: false,
+      hint: 'Giấc ngủ dài buổi tối là vào Ban Đêm đó bé!',
     },
     {
-      prompt: 'Hôm nay là THỨ BẢY. Vậy NGÀY MAI (ngày nghỉ cuối tuần) là ngày nào?',
-      todayIdx: 5,
-      answerIdx: 6,
-      hint: 'Sau Thứ Bảy là ngày Chủ Nhật cả nhà đi chơi!',
+      prompt: 'Các chú ong bay đi hút mật hoa dưới ánh nắng ấm áp vào BAN NGÀY hay BAN ĐÊM?',
+      isDay: true,
+      hint: 'Ánh nắng ấm áp tỏa sáng là vào Ban Ngày con nhé!',
+    },
+    {
+      prompt: 'Bạn Cú Mèo mở to đôi mắt tròn hoạt động khi trời tối — là BAN NGÀY hay BAN ĐÊM?',
+      isDay: false,
+      hint: 'Trời tối có trăng sao là Ban Đêm đó bé yêu!',
+    },
+  ]);
+
+  return qs.map((q) => {
+    const dayOpt = { visual: renderTimeScene('morning', 176, 114), label: '☀️ Ban Ngày', speak: 'ban ngày' };
+    const nightOpt = { visual: renderTimeScene('night', 176, 114), label: '🌙 Ban Đêm', speak: 'ban đêm' };
+    const pair = buildTwoChoice(q.isDay ? dayOpt : nightOpt, q.isDay ? nightOpt : dayOpt);
+
+    return {
+      prompt: q.prompt,
+      speakPrompt: q.prompt,
+      hint: q.hint,
+      correctExplain: `Đúng rồi! Đó là ${q.isDay ? 'Ban Ngày' : 'Ban Đêm'}. Cô Trang khen bé!`,
+      ...pair,
+    };
+  });
+}
+
+/** 5.5 Lịch Tuần & Bốn Mùa Quanh Bé */
+function buildWeekAndSeasons() {
+  const weekQs = shuffle([
+    {
+      prompt: 'Hôm nay là THỨ BA. Vậy NGÀY MAI là thứ mấy nhé bé?',
+      hint: 'Sau Thứ Ba là Thứ Tư đó con: Thứ Hai, Thứ Ba, rồi đến Thứ Tư!',
+      good: { visual: `<div style="font-family:var(--font-display);font-size:2.4rem;font-weight:800;color:var(--sky-600);">📅 Thứ Tư</div>`, label: 'Ngày mai: Thứ Tư', speak: 'Thứ Tư' },
+      bad: { visual: `<div style="font-family:var(--font-display);font-size:2.4rem;font-weight:800;color:var(--pink-600);">📅 Thứ Hai</div>`, label: 'Thứ Hai', speak: 'Thứ Hai' },
+      banner: 'Thứ Hai → ⭐ Hôm nay: Thứ Ba → ❓ Ngày mai',
+    },
+    {
+      prompt: 'Hôm nay là THỨ BẢY. Vậy NGÀY MAI (cuối tuần) là ngày nào?',
+      hint: 'Sau Thứ Bảy là ngày Chủ Nhật cả nhà đi chơi đó bé!',
+      good: { visual: `<div style="font-family:var(--font-display);font-size:2.4rem;font-weight:800;color:var(--mint-600);">🎉 Chủ Nhật</div>`, label: 'Ngày mai: Chủ Nhật', speak: 'Chủ Nhật' },
+      bad: { visual: `<div style="font-family:var(--font-display);font-size:2.4rem;font-weight:800;color:var(--orange-500);">📅 Thứ Năm</div>`, label: 'Thứ Năm', speak: 'Thứ Năm' },
+      banner: 'Thứ Sáu → ⭐ Hôm nay: Thứ Bảy → ❓ Ngày mai',
+    },
+    {
+      prompt: 'Hôm nay là THỨ NĂM. Vậy HÔM QUA là thứ mấy bé ơi?',
+      hint: 'Hôm qua đứng ngay trước Thứ Năm là Thứ Tư đó con!',
+      good: { visual: `<div style="font-family:var(--font-display);font-size:2.4rem;font-weight:800;color:var(--plum-600);">📅 Thứ Tư</div>`, label: 'Hôm qua: Thứ Tư', speak: 'Thứ Tư' },
+      bad: { visual: `<div style="font-family:var(--font-display);font-size:2.4rem;font-weight:800;color:var(--coral-500);">📅 Thứ Sáu</div>`, label: 'Thứ Sáu', speak: 'Thứ Sáu' },
+      banner: '❓ Hôm qua → ⭐ Hôm nay: Thứ Năm → Thứ Sáu',
     },
   ]).slice(0, 2);
 
-  const clockRounds = clockScenarios.map((sc) => {
-    const choices = buildNumberChoices(sc.hour, 1, 12, 4);
+  const seasonQs = shuffle([
+    {
+      prompt: 'Mùa nào trăm hoa đua nở, ấm áp có dịp Tết Nguyên Đán?',
+      hint: 'Mùa Xuân trăm hoa đua nở rực rỡ đó bé!',
+      good: { scene: 'spring', label: '🌸 Mùa Xuân' },
+      bad: { scene: 'winter', label: '❄️ Mùa Đông' },
+    },
+    {
+      prompt: 'Mùa nào nắng rực rỡ, bé được nghỉ hè đi tắm biển thật vui?',
+      hint: 'Mùa Hè nắng vàng rực rỡ đi biển đó con!',
+      good: { scene: 'summer', label: '☀️ Mùa Hè' },
+      bad: { scene: 'winter', label: '❄️ Mùa Đông' },
+    },
+    {
+      prompt: 'Mùa nào lá cây chuyển sang màu vàng cam rơi nhẹ, trời mát dịu?',
+      hint: 'Mùa Thu lá vàng rơi và có Tết Trung Thu đó bé!',
+      good: { scene: 'autumn', label: '🍂 Mùa Thu' },
+      bad: { scene: 'summer', label: '☀️ Mùa Hè' },
+    },
+    {
+      prompt: 'Mùa nào trời lạnh giá, bé cần mặc áo ấm và quàng khăn xinh?',
+      hint: 'Mùa Đông lạnh giá phải mặc áo ấm con nhé!',
+      good: { scene: 'winter', label: '❄️ Mùa Đông' },
+      bad: { scene: 'spring', label: '🌸 Mùa Xuân' },
+    },
+  ]).slice(0, 3);
+
+  const r1 = weekQs.map((w) => {
+    const pair = buildTwoChoice(w.good, w.bad);
     return {
-      prompt: `Nhìn kim ngắn màu đỏ trên đồng hồ! Lúc ${sc.activity} là MẤY GIỜ đúng?`,
-      speakText: `Đồng hồ đang chỉ mấy giờ đúng lúc ${sc.activity}? Bé nhìn kim ngắn màu đỏ nhé!`,
-      hint: `Kim dài màu xanh chỉ số 12 là giờ đúng. Bé xem kim ngắn màu đỏ đang chỉ thẳng vào số mấy nhé!`,
-      render(stage, api) {
-        stage.innerHTML = `
-          <div style="display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:14px;">
-            ${renderAnalogClock(sc.hour, 192)}
-            <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
-              <span class="pill pill-pink">🔴 Kim ngắn chỉ Giờ</span>
-              <span class="pill pill-sky">🔵 Kim dài chỉ số 12 (Giờ đúng)</span>
-            </div>
-          </div>
-          <div class="choice-grid choice-grid-4">
-            ${choices
-              .map(
-                (h) => `
-              <button type="button" class="choice-card" data-val="${h}">
-                <span style="font-size:1.9rem;">${h}:00</span>
-                <span class="choice-sub">${h} giờ đúng</span>
-              </button>`
-              )
-              .join('')}
-          </div>
-        `;
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const picked = Number(btn.dataset.val);
-            if (picked === sc.hour) {
-              btn.classList.add('is-correct');
-              api.markCorrect(`Giỏi quá! Đồng hồ chỉ đúng ${sc.hour} giờ!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong('Bé nhìn kỹ đầu mũi kim ngắn màu đỏ chỉ vào số nào nhé!');
-            }
-          });
-        });
-      },
+      prompt: w.prompt,
+      speakPrompt: w.prompt,
+      hint: w.hint,
+      correctExplain: `Xuất sắc! Đáp án là ${w.good.speak}!`,
+      questionHtml: `<div class="pill pill-sun" style="font-size:1.05rem;padding:10px 18px;">${w.banner}</div>`,
+      ...pair,
     };
   });
 
-  const weekRounds = weekScenarios.map((ws) => {
-    const answerDay = daysOfWeek[ws.answerIdx];
-    const distractorIndices = shuffle([0, 1, 2, 3, 4, 5, 6].filter((i) => i !== ws.answerIdx && i !== ws.todayIdx)).slice(0, 3);
-    const opts = shuffle([ws.answerIdx, ...distractorIndices]).map((i) => ({ idx: i, name: daysOfWeek[i] }));
-
+  const r2 = seasonQs.map((s) => {
+    const pair = buildTwoChoice(
+      { visual: renderSeasonScene(s.good.scene, 174, 112), label: s.good.label, speak: s.good.label },
+      { visual: renderSeasonScene(s.bad.scene, 174, 112), label: s.bad.label, speak: s.bad.label }
+    );
     return {
-      prompt: ws.prompt,
-      speakText: ws.prompt,
-      hint: ws.hint,
-      render(stage, api) {
-        stage.innerHTML = `
-          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:18px;background:#F3F8FF;padding:14px;border-radius:20px;border:2px solid #CDE2FA;">
-            ${daysOfWeek
-              .map((d, i) => {
-                const isToday = i === ws.todayIdx;
-                return `<div style="padding:8px 12px;border-radius:14px;font-weight:800;font-size:0.88rem;${
-                  isToday
-                    ? 'background:var(--sun-500);color:#4A2B00;box-shadow:0 4px 0 #D48600;transform:scale(1.06);'
-                    : 'background:#FFF;color:var(--ink-700);border:1.5px solid var(--border-soft);'
-                }">${isToday ? '⭐ Hôm nay: ' : ''}${d}</div>`;
-              })
-              .join('')}
-          </div>
-          <div class="choice-grid choice-grid-4">
-            ${opts
-              .map(
-                (o) => `
-              <button type="button" class="choice-card" data-val="${o.idx}">
-                <span style="font-size:1.25rem;">📅 ${o.name}</span>
-              </button>`
-              )
-              .join('')}
-          </div>
-        `;
-
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const picked = Number(btn.dataset.val);
-            if (picked === ws.answerIdx) {
-              btn.classList.add('is-correct');
-              api.markCorrect(`Chính xác! Đáp án là ${answerDay}!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong('Bé nhìn thanh các ngày trong tuần phía trên để tìm ngày liền kề nhé!');
-            }
-          });
-        });
-      },
+      prompt: s.prompt,
+      speakPrompt: s.prompt,
+      hint: s.hint,
+      correctExplain: `Đúng rồi! Đó là ${s.good.label.replace(/^[^\s]+\s/, '')}!`,
+      ...pair,
     };
   });
 
-  return shuffle([...clockRounds, ...weekRounds]);
+  return shuffle([...r1, ...r2]);
 }

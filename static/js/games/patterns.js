@@ -1,333 +1,255 @@
 /**
- * Topic 6: Quy Luật & Ma Trận Logic (3 signature interactive games!)
- * - pat-train: Pattern sequence trains (ABAB, AABB, ABC, ABBA)
- * - pat-matrix-2x2: 2x2 Attribute Logic Matrix (Row = Shape, Column = Color) with visual clue highlighting
- * - pat-matrix-3x3: 3x3 Preschool Gifted Matrix (Shape × Color 3x3 & Picture Sudoku 3x3)
+ * Topic 6: Quy Luật & Ma Trận Logic — 5 Hands-Free 2-Choice Games (Cô Trang).
+ * - pat-train: Đoàn Tàu Quy Luật ABAB
+ * - pat-color-chain: Chuỗi Quy Luật AABB & ABC
+ * - pat-matrix-2x2: Ma Trận 2×2 Kỳ Diệu (Hàng ngang × Cột dọc)
+ * - pat-matrix-3x3: Ma Trận 3×3 Siêu Trí Tuệ (Hình dạng × Màu sắc)
+ * - pat-symmetry: Sudoku Hình Ảnh 3×3 & Đối Xứng
  */
 
 import { renderIconSvg, renderShapeSvg, SHAPE_COLORS } from '../svg-art.js';
-import { shuffle } from './engine.js';
+import { shuffle, buildTwoChoice } from './engine.js';
+
+const TOKEN_BANK = [
+  { id: 'apple', label: 'Quả táo', render: (sz) => renderIconSvg('apple', sz) },
+  { id: 'banana', label: 'Quả chuối', render: (sz) => renderIconSvg('banana', sz) },
+  { id: 'strawberry', label: 'Quả dâu', render: (sz) => renderIconSvg('strawberry', sz) },
+  { id: 'star_gold', label: 'Ngôi sao', render: (sz) => renderIconSvg('star_gold', sz) },
+  { id: 'butterfly', label: 'Bạn bướm', render: (sz) => renderIconSvg('butterfly', sz) },
+  { id: 'cupcake', label: 'Bánh ngọt', render: (sz) => renderIconSvg('cupcake', sz) },
+  { id: 'circle_red', label: 'Tròn đỏ', render: (sz) => renderShapeSvg('circle', 'red', sz) },
+  { id: 'square_blue', label: 'Vuông xanh', render: (sz) => renderShapeSvg('square', 'blue', sz) },
+  { id: 'tri_green', label: 'Tam giác xanh', render: (sz) => renderShapeSvg('triangle', 'green', sz) },
+];
 
 export function buildPatternMatrixRounds(gameId) {
-  if (gameId === 'pat-train') return buildPatternTrain();
-  if (gameId === 'pat-matrix-2x2') return buildMatrix2x2();
-  return buildMatrix3x3();
+  switch (gameId) {
+    case 'pat-train':
+      return buildTrainABAB();
+    case 'pat-color-chain':
+      return buildChainAABB_ABC();
+    case 'pat-matrix-2x2':
+      return buildMatrix2x2();
+    case 'pat-matrix-3x3':
+      return buildMatrix3x3();
+    case 'pat-symmetry':
+      return buildSudoku3x3();
+    default:
+      return buildTrainABAB();
+  }
 }
 
-/** Game 6.1: Đoàn Tàu Quy Luật (ABAB, AABB, ABC, ABBA) */
-function buildPatternTrain() {
-  const tokenBank = [
-    { id: 'apple', label: 'Táo đỏ', render: (sz) => renderIconSvg('apple', sz) },
-    { id: 'banana', label: 'Chuối vàng', render: (sz) => renderIconSvg('banana', sz) },
-    { id: 'strawberry', label: 'Dâu tây', render: (sz) => renderIconSvg('strawberry', sz) },
-    { id: 'star_gold', label: 'Ngôi sao', render: (sz) => renderIconSvg('star_gold', sz) },
-    { id: 'butterfly', label: 'Bướm xanh', render: (sz) => renderIconSvg('butterfly', sz) },
-    { id: 'cupcake', label: 'Bánh ngọt', render: (sz) => renderIconSvg('cupcake', sz) },
-    { id: 'circle_red', label: 'Tròn đỏ', render: (sz) => renderShapeSvg('circle', 'red', sz) },
-    { id: 'square_blue', label: 'Vuông xanh', render: (sz) => renderShapeSvg('square', 'blue', sz) },
-    { id: 'tri_green', label: 'Tam giác xanh', render: (sz) => renderShapeSvg('triangle', 'green', sz) },
-  ];
-
-  const schemas = [
-    { name: 'ABAB (xen kẽ 2 hình)', seq: [0, 1, 0, 1, 0, 1], missingIdx: 5 },
-    { name: 'ABAB (tìm toa ở giữa)', seq: [0, 1, 0, 1, 0, 1], missingIdx: 3 },
-    { name: 'AABB (2 giống rồi 2 giống)', seq: [0, 0, 1, 1, 0, 0], missingIdx: 5 },
-    { name: 'ABC (lặp lại 3 hình)', seq: [0, 1, 2, 0, 1, 2], missingIdx: 5 },
-    { name: 'ABC (tìm hình thứ 5)', seq: [0, 1, 2, 0, 1, 2], missingIdx: 4 },
-  ];
-
+function buildTrainRounds(schemas) {
   return schemas.map((sch) => {
-    const picked = shuffle(tokenBank).slice(0, 4);
-    const answerToken = picked[sch.seq[sch.missingIdx]];
-    const options = shuffle(picked.slice(0, 3));
-    if (!options.some((o) => o.id === answerToken.id)) {
-      options[0] = answerToken;
-    }
-    const finalOpts = shuffle(options);
+    const picked = shuffle(TOKEN_BANK).slice(0, 3);
+    const ansIdx = sch.seq[sch.missingIdx];
+    const ansTok = picked[ansIdx];
+    const wrongTok = picked[(ansIdx + 1) % picked.length];
+
+    const pair = buildTwoChoice(
+      { visual: ansTok.render(84), label: ansTok.label, speak: ansTok.label },
+      { visual: wrongTok.render(84), label: wrongTok.label, speak: wrongTok.label }
+    );
 
     return {
-      prompt: 'Quan sát quy luật trên đoàn tàu! Toa dấu hỏi (?) là hình nào bé ơi?',
-      speakText: 'Bé hãy đọc to thứ tự các hình trên đoàn tàu rồi chọn hình đúng điền vào toa dấu hỏi nhé!',
-      hint: `Quy luật của đoàn tàu này là dạng ${sch.name}. Bé đọc nhẩm từ trái sang phải nhé!`,
-      render(stage, api) {
-        stage.innerHTML = `
-          <div style="text-align:center;margin-bottom:10px;">
-            <span class="pill pill-pink">🚂 Quy luật: ${sch.name}</span>
-          </div>
-          <div class="train-track">
-            <div style="font-size:2.3rem;margin-right:4px;" aria-hidden="true">🚂</div>
-            ${sch.seq
-              .map((tokIdx, i) => {
-                if (i === sch.missingIdx) {
-                  return `<div class="train-car mystery" id="train-missing-car">?</div>`;
-                }
-                return `<div class="train-car">${picked[tokIdx].render(56)}</div>`;
-              })
-              .join('')}
-          </div>
-
-          <div class="choice-grid choice-grid-3" style="margin-top:26px;">
-            ${finalOpts
-              .map(
-                (o, i) => `
-              <button type="button" class="choice-card" data-idx="${i}" style="min-height:118px;">
-                ${o.render(62)}
-                <span class="choice-sub">${o.label}</span>
-              </button>`
-              )
-              .join('')}
-          </div>
-        `;
-
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const o = finalOpts[Number(btn.dataset.idx)];
-            if (o.id === answerToken.id) {
-              btn.classList.add('is-correct');
-              const miss = stage.querySelector('#train-missing-car');
-              if (miss) {
-                miss.classList.remove('mystery');
-                miss.style.borderColor = 'var(--mint-500)';
-                miss.style.background = 'var(--mint-100)';
-                miss.innerHTML = answerToken.render(56);
-              }
-              api.markCorrect(`Tu tu xình xịch! Đúng là ${answerToken.label}, đoàn tàu chạy thôi!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong('Chưa khớp quy luật lặp của đoàn tàu, bé đọc lại từ đầu tàu nhé!');
-            }
-          });
-        });
-      },
+      prompt: `Quan sát đoàn tàu quy luật ${sch.tag}! Toa dấu hỏi (?) là hình nào bé nhỉ?`,
+      speakPrompt: `Con đọc nhẩm theo thứ tự các toa tàu từ trái sang phải nhé... toa dấu hỏi còn thiếu hình nào nhỉ?`,
+      hint: `Quy luật lặp là ${sch.hintText}. Hình cần điền là ${ansTok.label.toLowerCase()} đó con!`,
+      correctExplain: `Tu tu xình xịch! Đúng là ${ansTok.label.toLowerCase()}, đoàn tàu chạy tiếp thôi!`,
+      questionHtml: `
+        <div class="train-track" style="padding:14px 12px;width:100%;">
+          <div style="font-size:1.9rem;">🚂</div>
+          ${sch.seq
+            .map((tIdx, i) =>
+              i === sch.missingIdx
+                ? `<div class="train-car mystery" style="width:68px;height:70px;font-size:1.8rem;">?</div>`
+                : `<div class="train-car" style="width:68px;height:70px;">${picked[tIdx].render(44)}</div>`
+            )
+            .join('')}
+        </div>
+      `,
+      ...pair,
     };
   });
 }
 
-/** Game 6.2: Ma Trận 2×2 Kỳ Diệu (Row = Shape, Column = Color) */
+/** 6.1 Đoàn Tàu Quy Luật ABAB */
+function buildTrainABAB() {
+  return buildTrainRounds([
+    { tag: 'ABAB', hintText: 'xen kẽ từng đôi một', seq: [0, 1, 0, 1, 0, 1], missingIdx: 5 },
+    { tag: 'ABAB', hintText: 'xen kẽ từng đôi một', seq: [0, 1, 0, 1, 0, 1], missingIdx: 4 },
+    { tag: 'ABAB', hintText: 'xen kẽ từng đôi một', seq: [0, 1, 0, 1, 0, 1], missingIdx: 3 },
+    { tag: 'ABAB', hintText: 'xen kẽ từng đôi một', seq: [1, 0, 1, 0, 1, 0], missingIdx: 5 },
+    { tag: 'ABAB', hintText: 'xen kẽ từng đôi một', seq: [1, 0, 1, 0, 1, 0], missingIdx: 2 },
+  ]);
+}
+
+/** 6.2 Chuỗi Quy Luật AABB & ABC */
+function buildChainAABB_ABC() {
+  return buildTrainRounds([
+    { tag: 'AABB', hintText: 'hai hình giống nhau rồi đổi hai hình khác', seq: [0, 0, 1, 1, 0, 0], missingIdx: 5 },
+    { tag: 'AABB', hintText: 'hai hình giống nhau rồi đổi hai hình khác', seq: [0, 0, 1, 1, 0, 0], missingIdx: 3 },
+    { tag: 'ABC', hintText: 'lặp lại bộ ba hình liên tiếp', seq: [0, 1, 2, 0, 1, 2], missingIdx: 5 },
+    { tag: 'ABC', hintText: 'lặp lại bộ ba hình liên tiếp', seq: [0, 1, 2, 0, 1, 2], missingIdx: 4 },
+    { tag: 'ABC', hintText: 'lặp lại bộ ba hình liên tiếp', seq: [0, 1, 2, 0, 1, 2], missingIdx: 3 },
+  ]);
+}
+
+/** 6.3 Ma Trận 2×2 Kỳ Diệu */
 function buildMatrix2x2() {
   const allShapes = [
-    { key: 'circle', name: 'Tròn' },
-    { key: 'square', name: 'Vuông' },
+    { key: 'circle', name: 'Hình tròn' },
+    { key: 'square', name: 'Hình vuông' },
     { key: 'triangle', name: 'Tam giác' },
     { key: 'star', name: 'Ngôi sao' },
     { key: 'heart', name: 'Trái tim' },
   ];
   const allColors = ['red', 'blue', 'yellow', 'green', 'purple'];
-  const missingPositions = shuffle([
+  const coords = shuffle([
     [1, 1], [1, 0], [0, 1], [1, 1], [0, 0],
   ]);
 
-  return missingPositions.map(([mRow, mCol]) => {
+  return coords.map(([mRow, mCol], idx) => {
     const shapes = shuffle(allShapes).slice(0, 2);
     const colors = shuffle(allColors).slice(0, 2);
-
     const ansShape = shapes[mRow];
     const ansColor = colors[mCol];
     const otherShape = shapes[1 - mRow];
     const otherColor = colors[1 - mCol];
+    const wrongShape = idx % 2 === 0 ? ansShape : otherShape;
+    const wrongColor = idx % 2 === 0 ? otherColor : ansColor;
 
-    const opts = shuffle([
-      { shape: ansShape, color: ansColor, ok: true },
-      { shape: ansShape, color: otherColor, ok: false },
-      { shape: otherShape, color: ansColor, ok: false },
-      { shape: otherShape, color: otherColor, ok: false },
-    ]);
+    const pair = buildTwoChoice(
+      {
+        visual: renderShapeSvg(ansShape.key, ansColor, 88, { cute: true }),
+        label: `${ansShape.name} ${SHAPE_COLORS[ansColor].name}`,
+        speak: `${ansShape.name} màu ${SHAPE_COLORS[ansColor].name}`,
+      },
+      {
+        visual: renderShapeSvg(wrongShape.key, wrongColor, 88, { cute: true }),
+        label: `${wrongShape.name} ${SHAPE_COLORS[wrongColor].name}`,
+        speak: `${wrongShape.name} màu ${SHAPE_COLORS[wrongColor].name}`,
+      }
+    );
 
     return {
-      prompt: 'Nhìn HÀNG NGANG (hình dạng) và CỘT DỌC (màu sắc) của Ma Trận 2×2 để tìm ô dấu hỏi (?) nhé!',
-      speakText: 'Quan sát hàng ngang để biết hình gì, và cột dọc để biết màu gì, rồi chọn hình điền vào ô dấu hỏi nhé!',
-      hint: `Ô dấu hỏi nằm ở hàng ${ansShape.name} và cột màu ${SHAPE_COLORS[ansColor].name}!`,
+      prompt: 'Gióng HÀNG NGANG (hình dạng) và CỘT DỌC (màu sắc) của Ma Trận 2×2 để chọn ô dấu hỏi (?)!',
+      speakPrompt: 'Bé gióng hàng ngang xem là hình gì, gióng cột dọc xem là màu gì để điền vào ô dấu hỏi nhé!',
+      hint: `Ô dấu hỏi nằm ở hàng ${ansShape.name.toLowerCase()} và cột màu ${SHAPE_COLORS[ansColor].name} đó con!`,
+      correctExplain: `Siêu thông minh! Đúng là ${ansShape.name.toLowerCase()} màu ${SHAPE_COLORS[ansColor].name}!`,
       onHint(stage) {
-        stage.querySelectorAll(`[data-r="${mRow}"], [data-c="${mCol}"]`).forEach((el) => {
-          el.classList.add('highlight-clue');
-        });
+        stage.querySelectorAll(`[data-r="${mRow}"], [data-c="${mCol}"]`).forEach((el) => el.classList.add('highlight-clue'));
       },
-      render(stage, api) {
-        stage.innerHTML = `
-          <div class="matrix-wrap">
-            <div class="matrix-grid m2-labeled">
-              <div class="matrix-header-cell">↘️</div>
-              ${colors
-                .map(
-                  (c, ci) => `
-                <div class="matrix-header-cell" data-c="${ci}">
-                  <span style="display:inline-block;width:28px;height:28px;border-radius:50%;background:${SHAPE_COLORS[c].fill};border:3px solid ${SHAPE_COLORS[c].stroke};"></span>
-                  <span style="margin-top:4px;font-size:0.78rem;">${SHAPE_COLORS[c].name}</span>
-                </div>`
+      questionHtml: `
+        <div class="matrix-grid m2-labeled" style="padding:10px;gap:8px;">
+          <div class="matrix-header-cell">2×2</div>
+          ${colors
+            .map(
+              (c, ci) => `
+            <div class="matrix-header-cell" data-c="${ci}">
+              <span style="display:inline-block;width:24px;height:24px;border-radius:50%;background:${SHAPE_COLORS[c].fill};border:2.5px solid ${SHAPE_COLORS[c].stroke};"></span>
+            </div>`
+            )
+            .join('')}
+          ${shapes
+            .map((sh, ri) => {
+              const rh = `<div class="matrix-header-cell" data-r="${ri}">${renderShapeSvg(sh.key, 'red', 28, { silhouette: true })}</div>`;
+              const cells = colors
+                .map((c, ci) =>
+                  ri === mRow && ci === mCol
+                    ? `<div class="matrix-cell mystery" style="height:76px;font-size:1.9rem;" data-r="${ri}" data-c="${ci}">?</div>`
+                    : `<div class="matrix-cell" style="height:76px;" data-r="${ri}" data-c="${ci}">${renderShapeSvg(sh.key, c, 52, { cute: true })}</div>`
                 )
-                .join('')}
-
-              ${shapes
-                .map((sh, ri) => {
-                  const rowHeader = `<div class="matrix-header-cell" data-r="${ri}">${renderShapeSvg(sh.key, 'red', 34, { silhouette: true })}</div>`;
-                  const rowCells = colors
-                    .map((c, ci) => {
-                      if (ri === mRow && ci === mCol) {
-                        return `<div class="matrix-cell mystery" id="m2-target" data-r="${ri}" data-c="${ci}">?</div>`;
-                      }
-                      return `<div class="matrix-cell" data-r="${ri}" data-c="${ci}">${renderShapeSvg(sh.key, c, 64, { cute: true })}</div>`;
-                    })
-                    .join('');
-                  return rowHeader + rowCells;
-                })
-                .join('')}
-            </div>
-          </div>
-
-          <div class="choice-grid choice-grid-4">
-            ${opts
-              .map(
-                (o, i) => `
-              <button type="button" class="choice-card" data-idx="${i}" style="min-height:112px;">
-                ${renderShapeSvg(o.shape.key, o.color, 64, { cute: true })}
-              </button>`
-              )
-              .join('')}
-          </div>
-        `;
-
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const o = opts[Number(btn.dataset.idx)];
-            if (o.ok) {
-              btn.classList.add('is-correct');
-              const tgt = stage.querySelector('#m2-target');
-              if (tgt) {
-                tgt.classList.remove('mystery');
-                tgt.style.borderColor = 'var(--mint-500)';
-                tgt.style.background = 'var(--mint-100)';
-                tgt.innerHTML = renderShapeSvg(ansShape.key, ansColor, 64, { cute: true });
-              }
-              api.markCorrect(`Siêu thông minh! Hàng ${ansShape.name} + cột màu ${SHAPE_COLORS[ansColor].name}!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong(`Bé gióng hàng ngang xem là hình gì và gióng cột dọc xem màu gì nhé!`);
-            }
-          });
-        });
-      },
+                .join('');
+              return rh + cells;
+            })
+            .join('')}
+        </div>
+      `,
+      ...pair,
     };
   });
 }
 
-/** Game 6.3: Ma Trận 3×3 Siêu Trí Tuệ (3×3 Attribute Matrix + 3×3 Picture Sudoku) */
+/** 6.4 Ma Trận 3×3 Siêu Trí Tuệ */
 function buildMatrix3x3() {
   const allShapes = [
-    { key: 'circle', name: 'Tròn' },
-    { key: 'square', name: 'Vuông' },
+    { key: 'circle', name: 'Hình tròn' },
+    { key: 'square', name: 'Hình vuông' },
     { key: 'triangle', name: 'Tam giác' },
     { key: 'star', name: 'Ngôi sao' },
     { key: 'heart', name: 'Trái tim' },
   ];
   const allColors = ['red', 'blue', 'yellow', 'green', 'purple'];
-
-  const rounds = [];
-
-  // 3 Attribute Matrix 3x3 puzzles (Row = Shape, Col = Color)
-  const missCoords = shuffle([
+  const coords = shuffle([
     [2, 2], [1, 2], [2, 1], [1, 1], [0, 2],
-  ]).slice(0, 3);
+  ]);
 
-  missCoords.forEach(([mRow, mCol]) => {
+  return coords.map(([mRow, mCol], idx) => {
     const shapes = shuffle(allShapes).slice(0, 3);
     const colors = shuffle(allColors).slice(0, 3);
     const ansShape = shapes[mRow];
     const ansColor = colors[mCol];
-
     const altShape = shapes[(mRow + 1) % 3];
-    const altShape2 = shapes[(mRow + 2) % 3];
     const altColor = colors[(mCol + 1) % 3];
-    const altColor2 = colors[(mCol + 2) % 3];
+    const wrongShape = idx % 2 === 0 ? ansShape : altShape;
+    const wrongColor = idx % 2 === 0 ? altColor : ansColor;
 
-    const opts = shuffle([
-      { shape: ansShape, color: ansColor, ok: true },
-      { shape: ansShape, color: altColor, ok: false },
-      { shape: altShape, color: ansColor, ok: false },
-      { shape: altShape2, color: altColor2, ok: false },
-    ]);
+    const pair = buildTwoChoice(
+      {
+        visual: renderShapeSvg(ansShape.key, ansColor, 86, { cute: true }),
+        label: `${ansShape.name} ${SHAPE_COLORS[ansColor].name}`,
+        speak: `${ansShape.name} màu ${SHAPE_COLORS[ansColor].name}`,
+      },
+      {
+        visual: renderShapeSvg(wrongShape.key, wrongColor, 86, { cute: true }),
+        label: `${wrongShape.name} ${SHAPE_COLORS[wrongColor].name}`,
+        speak: `${wrongShape.name} màu ${SHAPE_COLORS[wrongColor].name}`,
+      }
+    );
 
-    rounds.push({
-      prompt: 'Thử thách Ma Trận 3×3! Gióng hàng ngang và cột dọc tìm hình ở ô dấu hỏi (?) nhé!',
-      speakText: 'Bé nhìn hàng ngang để biết hình dạng và nhìn cột dọc để biết màu sắc của ô dấu hỏi trong bảng 3 nhân 3 nhé!',
-      hint: `Ô dấu hỏi ở hàng ${ansShape.name} và cột màu ${SHAPE_COLORS[ansColor].name}!`,
+    return {
+      prompt: 'Thử thách Ma Trận 3×3! Ô dấu hỏi (?) là hình nào khi gióng hàng ngang và cột dọc?',
+      speakPrompt: 'Bảng ma trận ba nhân ba nè con! Gióng hàng ngang xem hình dạng và cột dọc xem màu sắc của ô dấu hỏi nhé!',
+      hint: `Ô dấu hỏi nằm ở hàng ${ansShape.name.toLowerCase()} và cột màu ${SHAPE_COLORS[ansColor].name}!`,
+      correctExplain: `Thiên tài nhí của cô Trang! Chinh phục Ma Trận 3×3 quá đỉnh!`,
       onHint(stage) {
-        stage.querySelectorAll(`[data-r="${mRow}"], [data-c="${mCol}"]`).forEach((el) => {
-          el.classList.add('highlight-clue');
-        });
+        stage.querySelectorAll(`[data-r="${mRow}"], [data-c="${mCol}"]`).forEach((el) => el.classList.add('highlight-clue'));
       },
-      render(stage, api) {
-        stage.innerHTML = `
-          <div class="matrix-wrap">
-            <div class="matrix-grid m3-labeled">
-              <div class="matrix-header-cell">3×3</div>
-              ${colors
-                .map(
-                  (c, ci) => `
-                <div class="matrix-header-cell" data-c="${ci}">
-                  <span style="display:inline-block;width:24px;height:24px;border-radius:50%;background:${SHAPE_COLORS[c].fill};border:2.5px solid ${SHAPE_COLORS[c].stroke};"></span>
-                </div>`
+      questionHtml: `
+        <div class="matrix-grid m3-labeled" style="padding:10px;gap:6px;">
+          <div class="matrix-header-cell">3×3</div>
+          ${colors
+            .map(
+              (c, ci) => `
+            <div class="matrix-header-cell" data-c="${ci}">
+              <span style="display:inline-block;width:20px;height:20px;border-radius:50%;background:${SHAPE_COLORS[c].fill};border:2px solid ${SHAPE_COLORS[c].stroke};"></span>
+            </div>`
+            )
+            .join('')}
+          ${shapes
+            .map((sh, ri) => {
+              const rh = `<div class="matrix-header-cell" data-r="${ri}">${renderShapeSvg(sh.key, 'red', 24, { silhouette: true })}</div>`;
+              const cells = colors
+                .map((c, ci) =>
+                  ri === mRow && ci === mCol
+                    ? `<div class="matrix-cell mystery" style="height:64px;font-size:1.7rem;" data-r="${ri}" data-c="${ci}">?</div>`
+                    : `<div class="matrix-cell" style="height:64px;" data-r="${ri}" data-c="${ci}">${renderShapeSvg(sh.key, c, 44)}</div>`
                 )
-                .join('')}
-              ${shapes
-                .map((sh, ri) => {
-                  const rh = `<div class="matrix-header-cell" data-r="${ri}">${renderShapeSvg(sh.key, 'red', 30, { silhouette: true })}</div>`;
-                  const cells = colors
-                    .map((c, ci) => {
-                      if (ri === mRow && ci === mCol) {
-                        return `<div class="matrix-cell mystery" id="m3-target" data-r="${ri}" data-c="${ci}">?</div>`;
-                      }
-                      return `<div class="matrix-cell" data-r="${ri}" data-c="${ci}">${renderShapeSvg(sh.key, c, 56)}</div>`;
-                    })
-                    .join('');
-                  return rh + cells;
-                })
-                .join('')}
-            </div>
-          </div>
-
-          <div class="choice-grid choice-grid-4">
-            ${opts
-              .map(
-                (o, i) => `
-              <button type="button" class="choice-card" data-idx="${i}" style="min-height:104px;">
-                ${renderShapeSvg(o.shape.key, o.color, 58)}
-              </button>`
-              )
-              .join('')}
-          </div>
-        `;
-
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const o = opts[Number(btn.dataset.idx)];
-            if (o.ok) {
-              btn.classList.add('is-correct');
-              const tgt = stage.querySelector('#m3-target');
-              if (tgt) {
-                tgt.classList.remove('mystery');
-                tgt.style.borderColor = 'var(--mint-500)';
-                tgt.style.background = 'var(--mint-100)';
-                tgt.innerHTML = renderShapeSvg(ansShape.key, ansColor, 56);
-              }
-              api.markCorrect(`Thiên tài nhí! Hoàn thành Ma Trận 3×3 xuất sắc!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong('Bé bấm Gợi ý 💡 để thấy hàng ngang và cột dọc giao nhau nhé!');
-            }
-          });
-        });
-      },
-    });
+                .join('');
+              return rh + cells;
+            })
+            .join('')}
+        </div>
+      `,
+      ...pair,
+    };
   });
+}
 
-  // 2 Picture Sudoku 3x3 puzzles (each row & col has all 3 cute icons once!)
-  const iconSets = [
+/** 6.5 Sudoku Hình Ảnh 3×3 */
+function buildSudoku3x3() {
+  const sets = [
     [
       { key: 'apple', name: 'Quả táo' },
       { key: 'banana', name: 'Quả chuối' },
@@ -338,86 +260,64 @@ function buildMatrix3x3() {
       { key: 'bunny', name: 'Thỏ Ngọc' },
       { key: 'cat', name: 'Mèo Cam' },
     ],
+    [
+      { key: 'butterfly', name: 'Bạn bướm' },
+      { key: 'bee', name: 'Bạn ong' },
+      { key: 'frog', name: 'Bạn ếch' },
+    ],
+    [
+      { key: 'car', name: 'Xe ô tô' },
+      { key: 'train', name: 'Đoàn tàu' },
+      { key: 'rocket', name: 'Tên lửa' },
+    ],
+    [
+      { key: 'cupcake', name: 'Bánh ngọt' },
+      { key: 'candy', name: 'Viên kẹo' },
+      { key: 'orange', name: 'Quả cam' },
+    ],
   ];
 
-  iconSets.forEach((set) => {
+  return sets.map((set, idx) => {
     const perm = shuffle(set);
-    // Valid 3x3 Latin square
     const grid = [
       [perm[0], perm[1], perm[2]],
       [perm[1], perm[2], perm[0]],
       [perm[2], perm[0], perm[1]],
     ];
-    const mRow = 2;
-    const mCol = 1;
-    const answer = grid[mRow][mCol];
-    const opts = shuffle(perm);
+    const mRow = idx % 3;
+    const mCol = (idx + 1) % 3;
+    const ans = grid[mRow][mCol];
+    const wrong = perm.find((x) => x.key !== ans.key);
 
-    rounds.push({
-      prompt: 'Bảng Sudoku 3×3! Mỗi hàng và mỗi cột đều có đủ 3 bạn khác nhau. Ô dấu hỏi (?) thiếu bạn nào?',
-      speakText: 'Mỗi hàng ngang và cột dọc đều có đủ 3 hình khác nhau. Bé xem hàng dưới cùng còn thiếu hình nào nhé!',
-      hint: `Nhìn hàng có ô dấu hỏi: đã có 2 bạn rồi, bạn còn thiếu chính là ${answer.name}!`,
+    const pair = buildTwoChoice(
+      { visual: renderIconSvg(ans.key, 86), label: ans.name, speak: ans.name },
+      { visual: renderIconSvg(wrong.key, 86), label: wrong.name, speak: wrong.name }
+    );
+
+    return {
+      prompt: 'Bảng Sudoku 3×3! Mỗi hàng đều có đủ 3 bạn khác nhau. Ô dấu hỏi (?) thiếu bạn nào?',
+      speakPrompt: 'Mỗi hàng ngang đều phải có đủ ba bạn khác nhau. Bé nhìn hàng có dấu hỏi xem còn thiếu bạn nào nhé!',
+      hint: `Ở hàng có dấu hỏi, bạn ${wrong.name.toLowerCase()} đã xuất hiện rồi, nên bạn còn thiếu là ${ans.name.toLowerCase()}!`,
+      correctExplain: `Quá giỏi! Ô dấu hỏi thiếu đúng ${ans.name.toLowerCase()}!`,
       onHint(stage) {
-        stage.querySelectorAll(`[data-r="${mRow}"], [data-c="${mCol}"]`).forEach((el) => {
-          el.classList.add('highlight-clue');
-        });
+        stage.querySelectorAll(`[data-r="${mRow}"], [data-c="${mCol}"]`).forEach((el) => el.classList.add('highlight-clue'));
       },
-      render(stage, api) {
-        stage.innerHTML = `
-          <div class="matrix-wrap">
-            <div class="matrix-grid m3">
-              ${grid
-                .map((row, ri) =>
-                  row
-                    .map((cell, ci) => {
-                      if (ri === mRow && ci === mCol) {
-                        return `<div class="matrix-cell mystery" id="sudoku-target" data-r="${ri}" data-c="${ci}">?</div>`;
-                      }
-                      return `<div class="matrix-cell" data-r="${ri}" data-c="${ci}">${renderIconSvg(cell.key, 58)}</div>`;
-                    })
-                    .join('')
+      questionHtml: `
+        <div class="matrix-grid m3" style="padding:10px;gap:8px;grid-template-columns:repeat(3,74px);">
+          ${grid
+            .map((row, ri) =>
+              row
+                .map((cell, ci) =>
+                  ri === mRow && ci === mCol
+                    ? `<div class="matrix-cell mystery" style="height:68px;font-size:1.8rem;" data-r="${ri}" data-c="${ci}">?</div>`
+                    : `<div class="matrix-cell" style="height:68px;" data-r="${ri}" data-c="${ci}">${renderIconSvg(cell.key, 48)}</div>`
                 )
-                .join('')}
-            </div>
-          </div>
-
-          <div class="choice-grid choice-grid-3">
-            ${opts
-              .map(
-                (o, i) => `
-              <button type="button" class="choice-card" data-idx="${i}" style="min-height:112px;">
-                ${renderIconSvg(o.key, 58)}
-                <span class="choice-sub">${o.name}</span>
-              </button>`
-              )
-              .join('')}
-          </div>
-        `;
-
-        stage.querySelectorAll('.choice-card').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            if (api.isLocked()) return;
-            const o = opts[Number(btn.dataset.idx)];
-            if (o.key === answer.key) {
-              btn.classList.add('is-correct');
-              const tgt = stage.querySelector('#sudoku-target');
-              if (tgt) {
-                tgt.classList.remove('mystery');
-                tgt.style.borderColor = 'var(--mint-500)';
-                tgt.style.background = 'var(--mint-100)';
-                tgt.innerHTML = renderIconSvg(answer.key, 58);
-              }
-              api.markCorrect(`Đỉnh cao! Ô dấu hỏi thiếu ${answer.name}!`);
-            } else {
-              btn.classList.add('is-wrong');
-              setTimeout(() => btn.classList.remove('is-wrong'), 450);
-              api.markWrong(`Bạn ${o.name} đã xuất hiện ở hàng đó rồi, bé chọn bạn chưa xuất hiện nhé!`);
-            }
-          });
-        });
-      },
-    });
+                .join('')
+            )
+            .join('')}
+        </div>
+      `,
+      ...pair,
+    };
   });
-
-  return rounds;
 }
