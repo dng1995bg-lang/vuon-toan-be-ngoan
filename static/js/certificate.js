@@ -66,12 +66,16 @@ export function openCertificateModal({
 
   let currentCert = { ...cert };
   let editing = false;
+  let saving = false;
+  let closed = false;
 
   const close = () => {
+    closed = true;
     modalRoot.innerHTML = '';
   };
 
   const render = () => {
+    if (closed) return;
     const flowersHtml = [0, 1, 2]
       .map((i) => renderFlowerBadge(i < (rewardSummary?.flowers ?? currentCert.flowers ?? 3), 38))
       .join('');
@@ -206,6 +210,10 @@ export function openCertificateModal({
     if (editForm) {
       editForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (saving) return;
+        saving = true;
+        const submitBtn = editForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
         const note = modalRoot.querySelector('#edit-praise-note').value.trim();
         const issuer = modalRoot.querySelector('#edit-issuer-name').value.trim();
         try {
@@ -217,9 +225,12 @@ export function openCertificateModal({
           editing = false;
           if (onUpdated) onUpdated(currentCert);
           showToast('✨ Đã cập nhật lời khen trên Phiếu Bé Ngoan!', 'success');
-          render();
+          if (!closed) render();
         } catch (err) {
           showToast(err.message, 'error');
+          if (submitBtn && !closed) submitBtn.disabled = false;
+        } finally {
+          saving = false;
         }
       });
     }

@@ -58,6 +58,10 @@ export class GameSessionRunner {
     this.hadMistakeThisRound = false;
     this.locked = false;
     this.startedAt = Date.now();
+    this.playId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `play-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     this.timers = [];
     this.destroyed = false;
   }
@@ -88,6 +92,7 @@ export class GameSessionRunner {
       sound.playVictory();
       confetti.burst(110);
       this.onComplete({
+        playId: this.playId,
         score: this.score,
         total: this.rounds.length,
         firstTryCorrect: this.firstTryCorrect,

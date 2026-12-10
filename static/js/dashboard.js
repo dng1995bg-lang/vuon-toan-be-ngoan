@@ -279,8 +279,16 @@ export function renderParentDashboard(container, state, callbacks) {
     });
   });
 
+  let issuingCert = false;
   container.querySelector('#custom-cert-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (issuingCert) return;
+    issuingCert = true;
+    const submitBtn = container.querySelector('#custom-cert-form button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = '⏳ Đang trao phiếu...';
+    }
     try {
       const res = await api.createCertificate(activeChild.id, {
         title: container.querySelector('#cc-title').value.trim(),
@@ -301,6 +309,12 @@ export function renderParentDashboard(container, state, callbacks) {
       });
     } catch (err) {
       callbacks.showToast(err.message, 'error');
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '🎁 Trao Phiếu Bé Ngoan Ngay';
+      }
+    } finally {
+      issuingCert = false;
     }
   });
 }
@@ -373,8 +387,13 @@ export function openChildFormModal(existingChild, callbacks) {
     });
   });
 
+  let savingChild = false;
   modalRoot.querySelector('#child-crud-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (savingChild) return;
+    savingChild = true;
+    const submitBtn = modalRoot.querySelector('#child-crud-form button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
     const payload = {
       name: modalRoot.querySelector('#cf-name').value.trim(),
       age: Number(modalRoot.querySelector('#cf-age').value),
@@ -394,6 +413,9 @@ export function openChildFormModal(existingChild, callbacks) {
       await callbacks.refreshAccount(false);
     } catch (err) {
       callbacks.showToast(err.message, 'error');
+      if (submitBtn) submitBtn.disabled = false;
+    } finally {
+      savingChild = false;
     }
   });
 }

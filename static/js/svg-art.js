@@ -7,11 +7,54 @@ import { CERT_THEMES, formatDateVN } from './curriculum.js';
 
 function esc(val) {
   return String(val ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function wrapSvgLines(text, maxCharsPerLine, maxLines) {
+  const clean = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  const words = clean.split(' ');
+  const lines = [];
+  let current = '';
+
+  const pushWord = (word) => {
+    if (!current) {
+      current = word;
+      return;
+    }
+    if ((current + ' ' + word).length <= maxCharsPerLine) {
+      current = `${current} ${word}`;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  };
+
+  for (const w of words) {
+    if (w.length > maxCharsPerLine) {
+      if (current) {
+        lines.push(current);
+        current = '';
+      }
+      for (let i = 0; i < w.length; i += maxCharsPerLine) {
+        pushWord(w.slice(i, i + maxCharsPerLine));
+      }
+    } else {
+      pushWord(w);
+    }
+  }
+  if (current) lines.push(current);
+
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  const last = kept[maxLines - 1];
+  kept[maxLines - 1] = last.length > maxCharsPerLine - 1 ? `${last.slice(0, maxCharsPerLine - 1)}…` : `${last}…`;
+  return kept;
 }
 
 export const SHAPE_COLORS = {
@@ -431,22 +474,34 @@ export function renderCertificateSvg(cert, childName) {
   const flowers = Math.max(1, Math.min(3, Number(cert.flowers || 3)));
   const dateStr = formatDateVN(cert.awarded_at) || formatDateVN(new Date().toISOString());
 
-  // Wrap praise note into max 2 clean lines for SVG rendering
-  const note = String(cert.praise_note || '').trim();
-  const words = note.split(/\s+/);
-  const lines = [];
-  let current = '';
-  for (const w of words) {
-    if ((current + ' ' + w).trim().length <= 54) {
-      current = (current + ' ' + w).trim();
-    } else {
-      if (current) lines.push(current);
-      current = w;
-    }
-  }
-  if (current) lines.push(current);
-  const line1 = lines[0] || '';
-  const line2 = lines.slice(1).join(' ').slice(0, 62);
+  const rawTitle = String(cert.title || 'PHIẾU BÉ NGOAN').trim();
+  const titleSize = rawTitle.length > 34 ? 28 : rawTitle.length > 26 ? 33 : 39;
+
+  const rawChild = String(childName || 'Bé Ngoan').trim();
+  const childSize = rawChild.length > 24 ? 24 : rawChild.length > 18 ? 29 : 34;
+
+  const rawReason = String(cert.reason || '').trim();
+  const reasonSize = rawReason.length > 62 ? 15 : rawReason.length > 48 ? 17 : 19;
+
+  const rawIssuer = String(cert.issuer_name || 'Vườn Toán Bé Ngoan').trim();
+  const issuerSize = rawIssuer.length > 32 ? 14 : rawIssuer.length > 24 ? 16 : 19;
+
+  // Wrap praise note cleanly across up to 3 lines without cutting off user text silently
+  const wrappedLines = wrapSvgLines(cert.praise_note || '', 58, 3);
+  const noteSize = wrappedLines.length >= 3 ? 14.5 : 16.5;
+  const noteYPositions =
+    wrappedLines.length === 1
+      ? [386]
+      : wrappedLines.length === 2
+        ? [372, 398]
+        : [364, 384, 404];
+  const noteTexts = wrappedLines
+    .map((ln, idx) => {
+      const prefix = idx === 0 ? '“' : '';
+      const suffix = idx === wrappedLines.length - 1 ? '”' : '';
+      return `<text x="400" y="${noteYPositions[idx]}" text-anchor="middle" font-family="'Nunito', sans-serif" font-size="${noteSize}" font-weight="700" fill="#3E4C6A">${prefix}${esc(ln)}${suffix}</text>`;
+    })
+    .join('\n    ');
 
   let flowerRow = '';
   const startX = 338;
@@ -491,24 +546,23 @@ export function renderCertificateSvg(cert, childName) {
     ${flowerRow}
 
     <!-- Main Title -->
-    <text x="400" y="182" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="40" font-weight="800" fill="${theme.accent}">${esc(cert.title || 'PHIẾU BÉ NGOAN')}</text>
+    <text x="400" y="182" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="${titleSize}" font-weight="800" fill="${theme.accent}">${esc(rawTitle)}</text>
 
     <!-- Awarded To -->
     <text x="400" y="218" text-anchor="middle" font-family="'Nunito', sans-serif" font-size="19" font-weight="700" fill="#52607D">Thân tặng bạn nhỏ chăm ngoan:</text>
-    <rect x="170" y="232" width="460" height="58" rx="29" fill="#FFFFFF" stroke="${theme.border}" stroke-width="3"/>
-    <text x="400" y="272" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="34" font-weight="800" fill="#1F2A44">${esc(childName || 'Bé Ngoan')}</text>
+    <rect x="150" y="232" width="500" height="58" rx="29" fill="#FFFFFF" stroke="${theme.border}" stroke-width="3"/>
+    <text x="400" y="271" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="${childSize}" font-weight="800" fill="#1F2A44">${esc(rawChild)}</text>
 
     <!-- Reason -->
-    <text x="400" y="325" text-anchor="middle" font-family="'Nunito', sans-serif" font-size="19" font-weight="800" fill="#1F2A44">${esc(cert.reason || '')}</text>
+    <text x="400" y="324" text-anchor="middle" font-family="'Nunito', sans-serif" font-size="${reasonSize}" font-weight="800" fill="#1F2A44">${esc(rawReason)}</text>
 
     <!-- Praise note box -->
-    <rect x="86" y="344" width="628" height="72" rx="18" fill="rgba(255,255,255,0.82)" stroke="#E2E8F0" stroke-width="2"/>
-    <text x="400" y="374" text-anchor="middle" font-family="'Nunito', sans-serif" font-size="17" font-weight="700" fill="#3E4C6A">“${esc(line1)}${line2 ? '' : '”'}</text>
-    ${line2 ? `<text x="400" y="400" text-anchor="middle" font-family="'Nunito', sans-serif" font-size="17" font-weight="700" fill="#3E4C6A">${esc(line2)}”</text>` : ''}
+    <rect x="76" y="340" width="648" height="80" rx="18" fill="rgba(255,255,255,0.84)" stroke="#E2E8F0" stroke-width="2"/>
+    ${noteTexts}
 
     <!-- Footer Signatures & Official Seal -->
-    <text x="115" y="458" font-family="'Nunito', sans-serif" font-size="15" font-weight="700" fill="#64748B">Ngày khen thưởng</text>
-    <text x="115" y="484" font-family="'Baloo 2', sans-serif" font-size="20" font-weight="800" fill="#1F2A44">${esc(dateStr)}</text>
+    <text x="95" y="458" font-family="'Nunito', sans-serif" font-size="15" font-weight="700" fill="#64748B">Ngày khen thưởng</text>
+    <text x="95" y="484" font-family="'Baloo 2', sans-serif" font-size="20" font-weight="800" fill="#1F2A44">${esc(dateStr)}</text>
 
     <!-- Golden Seal Stamp -->
     <g transform="translate(400, 466)">
@@ -518,7 +572,7 @@ export function renderCertificateSvg(cert, childName) {
       <text x="0" y="14" text-anchor="middle" font-family="'Baloo 2', sans-serif" font-size="14" font-weight="800" fill="#FFE866">★ 100% ★</text>
     </g>
 
-    <text x="685" y="458" text-anchor="end" font-family="'Nunito', sans-serif" font-size="15" font-weight="700" fill="#64748B">Người trao phiếu</text>
-    <text x="685" y="484" text-anchor="end" font-family="'Baloo 2', sans-serif" font-size="19" font-weight="800" fill="#1F2A44">${esc(cert.issuer_name || 'Vườn Toán Bé Ngoan')}</text>
+    <text x="705" y="458" text-anchor="end" font-family="'Nunito', sans-serif" font-size="15" font-weight="700" fill="#64748B">Người trao phiếu</text>
+    <text x="705" y="484" text-anchor="end" font-family="'Baloo 2', sans-serif" font-size="${issuerSize}" font-weight="800" fill="#1F2A44">${esc(rawIssuer)}</text>
   </svg>`;
 }

@@ -47,6 +47,7 @@ const state = {
   authTab: 'login',
   parentUnlocked: false,
   runner: null,
+  dashboardLoadSeq: 0,
 };
 
 function getActiveChild() {
@@ -72,8 +73,13 @@ function stopRunner() {
 
 async function loadChildDashboard(childId) {
   if (!childId) return null;
-  state.dashboard = await api.getChildDashboard(childId);
-  // Sync latest child stats in state.children
+  const seq = ++state.dashboardLoadSeq;
+  const data = await api.getChildDashboard(childId);
+  // Ignore stale responses if user rapidly switched to another child profile
+  if (seq !== state.dashboardLoadSeq || state.activeChildId !== childId) {
+    return null;
+  }
+  state.dashboard = data;
   if (state.dashboard?.child) {
     const idx = state.children.findIndex((c) => c.id === childId);
     if (idx >= 0) {
@@ -86,7 +92,8 @@ async function loadChildDashboard(childId) {
 async function selectChild(childId, targetView = 'hub') {
   state.activeChildId = childId;
   localStorage.setItem(ACTIVE_CHILD_KEY, String(childId));
-  await loadChildDashboard(childId);
+  const data = await loadChildDashboard(childId);
+  if (!data || state.activeChildId !== childId) return;
   navigate(targetView);
 }
 
@@ -206,8 +213,9 @@ function bindTopbarEvents(root) {
   if (voiceBtn) {
     voiceBtn.addEventListener('click', () => {
       const on = sound.toggleVoice();
+      voiceBtn.classList.toggle('is-on', on);
+      voiceBtn.textContent = on ? '🔊 Giọng đọc' : '🔇 Tắt giọng';
       showToast(on ? '🔊 Đã bật giọng đọc câu hỏi tiếng Việt' : '🔇 Đã tắt giọng đọc');
-      renderApp();
     });
   }
 
@@ -215,8 +223,9 @@ function bindTopbarEvents(root) {
   if (sfxBtn) {
     sfxBtn.addEventListener('click', () => {
       const on = sound.toggleSfx();
+      sfxBtn.classList.toggle('is-on', on);
+      sfxBtn.textContent = on ? '🎵 Âm thanh' : '🔕 Tắt nhạc';
       showToast(on ? '🎵 Đã bật âm thanh trò chơi' : '🔕 Đã tắt hiệu ứng âm thanh');
-      renderApp();
     });
   }
 
@@ -696,6 +705,7 @@ function renderTopicView(root) {
 /* ==================== View 5: Live Interactive Game Stage ==================== */
 
 function renderPlayView(root) {
+  stopRunner();
   const child = getActiveChild();
   const game = getGameById(state.activeGameId);
   const topic = getTopicById(game.topicId);
@@ -715,9 +725,10 @@ function renderPlayView(root) {
     child,
     rounds,
     onExit: () => navigate('topic', { topicId: topic.id }),
-    onComplete: async ({ score, total, firstTryCorrect, durationSec }) => {
+    onComplete: async ({ playId, score, total, firstTryCorrect, durationSec }) => {
       try {
         const res = await api.recordSession(child.id, {
+          play_id: playId,
           topic_id: topic.id,
           game_id: game.id,
           game_title: game.title,
