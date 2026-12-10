@@ -24,14 +24,14 @@ const ALL_STICKER_IDS = [
 
 const VALID_AVATARS = new Set(['bear', 'bunny', 'cat', 'fox', 'owl', 'frog', 'duck', 'bee']);
 const VALID_CERT_THEMES = new Set(['rose', 'star', 'crown', 'garden']);
-const VALID_GAMES_BY_TOPIC = {
-  numbers: new Set(['num-count-garden', 'num-fill-jar', 'num-compare']),
-  split_merge: new Set(['sm-share-cakes', 'sm-magic-merge', 'sm-number-house']),
-  thinking: new Set(['think-odd-one', 'think-sort-baskets', 'think-clue-detective']),
-  measurement: new Set(['meas-compare', 'meas-order', 'meas-blocks']),
-  time_daily: new Set(['time-day-parts', 'time-sequence', 'time-clock-week']),
-  patterns: new Set(['pat-train', 'pat-matrix-2x2', 'pat-matrix-3x3']),
-};
+const VALID_GAMES_BY_TOPIC = new Map([
+  ['numbers', new Set(['num-count-garden', 'num-fill-jar', 'num-compare'])],
+  ['split_merge', new Set(['sm-share-cakes', 'sm-magic-merge', 'sm-number-house'])],
+  ['thinking', new Set(['think-odd-one', 'think-sort-baskets', 'think-clue-detective'])],
+  ['measurement', new Set(['meas-compare', 'meas-order', 'meas-blocks'])],
+  ['time_daily', new Set(['time-day-parts', 'time-sequence', 'time-clock-week'])],
+  ['patterns', new Set(['pat-train', 'pat-matrix-2x2', 'pat-matrix-3x3'])],
+]);
 
 const THEME_MAP = {
   numbers: 'rose',
@@ -197,9 +197,24 @@ async function readJsonBody(request) {
   if (cl && Number(cl) > MAX_BODY_BYTES) {
     return { error: 'Dữ liệu gửi lên vượt quá giới hạn cho phép.', status: 413 };
   }
-  const raw = await request.text();
-  if (encoder.encode(raw).byteLength > MAX_BODY_BYTES) {
-    return { error: 'Dữ liệu gửi lên vượt quá giới hạn cho phép.', status: 413 };
+  let raw = '';
+  if (request.body) {
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BODY_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {}
+        return { error: 'Dữ liệu gửi lên vượt quá giới hạn cho phép.', status: 413 };
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    raw += decoder.decode();
   }
   if (!raw.trim()) return { data: {} };
   try {
@@ -459,7 +474,9 @@ async function handleApi(request, env) {
     return jsonResponse({ ok: true, app: 'Vườn Toán Bé Ngoan', runtime: 'cloudflare-workers-d1', version: '2.2' }, 200, request);
   }
 
-  await ensureSeeded(db);
+  if (env.SEED_DEMO !== '0') {
+    await ensureSeeded(db);
+  }
 
   // ---- Auth ----
   if (method === 'GET' && path === '/api/auth/me') {
@@ -503,29 +520,38 @@ async function handleApi(request, env) {
         .bind(email, fullName, role, pwHash, now)
         .run();
       userId = r.meta.last_row_id;
-    } catch {
-      return jsonResponse({ error: 'Email này đã được đăng ký. Vui lòng đăng nhập hoặc dùng email khác.' }, 400, request);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/UNIQUE/i.test(msg)) {
+        return jsonResponse({ error: 'Email này đã được đăng ký. Vui lòng đăng nhập hoặc dùng email khác.' }, 400, request);
+      }
+      throw err;
     }
 
-    const cr = await db
-      .prepare(
-        `INSERT INTO children (user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
-         VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)`
-      )
-      .bind(
-        userId,
-        childName,
-        childAge,
-        childAge === 4 ? 'Lớp Chồi (4-5 tuổi)' : 'Lớp Lá (4-5 tuổi)',
-        childAvatar,
-        vnDateStr(0),
-        now
-      )
-      .run();
-    await db
-      .prepare('INSERT OR IGNORE INTO unlocked_stickers (child_id, sticker_id, unlocked_at) VALUES (?, ?, ?)')
-      .bind(cr.meta.last_row_id, ALL_STICKER_IDS[0], now)
-      .run();
+    try {
+      const cr = await db
+        .prepare(
+          `INSERT INTO children (user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
+           VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)`
+        )
+        .bind(
+          userId,
+          childName,
+          childAge,
+          childAge === 4 ? 'Lớp Chồi (4-5 tuổi)' : 'Lớp Lá (4-5 tuổi)',
+          childAvatar,
+          vnDateStr(0),
+          now
+        )
+        .run();
+      await db
+        .prepare('INSERT OR IGNORE INTO unlocked_stickers (child_id, sticker_id, unlocked_at) VALUES (?, ?, ?)')
+        .bind(cr.meta.last_row_id, ALL_STICKER_IDS[0], now)
+        .run();
+    } catch (err) {
+      await db.prepare('DELETE FROM users WHERE id = ?').bind(userId).run().catch(() => {});
+      throw err;
+    }
 
     const token = await createSession(db, userId);
     const children = await listChildren(db, userId);
@@ -595,18 +621,18 @@ async function handleApi(request, env) {
     if (!name) return jsonResponse({ error: 'Tên bé cần từ 1 đến 40 ký tự.' }, 400, request);
     if (age !== 4 && age !== 5) return jsonResponse({ error: 'Độ tuổi của bé phải là 4 hoặc 5.' }, 400, request);
 
-    const cnt = await db.prepare('SELECT COUNT(*) AS c FROM children WHERE user_id = ?').bind(user.id).first();
-    if ((cnt?.c || 0) >= 30) {
-      return jsonResponse({ error: 'Đã đạt giới hạn 30 hồ sơ bé cho mỗi tài khoản.' }, 400, request);
-    }
     const now = utcNowIso();
     const cr = await db
       .prepare(
         `INSERT INTO children (user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
-         VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)`
+         SELECT ?, ?, ?, ?, ?, 0, 1, ?, ?
+         WHERE (SELECT COUNT(*) FROM children WHERE user_id = ?) < 30`
       )
-      .bind(user.id, name, age, className, avatar, vnDateStr(0), now)
+      .bind(user.id, name, age, className, avatar, vnDateStr(0), now, user.id)
       .run();
+    if (!cr.meta?.changes) {
+      return jsonResponse({ error: 'Đã đạt giới hạn 30 hồ sơ bé cho mỗi tài khoản.' }, 400, request);
+    }
     const cid = cr.meta.last_row_id;
     await db
       .prepare('INSERT OR IGNORE INTO unlocked_stickers (child_id, sticker_id, unlocked_at) VALUES (?, ?, ?)')
@@ -688,12 +714,21 @@ async function handleApi(request, env) {
     if (!checkSameOrigin(request)) return jsonResponse({ error: 'Origin không hợp lệ.' }, 403, request);
     const cid = validId(m[1]);
     if (!cid) return jsonResponse({ error: 'Mã hồ sơ bé không hợp lệ.' }, 400, request);
-    const cnt = await db.prepare('SELECT COUNT(*) AS c FROM children WHERE user_id = ?').bind(user.id).first();
-    if ((cnt?.c || 0) <= 1) {
-      return jsonResponse({ error: 'Cần giữ lại ít nhất 1 hồ sơ bé trong tài khoản.' }, 400, request);
+    const r = await db
+      .prepare(
+        `DELETE FROM children
+         WHERE id = ? AND user_id = ?
+           AND (SELECT COUNT(*) FROM children WHERE user_id = ?) > 1`
+      )
+      .bind(cid, user.id, user.id)
+      .run();
+    if (!r.meta?.changes) {
+      const still = await db.prepare('SELECT COUNT(*) AS c FROM children WHERE user_id = ?').bind(user.id).first();
+      if ((still?.c || 0) <= 1) {
+        return jsonResponse({ error: 'Cần giữ lại ít nhất 1 hồ sơ bé trong tài khoản.' }, 400, request);
+      }
+      return jsonResponse({ error: 'Không tìm thấy hồ sơ bé.' }, 404, request);
     }
-    const r = await db.prepare('DELETE FROM children WHERE id = ? AND user_id = ?').bind(cid, user.id).run();
-    if (!r.meta?.changes) return jsonResponse({ error: 'Không tìm thấy hồ sơ bé.' }, 404, request);
     return jsonResponse({ ok: true, children: await listChildren(db, user.id) }, 200, request);
   }
 
@@ -706,7 +741,8 @@ async function handleApi(request, env) {
 
     const topicId = typeof body.topic_id === 'string' ? body.topic_id : '';
     const gameId = typeof body.game_id === 'string' ? body.game_id : '';
-    if (!VALID_GAMES_BY_TOPIC[topicId] || !VALID_GAMES_BY_TOPIC[topicId].has(gameId)) {
+    const allowedGames = VALID_GAMES_BY_TOPIC.get(topicId);
+    if (!allowedGames || !allowedGames.has(gameId)) {
       return jsonResponse({ error: 'Chủ đề hoặc mã trò chơi không hợp lệ.' }, 400, request);
     }
     const scoreRaw = parseIntStrict(body.score);
@@ -759,12 +795,6 @@ async function handleApi(request, env) {
     const now = utcNowIso();
     const today = vnDateStr(0);
     const yesterday = vnDateStr(-1);
-    const newStreak =
-      child.last_played_date === today
-        ? Math.max(1, child.streak_days || 1)
-        : child.last_played_date === yesterday
-          ? (child.streak_days || 1) + 1
-          : 1;
 
     const titleClean = cleanStr(body.game_title, 80) || 'Trò chơi toán vui';
     const issuerClean = cleanStr(body.issuer_name, 80) || `Vườn Toán Bé Ngoan • ${user.full_name}`;
@@ -780,8 +810,22 @@ async function handleApi(request, env) {
 
     const batchStmts = [
       db
-        .prepare('UPDATE children SET stars = stars + ?, streak_days = ?, last_played_date = ? WHERE id = ?')
-        .bind(starsEarned, newStreak, today, cid),
+        .prepare(
+          `UPDATE children
+           SET stars = stars + ?,
+               streak_days = CASE
+                 WHEN last_played_date IS NULL THEN 1
+                 WHEN last_played_date >= ? THEN MAX(1, streak_days)
+                 WHEN last_played_date = ? THEN streak_days + 1
+                 ELSE 1
+               END,
+               last_played_date = CASE
+                 WHEN last_played_date IS NULL OR last_played_date < ? THEN ?
+                 ELSE last_played_date
+               END
+           WHERE id = ? AND user_id = ?`
+        )
+        .bind(starsEarned, today, yesterday, today, today, cid, user.id),
       db
         .prepare(
           `INSERT INTO game_progress (child_id, topic_id, game_id, best_score, best_flowers, plays_count, total_correct, total_questions, last_played_at)
@@ -827,9 +871,43 @@ async function handleApi(request, env) {
       );
     }
 
-    const batchResults = await db.batch(batchStmts);
-    const updatedChild = await db.prepare('SELECT stars FROM children WHERE id = ?').bind(cid).first();
+    let batchResults;
+    try {
+      batchResults = await db.batch(batchStmts);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (playId && /UNIQUE/i.test(msg)) {
+        const dup = await db.prepare('SELECT * FROM play_history WHERE child_id = ? AND play_id = ?').bind(cid, playId).first();
+        if (dup) {
+          const dupCert = await db
+            .prepare('SELECT * FROM certificates WHERE child_id = ? AND play_id = ? ORDER BY id DESC LIMIT 1')
+            .bind(cid, playId)
+            .first();
+          const latestChild = await db.prepare('SELECT stars, streak_days FROM children WHERE id = ?').bind(cid).first();
+          return jsonResponse(
+            {
+              stars_earned: dup.stars_earned,
+              total_stars: latestChild?.stars ?? child.stars,
+              flowers: dup.flowers,
+              streak_days: latestChild?.streak_days ?? child.streak_days,
+              certificate: dupCert || null,
+              newly_unlocked_stickers: [],
+              deduplicated: true,
+            },
+            201,
+            request
+          );
+        }
+      }
+      if (/FOREIGN KEY/i.test(msg)) {
+        return jsonResponse({ error: 'Không tìm thấy hồ sơ bé.' }, 404, request);
+      }
+      throw err;
+    }
+
+    const updatedChild = await db.prepare('SELECT stars, streak_days FROM children WHERE id = ?').bind(cid).first();
     const newStars = updatedChild ? updatedChild.stars : child.stars + starsEarned;
+    const newStreak = updatedChild ? updatedChild.streak_days : 1;
 
     let certificate = null;
     if (score >= total * 0.6) {
@@ -839,24 +917,30 @@ async function handleApi(request, env) {
       }
     }
 
-    // Unlock stickers
+    // Unlock stickers and report ONLY actually-inserted stickers (meta.changes > 0)
     const ownedRes = await db.prepare('SELECT sticker_id FROM unlocked_stickers WHERE child_id = ?').bind(cid).all();
     const ownedSet = new Set((ownedRes.results || []).map((r) => r.sticker_id));
     const targetStickers = Math.min(ALL_STICKER_IDS.length, 1 + Math.floor(newStars / 12));
-    const newlyUnlocked = [];
-    const stkStmts = [];
+    const candidateIds = [];
     for (const stkId of ALL_STICKER_IDS) {
-      if (ownedSet.size >= targetStickers && (flowers < 3 || newlyUnlocked.length >= 1)) break;
+      if (ownedSet.size >= targetStickers && (flowers < 3 || candidateIds.length >= 1)) break;
       if (!ownedSet.has(stkId)) {
-        stkStmts.push(
-          db.prepare('INSERT OR IGNORE INTO unlocked_stickers (child_id, sticker_id, unlocked_at) VALUES (?, ?, ?)').bind(cid, stkId, now)
-        );
         ownedSet.add(stkId);
-        newlyUnlocked.push(stkId);
-        if (ownedSet.size >= targetStickers && newlyUnlocked.length >= 1) break;
+        candidateIds.push(stkId);
+        if (ownedSet.size >= targetStickers && candidateIds.length >= 1) break;
       }
     }
-    if (stkStmts.length > 0) await db.batch(stkStmts);
+    const newlyUnlocked = [];
+    if (candidateIds.length > 0) {
+      const stkResults = await db.batch(
+        candidateIds.map((stkId) =>
+          db.prepare('INSERT OR IGNORE INTO unlocked_stickers (child_id, sticker_id, unlocked_at) VALUES (?, ?, ?)').bind(cid, stkId, now)
+        )
+      );
+      stkResults.forEach((res, idx) => {
+        if ((res.meta?.changes || 0) > 0) newlyUnlocked.push(candidateIds[idx]);
+      });
+    }
 
     return jsonResponse(
       {
