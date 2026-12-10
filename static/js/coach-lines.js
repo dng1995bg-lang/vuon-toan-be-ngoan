@@ -21,35 +21,42 @@ export function numberToWordVN(n) {
 
 export const COACH_LINES = {
   greetings: [
-    (name) => `Chào ${name} yêu của cô. Cô Trang đây. Hôm nay hai cô trò mình cùng chơi toán vui nhé!`,
-    (name) => `Cô Trang chào ${name} ngoan nhé. Bé ngồi thật ngay ngắn, mình cùng nghiêng đầu chọn đáp án nha!`,
+    (name) => `Chào ${name} yêu của cô nhé. Cô Trang đây... Hôm nay, hai cô trò mình cùng chơi toán thật vui nha!`,
+    (name) => `Cô Trang chào ${name} ngoan nè. Con ngồi thật thoải mái, rồi mình cùng nghiêng đầu chọn đáp án nhé!`,
+    (name) => `Ôi, ${name} của cô đến rồi này. Mình cùng chơi với nhau một chút nha, từ từ thôi, không vội đâu con.`,
   ],
-  calibrateStart: 'Cô Trang đang nhìn thấy bé rồi. Bé ngồi thẳng đầu một xíu để cô căn giữa nhé!',
-  calibrateDone: 'Giỏi lắm, cô Trang căn xong rồi! Bây giờ bé chỉ cần nghiêng đầu sang trái hoặc sang phải để chọn đáp án nha!',
-  cameraFallback: 'Không sao đâu con, bé vẫn có thể nghiêng nhẹ người sang trái hay sang phải, hoặc nhờ bố mẹ bấm phím mũi tên nhé.',
-  noFaceReminder: 'Bé yêu ơi, con ngồi dịch vào giữa màn hình để cô Trang nhìn thấy khuôn mặt xinh nha!',
+  calibrateStart: 'Cô Trang đang nhìn thấy con rồi nè. Con ngồi thẳng đầu một xíu thôi, để cô căn giữa cho con nhé!',
+  calibrateDone: 'Giỏi quá, cô căn xong rồi nè! Bây giờ, con nghiêng đầu sang trái, hoặc sang phải, để chọn đáp án nha!',
+  cameraFallback: 'Không sao đâu con nhé. Con vẫn có thể nghiêng nhẹ người sang trái, hay sang phải, hoặc nhờ bố mẹ bấm phím mũi tên giúp con nha.',
+  noFaceReminder: 'Bé yêu ơi, con ngồi dịch vào giữa màn hình một xíu nhé, để cô Trang nhìn thấy khuôn mặt xinh của con nha!',
   holdSteady: (side) => (side === 'left' ? 'Giữ nghiêng bên trái một xíu nhé...' : 'Giữ nghiêng bên phải một xíu nhé...'),
-  centerReturn: 'Đúng rồi! Bây giờ bé thẳng đầu lại để xem câu tiếp theo cùng cô Trang nha.',
+  centerReturn: 'Đúng rồi nè! Bây giờ con thẳng đầu lại, mình cùng xem câu tiếp theo nha.',
   praise: [
-    'Ôi giỏi quá! Cô Trang khen con yêu nhé!',
-    'Đúng rồi bé ơi! Cô Trang vỗ tay khen bé thật to nè!',
-    'Tuyệt vời quá! Con của cô Trang thông minh lắm!',
-    'Xuất sắc luôn! Cô Trang tặng con một bông hoa bé ngoan nhé!',
-    'Hoan hô bé yêu! Con trả lời chính xác rồi đó!',
+    'Ôi, giỏi quá! Cô Trang khen con nhé!',
+    'Đúng rồi bé ơi! Cô vỗ tay thật to khen con nè!',
+    'Tuyệt vời quá! Con của cô thông minh lắm đó!',
+    'Hoan hô bé yêu! Con trả lời đúng rồi nè!',
+    'Con làm giỏi lắm! Cô Trang thương con nhiều lắm!',
+    'Chính xác luôn! Cô thấy con suy nghĩ thật kỹ, cô vui lắm!',
+    'Ôi, con của cô giỏi ghê! Cô tặng con một bông hoa bé ngoan nhé!',
+    'Đúng rồi con ơi! Cô Trang tự hào về con lắm!',
   ],
   gentleRetry: [
-    'Không sao đâu con yêu, mình nhìn kỹ lại một xíu rồi thử nghiêng sang bên kia nhé!',
-    'Gần đúng rồi bé ơi! Con nghe cô Trang gợi ý rồi chọn lại nha.',
-    'Chưa phải bên này rồi con ạ. Không sao đâu, mình thử bên còn lại xem nào!',
+    'Không sao đâu con yêu. Mình nhìn kỹ lại một xíu, rồi thử bên kia nhé!',
+    'Gần đúng rồi bé ơi! Con nghe cô gợi ý, rồi mình chọn lại nha.',
+    'Chưa phải bên này đâu con ạ. Không sao hết, mình thử bên còn lại xem nào!',
+    'Ồ, mình thử lại một lần nữa nhé. Cô tin là con làm được mà!',
+    'Từ từ thôi con nhé, không vội đâu. Mình cùng đếm lại thật chậm nha.',
+    'Không sao đâu bé ngoan. Ai cũng có lúc thử lại mà. Mình thử lần nữa nào!',
   ],
   modelAnswer: (sideLabel) =>
-    `Để cô Trang chỉ cho con nhé. Đáp án đúng ở ${sideLabel} đấy. Lần sau con sẽ làm thật giỏi nha!`,
-  idleFirst: 'Bé yêu ơi, cô Trang vẫn đang chờ con đó. Con nghiêng đầu sang trái hoặc sang phải để chọn nhé!',
-  idleSecond: 'Mình nghe cô Trang gợi ý một xíu để tìm đáp án thật dễ nha con!',
+    `Để cô Trang chỉ cho con nhé. Đáp án đúng ở ${sideLabel} đó con. Lần sau, con sẽ làm thật giỏi nha!`,
+  idleFirst: 'Bé yêu ơi, cô Trang vẫn đang đợi con nè. Con nghiêng đầu sang trái, hoặc sang phải, để chọn nhé!',
+  idleSecond: 'Mình cùng nghe cô gợi ý một xíu, để tìm đáp án thật dễ dàng nha con!',
   victory: (name, flowers) =>
     flowers >= 3
-      ? `Hoan hô ${name}! Con hoàn thành xuất sắc quá! Cô Trang thưởng cho con Phiếu Bé Ngoan ba bông hoa hồng rực rỡ nhé!`
-      : `Hoan hô ${name} chăm chỉ! Cô Trang tặng con Phiếu Bé Ngoan thật đẹp nè! Con học ngoan lắm!`,
+      ? `Hoan hô ${name}! Con hoàn thành giỏi quá! Cô Trang thưởng cho con Phiếu Bé Ngoan, với ba bông hoa hồng thật rực rỡ nhé!`
+      : `Hoan hô ${name} chăm chỉ của cô! Cô Trang tặng con Phiếu Bé Ngoan thật đẹp nè! Con học ngoan lắm đó!`,
   voiceTestSample:
     'Xin chào bố mẹ và bé yêu. Cô là cô Trang, giáo viên mầm non của Vườn Toán Bé Ngoan. Mình cùng nghiêng đầu sang trái, hoặc sang phải, để học toán thật vui nhé!',
 };
@@ -58,13 +65,57 @@ export function pickCoachLine(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
+const TENS_WORDS = ['', 'mười', 'hai mươi', 'ba mươi', 'bốn mươi', 'năm mươi'];
+
+/** Minutes 1..59 read naturally for clock times (e.g. 15 -> "mười lăm"). */
+function minutesToWordVN(m) {
+  if (m <= 12) return VN_NUMBERS[m];
+  const t = Math.floor(m / 10);
+  const u = m % 10;
+  if (u === 0) return TENS_WORDS[t];
+  const unit = u === 5 ? 'lăm' : u === 1 && t > 1 ? 'mốt' : VN_NUMBERS[u];
+  return `${TENS_WORDS[t]} ${unit}`;
+}
+
+function digitsToWordsVN(str) {
+  return str.replace(/\d/g, (d) => ` ${VN_NUMBERS[Number(d)]} `);
+}
+
+function spellSmallNumbers(text) {
+  return text
+    // Clock times: 7:00 -> "bảy giờ đúng", 7:30 -> "bảy giờ rưỡi", 7:15 -> "bảy giờ mười lăm"
+    .replace(/(?<![\d:.,])(\d{1,2}):([0-5]\d)(?![\d:])/g, (match, h, m) => {
+      const hour = Number(h);
+      if (hour > 12) return match;
+      const minute = Number(m);
+      const hw = VN_NUMBERS[hour];
+      if (minute === 0) return ` ${hw} giờ đúng `;
+      if (minute === 30) return ` ${hw} giờ rưỡi `;
+      return ` ${hw} giờ ${minutesToWordVN(minute)} `;
+    })
+    // Decimals: 3.5 / 3,5 -> "ba phẩy năm"
+    .replace(/(?<![\d.,])(\d{1,2})[.,](\d+)(?![\d])/g, (match, i, f) => {
+      if (Number(i) > 12) return match;
+      return ` ${VN_NUMBERS[Number(i)]} phẩy ${digitsToWordsVN(f).trim()} `;
+    })
+    // Standalone integers 0..12 (not glued to letters or longer numbers)
+    .replace(/(?<![\p{L}\d.,:])(\d{1,2})(?![\p{L}\d]|[.,:]\d)/gu, (match, n) => {
+      const num = Number(n);
+      return num <= 12 ? ` ${VN_NUMBERS[num]} ` : match;
+    });
+}
+
 export function cleanForSpeech(text) {
-  return String(text ?? '')
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
-    .replace(/[←→⬅️➡️✓✅❌⭐🌟🌸🏅🎁💡🔊🔇🎵🔕🔥⚡🚀🎮🗺️👨‍👩‍👧👩‍🏫👶]/g, '')
+  const stripped = String(text ?? '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '')
+    .replace(/[←→⬅➡✓✅❌⭐🌟🌸🏅🎁💡🔊🔇🎵🔕🔥⚡🚀🎮🗺]/gu, '')
     .replace(/×/g, ' nhân ')
+    .replace(/÷/g, ' chia ')
+    .replace(/[−–]/g, ' trừ ')
     .replace(/\+/g, ' cộng ')
-    .replace(/=/g, ' bằng ')
+    .replace(/=/g, ' bằng ');
+  return spellSmallNumbers(stripped)
+    .replace(/\s+([,.!?…])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 }

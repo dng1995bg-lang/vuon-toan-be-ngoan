@@ -54,6 +54,9 @@ class SoundManager {
     this.viVoice = null;
     this._speechSeq = 0;
     this._timers = [];
+    this._pendingResolves = new Set();
+    this._activeSpeech = 0;
+    this._keepAlive = null;
     this._initVoices();
   }
 
@@ -207,10 +210,53 @@ class SoundManager {
     notes.forEach((f, i) => this._tone(f, times[i], durs[i], 'triangle', 0.18));
   }
 
+  _later(fn, ms) {
+    const id = setTimeout(() => {
+      this._timers = this._timers.filter((t) => t !== id);
+      fn();
+    }, ms);
+    this._timers.push(id);
+    return id;
+  }
+
+  _clearTimer(id) {
+    if (id == null) return;
+    clearTimeout(id);
+    this._timers = this._timers.filter((t) => t !== id);
+  }
+
+  /** Safari/Chrome sometimes leave speechSynthesis paused or stalled mid-speech; nudge it. */
+  _startKeepAlive() {
+    if (this._keepAlive || typeof window === 'undefined') return;
+    this._keepAlive = setInterval(() => {
+      try {
+        const synth = window.speechSynthesis;
+        if (!this._activeSpeech) {
+          this._stopKeepAlive();
+        } else if (synth.paused) {
+          synth.resume();
+        }
+      } catch {}
+    }, 4000);
+  }
+
+  _stopKeepAlive() {
+    if (this._keepAlive) {
+      clearInterval(this._keepAlive);
+      this._keepAlive = null;
+    }
+  }
+
   stopSpeech() {
     this._speechSeq += 1;
     this._timers.forEach((id) => clearTimeout(id));
     this._timers = [];
+    this._activeSpeech = 0;
+    this._stopKeepAlive();
+    // Settle any in-flight speakScript() promises so callers never hang.
+    const pending = this._pendingResolves;
+    this._pendingResolves = new Set();
+    pending.forEach((r) => r());
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -247,15 +293,29 @@ class SoundManager {
     const rate = this.getEffectiveRate(gentle);
     const pitch = gentle ? 1.01 : 1.03;
 
-    return new Promise((resolve) => {
+    return new Promise((resolveRaw) => {
       let idx = 0;
+      let done = false;
+      let wd = null;
+      this._activeSpeech += 1;
+      this._startKeepAlive();
+
+      const resolve = () => {
+        if (done) return;
+        done = true;
+        this._clearTimer(wd);
+        this._pendingResolves.delete(resolve);
+        if (seq === this._speechSeq) {
+          this._activeSpeech = Math.max(0, this._activeSpeech - 1);
+          if (!this._activeSpeech) this._stopKeepAlive();
+        }
+        resolveRaw();
+      };
+      this._pendingResolves.add(resolve);
 
       const speakNext = () => {
-        if (seq !== this._speechSeq) {
-          resolve();
-          return;
-        }
-        if (idx >= phrases.length) {
+        if (done) return;
+        if (seq !== this._speechSeq || idx >= phrases.length) {
           resolve();
           return;
         }
@@ -271,23 +331,26 @@ class SoundManager {
           const finishPhrase = () => {
             if (settled) return;
             settled = true;
-            if (seq !== this._speechSeq) {
+            this._clearTimer(wd);
+            wd = null;
+            if (done || seq !== this._speechSeq) {
               resolve();
               return;
             }
-            const pauseMs = /[!?]$/.test(phrase) ? 260 : /…$/.test(phrase) ? 320 : 190;
-            const tid = setTimeout(speakNext, pauseMs);
-            this._timers.push(tid);
+            // Soft breath pause: longer after questions/exclamations/ellipses, shorter after commas
+            const pauseMs = /[!?]$/.test(phrase) ? 300 : /…$/.test(phrase) ? 360 : /,$/.test(phrase) ? 140 : 220;
+            this._later(speakNext, pauseMs);
           };
 
           utter.onend = finishPhrase;
           utter.onerror = finishPhrase;
           // Watchdog in case browser misses onend on headless/Safari edge cases
           const maxWait = Math.min(14000, Math.max(2500, phrase.length * 145));
-          const wd = setTimeout(finishPhrase, maxWait);
-          this._timers.push(wd);
+          wd = this._later(finishPhrase, maxWait);
 
-          window.speechSynthesis.speak(utter);
+          const synth = window.speechSynthesis;
+          if (synth.paused) synth.resume();
+          synth.speak(utter);
         } catch {
           resolve();
         }
