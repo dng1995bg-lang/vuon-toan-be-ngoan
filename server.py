@@ -125,19 +125,38 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     # ---------- Helpers ----------
 
     def _is_https(self) -> bool:
+        cf_visitor = self.headers.get("CF-Visitor", "")
         return (
             self.headers.get("X-Forwarded-Proto", "").lower() == "https"
+            or '"scheme":"https"' in cf_visitor
             or os.environ.get("COOKIE_SECURE", "0") == "1"
         )
 
+    def _client_ip(self) -> str:
+        peer = self.client_address[0] if self.client_address else "local"
+        if peer in ("127.0.0.1", "::1"):
+            cf_ip = (self.headers.get("CF-Connecting-IP") or "").strip()
+            if cf_ip:
+                return cf_ip[:64]
+            xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            if xff:
+                return xff[:64]
+        return peer
+
     def _check_same_origin(self) -> bool:
         origin = self.headers.get("Origin")
-        host = self.headers.get("Host")
-        if not origin or not host:
+        if not origin:
+            return True
+        allowed_hosts = {
+            h.strip().lower()
+            for h in (self.headers.get("Host"), self.headers.get("X-Forwarded-Host"))
+            if h and h.strip()
+        }
+        if not allowed_hosts:
             return True
         try:
             parsed = urllib.parse.urlsplit(origin)
-            return parsed.netloc.lower() == host.lower()
+            return parsed.netloc.lower() in allowed_hosts
         except Exception:
             return False
 
@@ -316,7 +335,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
-        client_ip = self.client_address[0] if self.client_address else "local"
+        client_ip = self._client_ip()
 
         if path == "/api/auth/register":
             if not self.server.auth_limiter.allow(f"reg:{client_ip}"):
@@ -572,10 +591,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         self._send_json({"error": "API endpoint không tồn tại."}, status=404)
 
 
-def run_server(host: str = "127.0.0.1", port: int = 8088, db_path: Optional[Path] = None) -> None:
+def run_server(host: str = "0.0.0.0", port: int = 8088, db_path: Optional[Path] = None) -> None:
     db = Database(db_path=db_path)
     server = AppHTTPServer((host, port), RequestHandler, db=db)
-    print(f"🌸 Vườn Toán Bé Ngoan đang chạy tại: http://{host}:{port}")
+    print(f"🌸 Vườn Toán Bé Ngoan đang chạy trên cổng {port} (bind {host}):")
+    print(f"   • Trên máy này: http://127.0.0.1:{port}")
     print("   Nhấn Ctrl+C để dừng máy chủ.")
     sys.stdout.flush()
     try:
@@ -587,6 +607,6 @@ def run_server(host: str = "127.0.0.1", port: int = 8088, db_path: Optional[Path
 
 
 if __name__ == "__main__":
-    host_env = os.environ.get("HOST", "127.0.0.1")
+    host_env = os.environ.get("HOST", "0.0.0.0")
     port_env = int(os.environ.get("PORT", "8088"))
     run_server(host=host_env, port=port_env)

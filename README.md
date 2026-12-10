@@ -13,13 +13,15 @@ Nền tảng web học toán mầm non chuẩn chương trình 4–5 tuổi vớ
 ## 🚀 Cách Khởi Động & Truy Cập
 Không cần cài thêm Node.js hay thư viện bên ngoài — chạy trực tiếp bằng Python 3 có sẵn trên macOS:
 
-- **Cách 1 (Đơn giản nhất):** Nhấp đúp vào tệp `start.command` trong thư mục dự án (tự khởi chạy server và mở trình duyệt).
-- **Cách 2 (Terminal):**
+- **Chế độ mở ra mạng ngoài (4G/5G/Internet + Wi-Fi nội bộ):**
+  Nhấp đúp vào tệp `start-public.command` (tự bật server `0.0.0.0:8088` và tạo link HTTPS công khai `https://....trycloudflare.com` qua Cloudflare Tunnel).
+- **Chế độ chỉ chạy trong máy / cùng Wi-Fi:**
+  Nhấp đúp `start.command` hoặc chạy:
   ```bash
   cd /Users/admin/Desktop/vietphanmem
   python3 server.py
   ```
-- Truy cập trình duyệt tại: **http://127.0.0.1:8088**
+- Truy cập nội bộ: **http://127.0.0.1:8088** (hoặc IP LAN trên cùng Wi-Fi, ví dụ `http://192.168.1.204:8088`).
 
 ## 🔐 Tài Khoản Dùng Thử Có Sẵn
 - **Phụ huynh mẫu (có sẵn 2 hồ sơ: Bé Bông 4 tuổi & Bé Bin 5 tuổi):**
