@@ -155,22 +155,22 @@ function buildTimeSequence() {
 
         const repaint = () => {
           stage.innerHTML = `
-            <div class="order-slots">
+            <div class="order-slots time-sequence-slots">
               ${slotLabels
                 .map((lbl, idx) => {
                   const st = placed[idx];
                   return `
                     <div class="order-slot" style="${st ? 'border-color:var(--mint-500);background:#F2FFF8;' : ''}">
                       <div class="pill pill-sky" style="font-size:0.8rem;padding:4px 10px;">${lbl}</div>
-                      <div style="margin-top:8px;">
-                        ${st ? renderTimeScene(st.scene, 148, 96) : '<div style="height:96px;display:grid;place-items:center;color:var(--ink-400);font-weight:800;">Chọn tranh bên dưới</div>'}
+                      <div class="order-slot-scene">
+                        ${st ? renderTimeScene(st.scene, 148, 96) : '<div class="order-slot-placeholder">Chọn tranh bên dưới</div>'}
                       </div>
                     </div>`;
                 })
                 .join('')}
             </div>
 
-            <div class="choice-grid" style="grid-template-columns:repeat(${Math.max(1, remaining.length)}, 1fr);">
+            <div class="choice-grid time-sequence-choices">
               ${remaining
                 .map(
                   (st) => `

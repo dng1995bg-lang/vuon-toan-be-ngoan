@@ -21,16 +21,17 @@ const COUNT_ITEMS = [
   { key: 'rose', label: 'bông hoa hồng', plural: 'bông hoa hồng' },
 ];
 
+const COUNT_TARGETS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
 export function buildNumberGameRounds(gameId, childAge = 4) {
-  if (gameId === 'num-count-garden') return buildCountGarden(childAge);
-  if (gameId === 'num-fill-jar') return buildFillJar(childAge);
+  if (gameId === 'num-count-garden') return buildCountGarden();
+  if (gameId === 'num-fill-jar') return buildFillJar();
   return buildCompareBaskets(childAge);
 }
 
 /** Game 1.1: Đếm Quả Vườn Xanh (Interactive tap-to-count 1-10) */
-function buildCountGarden(childAge) {
-  const pool = childAge === 4 ? [2, 3, 4, 5, 6, 7, 8, 9, 10] : [3, 4, 5, 6, 7, 8, 9, 10];
-  const targets = shuffle(pool).slice(0, 5);
+function buildCountGarden() {
+  const targets = shuffle(COUNT_TARGETS).slice(0, 5);
   const items = shuffle(COUNT_ITEMS);
 
   return targets.map((target, idx) => {
@@ -121,9 +122,8 @@ function buildCountGarden(childAge) {
 }
 
 /** Game 1.2: Bỏ Kẹo Vào Giỏ (Create exact quantity 1-10) */
-function buildFillJar(childAge) {
-  const pool = childAge === 4 ? [2, 3, 4, 5, 6, 7, 8] : [3, 4, 5, 6, 7, 8, 9, 10];
-  const targets = shuffle(pool).slice(0, 5);
+function buildFillJar() {
+  const targets = shuffle(COUNT_TARGETS).slice(0, 5);
   const items = shuffle(COUNT_ITEMS);
 
   return targets.map((target, idx) => {

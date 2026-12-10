@@ -262,7 +262,8 @@ function buildMeasureBlocks() {
   return lengths.map((len, idx) => {
     const obj = objects[idx % objects.length];
     const choices = buildNumberChoices(len, 2, 8, 4);
-    const totalPx = len * 56 - 4;
+    const totalPx = len * 48;
+    const tipX = totalPx - 1.25;
 
     return {
       prompt: `Bé hãy đếm xem ${obj.name} dài bằng MẤY khối vuông màu bên dưới nhé!`,
@@ -273,14 +274,12 @@ function buildMeasureBlocks() {
 
         stage.innerHTML = `
           <div class="measure-stage">
-            <div style="display:flex;align-items:center;">
-              <svg width="${totalPx}" height="46" viewBox="0 0 ${totalPx} 46" aria-hidden="true">
-                <rect x="2" y="8" width="22" height="30" rx="6" fill="#FF8FA3" stroke="#C84660" stroke-width="2.5"/>
-                <rect x="24" y="8" width="${Math.max(20, totalPx - 54)}" height="30" fill="${obj.color}" stroke="#1F2A44" stroke-width="2.5"/>
-                <polygon points="${totalPx - 30},8 ${totalPx - 2},23 ${totalPx - 30},38" fill="#FDE6B1" stroke="#1F2A44" stroke-width="2.5" stroke-linejoin="round"/>
-                <polygon points="${totalPx - 12},17 ${totalPx - 2},23 ${totalPx - 12},29" fill="#1F2A44"/>
-              </svg>
-            </div>
+            <svg width="${totalPx}" height="46" viewBox="0 0 ${totalPx} 46" aria-hidden="true">
+              <rect x="1.25" y="8" width="22.75" height="30" rx="6" fill="#FF8FA3" stroke="#C84660" stroke-width="2.5"/>
+              <rect x="24" y="8" width="${totalPx - 54}" height="30" fill="${obj.color}" stroke="#1F2A44" stroke-width="2.5"/>
+              <polygon points="${totalPx - 30},8 ${tipX},23 ${totalPx - 30},38" fill="#FDE6B1" stroke="#1F2A44" stroke-width="2.5" stroke-linejoin="round"/>
+              <polygon points="${totalPx - 12},17 ${tipX},23 ${totalPx - 12},29" fill="#1F2A44"/>
+            </svg>
 
             <div class="unit-blocks-row" id="unit-row">
               ${Array.from({ length: len })
@@ -318,7 +317,6 @@ function buildMeasureBlocks() {
             tapped += 1;
             blk.dataset.counted = '1';
             blk.textContent = String(tapped);
-            blk.style.transform = 'scale(1.08)';
             sound.playCount(tapped);
             if (sound.voiceEnabled) sound.speak(VN_NUMBERS[tapped], false);
           });
