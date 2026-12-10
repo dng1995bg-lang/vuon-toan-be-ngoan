@@ -1,0 +1,248 @@
+/**
+ * Phiếu Bé Ngoan Celebration Modal, Custom Praise Editor, Print & Retina PNG Downloader.
+ */
+
+import { api } from './api.js';
+import { sound } from './audio.js';
+import { confetti } from './confetti.js';
+import { escapeHtml, getStickerById } from './curriculum.js';
+import { renderCertificateSvg, renderFlowerBadge, renderIconSvg } from './svg-art.js';
+
+export function downloadCertificatePng(cert, childName) {
+  return new Promise((resolve, reject) => {
+    const svgString = renderCertificateSvg(cert, childName);
+    const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1600;
+        canvas.height = 1080;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        const pngUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        const safeName = String(childName || 'be-ngoan')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-zA-Z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .toLowerCase();
+        link.download = `phieu-be-ngoan-${safeName || 'be'}-${cert.id || Date.now()}.png`;
+        link.href = pngUrl;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        resolve(true);
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(url);
+      reject(err);
+    };
+    img.src = url;
+  });
+}
+
+export function openCertificateModal({
+  cert,
+  childName,
+  celebration = false,
+  rewardSummary = null,
+  onUpdated = null,
+  onPlayAgain = null,
+  onBackToTopic = null,
+  showToast = () => {},
+}) {
+  const modalRoot = document.getElementById('modal-root');
+  if (!modalRoot) return;
+
+  let currentCert = { ...cert };
+  let editing = false;
+
+  const close = () => {
+    modalRoot.innerHTML = '';
+  };
+
+  const render = () => {
+    const flowersHtml = [0, 1, 2]
+      .map((i) => renderFlowerBadge(i < (rewardSummary?.flowers ?? currentCert.flowers ?? 3), 38))
+      .join('');
+
+    const stickersHtml =
+      rewardSummary?.newly_unlocked_stickers?.length > 0
+        ? `
+          <div style="margin:12px 0;padding:12px;background:#FFF9E5;border:2px solid #F9D97A;border-radius:18px;text-align:center;">
+            <div style="font-weight:900;color:#8A5200;margin-bottom:8px;">🎁 Bé vừa mở khóa Sticker mới!</div>
+            <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+              ${rewardSummary.newly_unlocked_stickers
+                .map((sid) => {
+                  const s = getStickerById(sid);
+                  return `<div style="display:flex;align-items:center;gap:8px;background:#FFF;padding:6px 12px;border-radius:999px;border:1.5px solid #F7CE5B;font-weight:800;">
+                    ${renderIconSvg(s.art, 32)} <span>${escapeHtml(s.name)}</span>
+                  </div>`;
+                })
+                .join('')}
+            </div>
+          </div>`
+        : '';
+
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop" id="cert-backdrop">
+        <div class="modal-box" role="dialog" aria-modal="true" aria-label="Phiếu Bé Ngoan">
+          <button type="button" class="modal-close" id="cert-close-btn" aria-label="Đóng">×</button>
+
+          <div class="cert-modal-header">
+            <div class="flowers-row" style="justify-content:center;margin-bottom:6px;">${flowersHtml}</div>
+            <h2 style="font-size:1.75rem;color:var(--ink-900);">
+              ${celebration ? `🎉 Hoan hô ${escapeHtml(childName)}! Bé nhận Phiếu Bé Ngoan!` : `🏅 Phiếu Bé Ngoan của ${escapeHtml(childName)}`}
+            </h2>
+            ${
+              rewardSummary
+                ? `<div class="reward-summary-pills">
+                    <span class="pill pill-sun">⭐ +${rewardSummary.stars_earned} sao thưởng</span>
+                    <span class="pill pill-pink">🌸 ${rewardSummary.flowers}/3 Hoa Bé Ngoan</span>
+                    <span class="pill pill-mint">🔥 Chuỗi ${rewardSummary.streak_days} ngày học</span>
+                  </div>`
+                : ''
+            }
+          </div>
+
+          ${stickersHtml}
+
+          <div class="cert-svg-wrap print-cert-area" id="cert-svg-wrap">
+            ${renderCertificateSvg(currentCert, childName)}
+          </div>
+
+          ${
+            editing
+              ? `<form id="cert-edit-form" style="background:var(--surface-soft);padding:16px;border-radius:18px;border:2px solid var(--border-soft);margin-top:12px;">
+                  <div class="form-group">
+                    <label for="edit-praise-note">Lời khen dành cho bé</label>
+                    <textarea id="edit-praise-note" class="form-control" rows="2" maxlength="240" required>${escapeHtml(currentCert.praise_note || '')}</textarea>
+                  </div>
+                  <div class="form-group">
+                    <label for="edit-issuer-name">Người trao phiếu (Bố Mẹ / Cô Giáo)</label>
+                    <input id="edit-issuer-name" class="form-control" type="text" maxlength="80" value="${escapeHtml(currentCert.issuer_name || '')}" />
+                  </div>
+                  <div style="display:flex;gap:10px;justify-content:flex-end;">
+                    <button type="button" class="btn btn-ghost btn-sm" id="cancel-edit-cert">Hủy</button>
+                    <button type="submit" class="btn btn-success btn-sm">💾 Lưu lời khen</button>
+                  </div>
+                </form>`
+              : ''
+          }
+
+          <div class="cert-actions-bar">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-download-cert">📥 Tải ảnh PNG</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-print-cert">🖨️ In phiếu</button>
+            ${
+              currentCert.id && !editing
+                ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-edit-cert">✏️ Sửa lời khen</button>`
+                : ''
+            }
+            ${
+              celebration && onPlayAgain
+                ? `<button type="button" class="btn btn-sun btn-sm" id="btn-play-again">🔁 Chơi lại</button>`
+                : ''
+            }
+            ${
+              celebration && onBackToTopic
+                ? `<button type="button" class="btn btn-success btn-sm" id="btn-back-topic">🎮 Chọn trò khác</button>`
+                : `<button type="button" class="btn btn-success btn-sm" id="btn-cert-done">Xong</button>`
+            }
+          </div>
+        </div>
+      </div>
+    `;
+
+    modalRoot.querySelector('#cert-close-btn').addEventListener('click', close);
+    modalRoot.querySelector('#cert-backdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'cert-backdrop') close();
+    });
+
+    const doneBtn = modalRoot.querySelector('#btn-cert-done');
+    if (doneBtn) doneBtn.addEventListener('click', close);
+
+    modalRoot.querySelector('#btn-download-cert').addEventListener('click', async () => {
+      sound.playTap();
+      try {
+        await downloadCertificatePng(currentCert, childName);
+        showToast('📥 Đã tải ảnh Phiếu Bé Ngoan về máy!', 'success');
+      } catch {
+        showToast('Không thể tạo ảnh PNG trên trình duyệt này.', 'error');
+      }
+    });
+
+    modalRoot.querySelector('#btn-print-cert').addEventListener('click', () => {
+      sound.playTap();
+      window.print();
+    });
+
+    const editBtn = modalRoot.querySelector('#btn-edit-cert');
+    if (editBtn) {
+      editBtn.addEventListener('click', () => {
+        editing = true;
+        render();
+      });
+    }
+
+    const cancelEdit = modalRoot.querySelector('#cancel-edit-cert');
+    if (cancelEdit) {
+      cancelEdit.addEventListener('click', () => {
+        editing = false;
+        render();
+      });
+    }
+
+    const editForm = modalRoot.querySelector('#cert-edit-form');
+    if (editForm) {
+      editForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const note = modalRoot.querySelector('#edit-praise-note').value.trim();
+        const issuer = modalRoot.querySelector('#edit-issuer-name').value.trim();
+        try {
+          const res = await api.updateCertificate(currentCert.id, {
+            praise_note: note,
+            issuer_name: issuer,
+          });
+          currentCert = res.certificate;
+          editing = false;
+          if (onUpdated) onUpdated(currentCert);
+          showToast('✨ Đã cập nhật lời khen trên Phiếu Bé Ngoan!', 'success');
+          render();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+
+    const playAgainBtn = modalRoot.querySelector('#btn-play-again');
+    if (playAgainBtn) {
+      playAgainBtn.addEventListener('click', () => {
+        close();
+        onPlayAgain();
+      });
+    }
+
+    const backTopicBtn = modalRoot.querySelector('#btn-back-topic');
+    if (backTopicBtn) {
+      backTopicBtn.addEventListener('click', () => {
+        close();
+        onBackToTopic();
+      });
+    }
+  };
+
+  if (celebration) {
+    confetti.burst(100);
+  }
+  render();
+}
