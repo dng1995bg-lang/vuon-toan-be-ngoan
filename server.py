@@ -1,33 +1,88 @@
 #!/usr/bin/env python3
 """
-Vườn Toán Bé Ngoan — HTTP & REST API Server.
-Runs with zero third-party packages using Python 3 stdlib ThreadingHTTPServer.
+Vườn Toán Bé Ngoan — Hardened HTTP & REST API Server.
+Zero external dependencies — Python 3 stdlib ThreadingHTTPServer with:
+- Strict JSON framing & size limits (413/400/415)
+- Same-Origin validation on state-changing endpoints
+- Per-IP auth rate limiting
+- Socket read timeouts & bounded concurrency semaphore
 """
 
 from __future__ import annotations
 
+import collections
 import http.cookies
 import http.server
 import json
 import mimetypes
 import os
 import re
-import socketserver
 import sys
+import threading
+import time
 import urllib.parse
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
-from db import Database
+from db import Database, MAX_SQLITE_INT
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 SESSION_COOKIE = "vtbn_session"
 MAX_BODY_BYTES = 128 * 1024
+SOCKET_TIMEOUT_SEC = 15.0
+MAX_CONCURRENT_REQUESTS = 48
 
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
 mimetypes.add_type("image/svg+xml", ".svg")
+
+
+def _reject_non_finite_json(val: str) -> None:
+    raise ValueError(f"Non-finite JSON constant: {val}")
+
+
+def _parse_int(val: Any, default: Optional[int] = None) -> Optional[int]:
+    if val is None or isinstance(val, bool):
+        return default
+    if isinstance(val, int):
+        return val
+    if isinstance(val, str) and val.strip():
+        try:
+            return int(val.strip())
+        except ValueError:
+            return default
+    return default
+
+
+def _valid_id(raw: str) -> Optional[int]:
+    try:
+        n = int(raw)
+        if 1 <= n <= MAX_SQLITE_INT:
+            return n
+    except ValueError:
+        pass
+    return None
+
+
+class SlidingWindowRateLimiter:
+    def __init__(self, max_hits: int = 25, window_sec: float = 60.0):
+        self.max_hits = max_hits
+        self.window_sec = window_sec
+        self._lock = threading.Lock()
+        self._buckets: Dict[str, collections.deque] = collections.defaultdict(collections.deque)
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        cutoff = now - self.window_sec
+        with self._lock:
+            dq = self._buckets[key]
+            while dq and dq[0] < cutoff:
+                dq.popleft()
+            if len(dq) >= self.max_hits:
+                return False
+            dq.append(now)
+            return True
 
 
 class AppHTTPServer(http.server.ThreadingHTTPServer):
@@ -36,11 +91,30 @@ class AppHTTPServer(http.server.ThreadingHTTPServer):
 
     def __init__(self, server_address, RequestHandlerClass, db: Database):
         self.db = db
+        self.auth_limiter = SlidingWindowRateLimiter(max_hits=30, window_sec=60.0)
+        self.req_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
         super().__init__(server_address, RequestHandlerClass)
 
 
 class RequestHandler(http.server.BaseHTTPRequestHandler):
-    server_version = "VuonToanBeNgoan/2.0"
+    server_version = "VuonToanBeNgoan/2.1"
+
+    def setup(self) -> None:
+        self.request.settimeout(SOCKET_TIMEOUT_SEC)
+        super().setup()
+
+    def handle(self) -> None:
+        acquired = self.server.req_semaphore.acquire(timeout=5.0)
+        if not acquired:
+            try:
+                self.send_error(503, "Server busy")
+            except Exception:
+                pass
+            return
+        try:
+            super().handle()
+        finally:
+            self.server.req_semaphore.release()
 
     def log_message(self, format: str, *args: Any) -> None:
         if os.environ.get("QUIET_LOGS") == "1":
@@ -49,6 +123,23 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         sys.stdout.flush()
 
     # ---------- Helpers ----------
+
+    def _is_https(self) -> bool:
+        return (
+            self.headers.get("X-Forwarded-Proto", "").lower() == "https"
+            or os.environ.get("COOKIE_SECURE", "0") == "1"
+        )
+
+    def _check_same_origin(self) -> bool:
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host")
+        if not origin or not host:
+            return True
+        try:
+            parsed = urllib.parse.urlsplit(origin)
+            return parsed.netloc.lower() == host.lower()
+        except Exception:
+            return False
 
     def _get_session_token(self) -> Optional[str]:
         raw_cookie = self.headers.get("Cookie", "")
@@ -65,21 +156,49 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     def _current_user(self) -> Optional[Dict[str, Any]]:
         return self.server.db.get_user_by_session(self._get_session_token())
 
-    def _read_json(self) -> Tuple_or_err:
+    def _read_json(self) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[int, str]]]:
+        if not self._check_same_origin():
+            return None, (403, "Yêu cầu bị từ chối do khác nguồn (Origin mismatch).")
+
+        if self.headers.get("Transfer-Encoding"):
+            return None, (400, "Không hỗ trợ Transfer-Encoding cho API JSON.")
+
+        ct = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ct != "application/json":
+            return None, (415, "Yêu cầu Content-Type: application/json.")
+
+        cl_headers = self.headers.get_all("Content-Length") or []
+        if len(cl_headers) > 1 and len(set(cl_headers)) > 1:
+            return None, (400, "Header Content-Length không hợp lệ.")
+
         try:
-            length = int(self.headers.get("Content-Length", "0"))
+            length = int(cl_headers[0]) if cl_headers else 0
         except ValueError:
-            return None, "Content-Length không hợp lệ."
-        if length < 0 or length > MAX_BODY_BYTES:
-            return None, "Dữ liệu gửi lên vượt quá giới hạn."
-        raw = self.rfile.read(length) if length > 0 else b"{}"
+            return None, (400, "Content-Length không hợp lệ.")
+
+        if length < 0:
+            return None, (400, "Content-Length không hợp lệ.")
+        if length > MAX_BODY_BYTES:
+            return None, (413, "Dữ liệu gửi lên vượt quá giới hạn cho phép.")
+
+        if length == 0:
+            return {}, None
+
         try:
-            data = json.loads(raw.decode("utf-8"))
+            raw = self.rfile.read(length)
+        except Exception:
+            return None, (408, "Hết thời gian đọc dữ liệu gửi lên.")
+
+        if len(raw) != length:
+            return None, (400, "Dữ liệu gửi lên bị cắt cụt (truncated body).")
+
+        try:
+            data = json.loads(raw.decode("utf-8"), parse_constant=_reject_non_finite_json)
             if not isinstance(data, dict):
-                return None, "Payload phải là JSON object."
+                return None, (400, "Payload phải là JSON object.")
             return data, None
         except Exception:
-            return None, "Định dạng JSON không hợp lệ."
+            return None, (400, "Định dạng JSON không hợp lệ.")
 
     def _send_json(
         self,
@@ -94,19 +213,24 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        secure_attr = "; Secure" if self._is_https() else ""
         if set_cookie:
-            cookie_val = f"{SESSION_COOKIE}={set_cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age={14 * 86400}"
+            cookie_val = (
+                f"{SESSION_COOKIE}={set_cookie}; Path=/; HttpOnly; SameSite=Lax; "
+                f"Max-Age={14 * 86400}{secure_attr}"
+            )
             self.send_header("Set-Cookie", cookie_val)
         elif clear_cookie:
             self.send_header(
                 "Set-Cookie",
-                f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+                f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure_attr}",
             )
         self.end_headers()
         self.wfile.write(body)
 
     def _serve_static(self, rel_path: str) -> None:
-        clean = rel_path.lstrip("/")
+        clean = urllib.parse.unquote(rel_path).lstrip("/")
         if not clean:
             clean = "index.html"
         target = (STATIC_DIR / clean).resolve()
@@ -117,7 +241,6 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if not target.exists() or not target.is_file():
-            # SPA fallback for non-API routes without file extension
             if "." not in Path(clean).name:
                 target = STATIC_DIR / "index.html"
             else:
@@ -136,6 +259,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.end_headers()
         self.wfile.write(data)
 
@@ -146,7 +270,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/health":
-            self._send_json({"ok": True, "app": "Vườn Toán Bé Ngoan", "version": "2.0"})
+            self._send_json({"ok": True, "app": "Vườn Toán Bé Ngoan", "version": "2.1"})
             return
 
         if path == "/api/auth/me":
@@ -168,11 +292,15 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         m = re.fullmatch(r"/api/children/(\d+)/dashboard", path)
         if m:
+            cid = _valid_id(m.group(1))
+            if cid is None:
+                self._send_json({"error": "Mã hồ sơ bé không hợp lệ."}, status=400)
+                return
             user = self._current_user()
             if not user:
                 self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
                 return
-            data = self.server.db.get_child_dashboard(user["id"], int(m.group(1)))
+            data = self.server.db.get_child_dashboard(user["id"], cid)
             if not data:
                 self._send_json({"error": "Không tìm thấy hồ sơ bé."}, status=404)
                 return
@@ -188,19 +316,27 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
+        client_ip = self.client_address[0] if self.client_address else "local"
 
         if path == "/api/auth/register":
+            if not self.server.auth_limiter.allow(f"reg:{client_ip}"):
+                self._send_json({"error": "Quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau 1 phút."}, status=429)
+                return
             body, err = self._read_json()
             if err:
-                self._send_json({"error": err}, status=400)
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            child_age = _parse_int(body.get("child_age"), default=4)
+            if child_age not in (4, 5):
+                self._send_json({"error": "Độ tuổi của bé phải là 4 hoặc 5 tuổi."}, status=400)
                 return
             user, rerr = self.server.db.register_user(
-                email=body.get("email", ""),
-                password=body.get("password", ""),
-                full_name=body.get("full_name", ""),
+                email=body.get("email"),
+                password=body.get("password"),
+                full_name=body.get("full_name"),
                 role=body.get("role", "parent"),
                 first_child_name=body.get("child_name"),
-                first_child_age=int(body.get("child_age", 4) or 4),
+                first_child_age=child_age,
                 first_child_avatar=body.get("child_avatar", "bear"),
             )
             if rerr or not user:
@@ -212,11 +348,14 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if path == "/api/auth/login":
+            if not self.server.auth_limiter.allow(f"login:{client_ip}"):
+                self._send_json({"error": "Thử đăng nhập quá nhiều lần. Vui lòng đợi 1 phút."}, status=429)
+                return
             body, err = self._read_json()
             if err:
-                self._send_json({"error": err}, status=400)
+                self._send_json({"error": err[1]}, status=err[0])
                 return
-            user = self.server.db.authenticate_user(body.get("email", ""), body.get("password", ""))
+            user = self.server.db.authenticate_user(body.get("email"), body.get("password"))
             if not user:
                 self._send_json({"error": "Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại."}, status=401)
                 return
@@ -226,6 +365,9 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if path == "/api/auth/logout":
+            if not self._check_same_origin():
+                self._send_json({"error": "Origin không hợp lệ."}, status=403)
+                return
             self.server.db.delete_session(self._get_session_token())
             self._send_json({"ok": True}, status=200, clear_cookie=True)
             return
@@ -237,15 +379,15 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 return
             body, err = self._read_json()
             if err:
-                self._send_json({"error": err}, status=400)
+                self._send_json({"error": err[1]}, status=err[0])
                 return
-            try:
-                age = int(body.get("age", 4))
-            except (TypeError, ValueError):
-                age = 4
+            age = _parse_int(body.get("age"), default=4)
+            if age not in (4, 5):
+                self._send_json({"error": "Độ tuổi của bé phải là 4 hoặc 5."}, status=400)
+                return
             child, cerr = self.server.db.create_child(
                 user_id=user["id"],
-                name=body.get("name", ""),
+                name=body.get("name"),
                 age=age,
                 class_name=body.get("class_name", ""),
                 avatar=body.get("avatar", "bear"),
@@ -258,32 +400,44 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         m_sess = re.fullmatch(r"/api/children/(\d+)/sessions", path)
         if m_sess:
+            cid = _valid_id(m_sess.group(1))
+            if cid is None:
+                self._send_json({"error": "Mã hồ sơ bé không hợp lệ."}, status=400)
+                return
             user = self._current_user()
             if not user:
                 self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
                 return
             body, err = self._read_json()
             if err:
-                self._send_json({"error": err}, status=400)
+                self._send_json({"error": err[1]}, status=err[0])
                 return
-            try:
-                result, serr = self.server.db.record_game_session(
-                    user_id=user["id"],
-                    child_id=int(m_sess.group(1)),
-                    topic_id=str(body.get("topic_id", "")),
-                    game_id=str(body.get("game_id", "")),
-                    game_title=str(body.get("game_title", "Trò chơi toán vui")),
-                    score=int(body.get("score", 0)),
-                    total=int(body.get("total", 5)),
-                    first_try_correct=int(body.get("first_try_correct", body.get("score", 0))),
-                    duration_sec=int(body.get("duration_sec", 0)),
-                    issuer_name=str(body.get("issuer_name") or f"Vườn Toán Bé Ngoan • {user['full_name']}"),
-                    cert_theme=body.get("cert_theme"),
-                    praise_note=body.get("praise_note"),
-                )
-            except (TypeError, ValueError):
-                self._send_json({"error": "Tham số kết quả không hợp lệ."}, status=400)
+            score = _parse_int(body.get("score"))
+            total = _parse_int(body.get("total"), default=5)
+            first_try = _parse_int(body.get("first_try_correct"), default=score)
+            duration_sec = _parse_int(body.get("duration_sec"), default=0)
+            if score is None or total is None or first_try is None or duration_sec is None:
+                self._send_json({"error": "Tham số điểm số không hợp lệ."}, status=400)
                 return
+            result, serr = self.server.db.record_game_session(
+                user_id=user["id"],
+                child_id=cid,
+                topic_id=body.get("topic_id") if isinstance(body.get("topic_id"), str) else "",
+                game_id=body.get("game_id") if isinstance(body.get("game_id"), str) else "",
+                game_title=body.get("game_title") if isinstance(body.get("game_title"), str) else "Trò chơi toán vui",
+                score=score,
+                total=total,
+                first_try_correct=first_try,
+                duration_sec=duration_sec,
+                issuer_name=(
+                    body.get("issuer_name")
+                    if isinstance(body.get("issuer_name"), str) and body.get("issuer_name").strip()
+                    else f"Vườn Toán Bé Ngoan • {user['full_name']}"
+                ),
+                cert_theme=body.get("cert_theme") if isinstance(body.get("cert_theme"), str) else None,
+                praise_note=body.get("praise_note") if isinstance(body.get("praise_note"), str) else None,
+                play_id=body.get("play_id") if isinstance(body.get("play_id"), str) else None,
+            )
             if serr or not result:
                 self._send_json({"error": serr or "Không thể lưu kết quả."}, status=400)
                 return
@@ -292,26 +446,30 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         m_cert = re.fullmatch(r"/api/children/(\d+)/certificates", path)
         if m_cert:
+            cid = _valid_id(m_cert.group(1))
+            if cid is None:
+                self._send_json({"error": "Mã hồ sơ bé không hợp lệ."}, status=400)
+                return
             user = self._current_user()
             if not user:
                 self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
                 return
             body, err = self._read_json()
             if err:
-                self._send_json({"error": err}, status=400)
+                self._send_json({"error": err[1]}, status=err[0])
                 return
-            try:
-                flowers = int(body.get("flowers", 3))
-            except (TypeError, ValueError):
-                flowers = 3
+            flowers = _parse_int(body.get("flowers"), default=3)
+            if flowers is None:
+                self._send_json({"error": "Số hoa không hợp lệ."}, status=400)
+                return
             cert, cerr = self.server.db.create_custom_certificate(
                 user_id=user["id"],
-                child_id=int(m_cert.group(1)),
-                title=str(body.get("title", "")),
-                reason=str(body.get("reason", "")),
-                praise_note=str(body.get("praise_note", "")),
-                issuer_name=str(body.get("issuer_name") or user["full_name"]),
-                theme=str(body.get("theme", "rose")),
+                child_id=cid,
+                title=body.get("title"),
+                reason=body.get("reason"),
+                praise_note=body.get("praise_note"),
+                issuer_name=body.get("issuer_name") or user["full_name"],
+                theme=body.get("theme", "rose"),
                 flowers=flowers,
             )
             if cerr or not cert:
@@ -333,23 +491,27 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         m_child = re.fullmatch(r"/api/children/(\d+)", path)
         if m_child:
+            cid = _valid_id(m_child.group(1))
+            if cid is None:
+                self._send_json({"error": "Mã hồ sơ bé không hợp lệ."}, status=400)
+                return
             body, err = self._read_json()
             if err:
-                self._send_json({"error": err}, status=400)
+                self._send_json({"error": err[1]}, status=err[0])
                 return
-            age_val = body.get("age")
-            if age_val is not None:
-                try:
-                    age_val = int(age_val)
-                except (TypeError, ValueError):
-                    age_val = None
+            age_val = None
+            if "age" in body and body["age"] is not None:
+                age_val = _parse_int(body["age"])
+                if age_val not in (4, 5):
+                    self._send_json({"error": "Độ tuổi bé phải là 4 hoặc 5."}, status=400)
+                    return
             child, uerr = self.server.db.update_child(
                 user_id=user["id"],
-                child_id=int(m_child.group(1)),
-                name=body.get("name"),
+                child_id=cid,
+                name=body.get("name") if "name" in body else None,
                 age=age_val,
-                class_name=body.get("class_name"),
-                avatar=body.get("avatar"),
+                class_name=body.get("class_name") if "class_name" in body else None,
+                avatar=body.get("avatar") if "avatar" in body else None,
             )
             if uerr or not child:
                 self._send_json({"error": uerr or "Không thể cập nhật hồ sơ bé."}, status=400)
@@ -359,15 +521,19 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         m_cert = re.fullmatch(r"/api/certificates/(\d+)", path)
         if m_cert:
+            cert_id = _valid_id(m_cert.group(1))
+            if cert_id is None:
+                self._send_json({"error": "Mã phiếu không hợp lệ."}, status=400)
+                return
             body, err = self._read_json()
             if err:
-                self._send_json({"error": err}, status=400)
+                self._send_json({"error": err[1]}, status=err[0])
                 return
             cert, uerr = self.server.db.update_certificate_note(
                 user_id=user["id"],
-                cert_id=int(m_cert.group(1)),
-                praise_note=str(body.get("praise_note", "")),
-                issuer_name=body.get("issuer_name"),
+                cert_id=cert_id,
+                praise_note=body.get("praise_note"),
+                issuer_name=body.get("issuer_name") if "issuer_name" in body else None,
             )
             if uerr or not cert:
                 self._send_json({"error": uerr or "Không thể cập nhật lời khen."}, status=400)
@@ -381,6 +547,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
 
+        if not self._check_same_origin():
+            self._send_json({"error": "Origin không hợp lệ."}, status=403)
+            return
+
         user = self._current_user()
         if not user:
             self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
@@ -388,7 +558,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         m_child = re.fullmatch(r"/api/children/(\d+)", path)
         if m_child:
-            ok, derr = self.server.db.delete_child(user["id"], int(m_child.group(1)))
+            cid = _valid_id(m_child.group(1))
+            if cid is None:
+                self._send_json({"error": "Mã hồ sơ bé không hợp lệ."}, status=400)
+                return
+            ok, derr = self.server.db.delete_child(user["id"], cid)
             if not ok:
                 self._send_json({"error": derr or "Không thể xóa hồ sơ bé."}, status=400)
                 return
@@ -396,9 +570,6 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             return
 
         self._send_json({"error": "API endpoint không tồn tại."}, status=404)
-
-
-Tuple_or_err = tuple  # typing alias for Python 3.9 compatibility
 
 
 def run_server(host: str = "127.0.0.1", port: int = 8088, db_path: Optional[Path] = None) -> None:

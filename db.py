@@ -1,6 +1,7 @@
 """
 SQLite data layer for Vườn Toán Bé Ngoan (Toán Mầm Non 4-5 tuổi).
-Zero external dependencies — uses Python 3 standard library sqlite3 & hashlib.
+Hardened with BEGIN IMMEDIATE transactions, atomic star updates, canonical game/topic validation,
+play_id idempotency, and zero external dependencies.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ DEFAULT_DB_PATH = BASE_DIR / "data" / "vuontoan.db"
 
 SESSION_TTL_DAYS = 14
 PBKDF2_ITERATIONS = 180_000
+MAX_SQLITE_INT = (1 << 63) - 1
 
 ALL_STICKER_IDS = [
     "stk-apple", "stk-bunny", "stk-star", "stk-rose",
@@ -31,9 +33,16 @@ ALL_STICKER_IDS = [
 
 VALID_AVATARS = {"bear", "bunny", "cat", "fox", "owl", "frog", "duck", "bee"}
 VALID_CERT_THEMES = {"rose", "star", "crown", "garden"}
-VALID_TOPIC_IDS = {
-    "numbers", "split_merge", "thinking", "measurement", "time_daily", "patterns", "custom"
+
+VALID_GAMES_BY_TOPIC: Dict[str, set] = {
+    "numbers": {"num-count-garden", "num-fill-jar", "num-compare"},
+    "split_merge": {"sm-share-cakes", "sm-magic-merge", "sm-number-house"},
+    "thinking": {"think-odd-one", "think-sort-baskets", "think-clue-detective"},
+    "measurement": {"meas-compare", "meas-order", "meas-blocks"},
+    "time_daily": {"time-day-parts", "time-sequence", "time-clock-week"},
+    "patterns": {"pat-train", "pat-matrix-2x2", "pat-matrix-3x3"},
 }
+VALID_TOPIC_IDS = set(VALID_GAMES_BY_TOPIC.keys()) | {"custom"}
 
 
 def utc_now_iso() -> str:
@@ -42,6 +51,14 @@ def utc_now_iso() -> str:
 
 def today_local_str() -> str:
     return datetime.date.today().isoformat()
+
+
+def clean_str(val: Any, max_len: int = 200) -> str:
+    if not isinstance(val, str):
+        return ""
+    # Strip ASCII control characters except space/newline
+    cleaned = "".join(ch for ch in val if ch >= " " or ch == "\n").strip()
+    return cleaned[:max_len]
 
 
 def hash_password(password: str, salt: Optional[bytes] = None) -> str:
@@ -70,14 +87,24 @@ def hash_token(raw_token: str) -> str:
 
 
 class Database:
-    def __init__(self, db_path: Optional[Path] = None):
+    def __init__(self, db_path: Optional[Path] = None, seed_demo: Optional[bool] = None):
         self.db_path = Path(db_path) if db_path else DEFAULT_DB_PATH
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
-        self._seed_demo_data()
+        should_seed = (
+            seed_demo
+            if seed_demo is not None
+            else os.environ.get("SEED_DEMO_ACCOUNTS", "1") != "0"
+        )
+        if should_seed:
+            self._seed_demo_data()
 
-    def connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path), timeout=15.0)
+    def connect(self, immediate: bool = False) -> sqlite3.Connection:
+        conn = sqlite3.connect(
+            str(self.db_path),
+            timeout=15.0,
+            isolation_level=None if immediate else "",
+        )
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA journal_mode = WAL")
@@ -85,99 +112,118 @@ class Database:
         return conn
 
     def _init_schema(self) -> None:
-        with self.connect() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS users (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    email TEXT UNIQUE NOT NULL,
-                    full_name TEXT NOT NULL,
-                    role TEXT NOT NULL DEFAULT 'parent' CHECK(role IN ('parent', 'teacher')),
-                    password_hash TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                );
+        conn = self.connect()
+        try:
+            with conn:
+                conn.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS users (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        email TEXT UNIQUE NOT NULL,
+                        full_name TEXT NOT NULL,
+                        role TEXT NOT NULL DEFAULT 'parent' CHECK(role IN ('parent', 'teacher')),
+                        password_hash TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    );
 
-                CREATE TABLE IF NOT EXISTS sessions (
-                    token_hash TEXT PRIMARY KEY,
-                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    created_at TEXT NOT NULL,
-                    expires_at TEXT NOT NULL
-                );
+                    CREATE TABLE IF NOT EXISTS sessions (
+                        token_hash TEXT PRIMARY KEY,
+                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        created_at TEXT NOT NULL,
+                        expires_at TEXT NOT NULL
+                    );
 
-                CREATE TABLE IF NOT EXISTS children (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    name TEXT NOT NULL,
-                    age INTEGER NOT NULL DEFAULT 4 CHECK(age IN (4, 5)),
-                    class_name TEXT NOT NULL DEFAULT 'Lớp Chồi (4-5 tuổi)',
-                    avatar TEXT NOT NULL DEFAULT 'bear',
-                    stars INTEGER NOT NULL DEFAULT 0,
-                    streak_days INTEGER NOT NULL DEFAULT 1,
-                    last_played_date TEXT,
-                    created_at TEXT NOT NULL
-                );
+                    CREATE TABLE IF NOT EXISTS children (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        name TEXT NOT NULL,
+                        age INTEGER NOT NULL DEFAULT 4 CHECK(age IN (4, 5)),
+                        class_name TEXT NOT NULL DEFAULT 'Lớp Chồi (4-5 tuổi)',
+                        avatar TEXT NOT NULL DEFAULT 'bear',
+                        stars INTEGER NOT NULL DEFAULT 0,
+                        streak_days INTEGER NOT NULL DEFAULT 1,
+                        last_played_date TEXT,
+                        created_at TEXT NOT NULL
+                    );
 
-                CREATE TABLE IF NOT EXISTS game_progress (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
-                    topic_id TEXT NOT NULL,
-                    game_id TEXT NOT NULL,
-                    best_score INTEGER NOT NULL DEFAULT 0,
-                    best_flowers INTEGER NOT NULL DEFAULT 0,
-                    plays_count INTEGER NOT NULL DEFAULT 0,
-                    total_correct INTEGER NOT NULL DEFAULT 0,
-                    total_questions INTEGER NOT NULL DEFAULT 0,
-                    last_played_at TEXT NOT NULL,
-                    UNIQUE(child_id, game_id)
-                );
+                    CREATE TABLE IF NOT EXISTS game_progress (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+                        topic_id TEXT NOT NULL,
+                        game_id TEXT NOT NULL,
+                        best_score INTEGER NOT NULL DEFAULT 0,
+                        best_flowers INTEGER NOT NULL DEFAULT 0,
+                        plays_count INTEGER NOT NULL DEFAULT 0,
+                        total_correct INTEGER NOT NULL DEFAULT 0,
+                        total_questions INTEGER NOT NULL DEFAULT 0,
+                        last_played_at TEXT NOT NULL,
+                        UNIQUE(child_id, game_id)
+                    );
 
-                CREATE TABLE IF NOT EXISTS play_history (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
-                    topic_id TEXT NOT NULL,
-                    game_id TEXT NOT NULL,
-                    game_title TEXT NOT NULL,
-                    score INTEGER NOT NULL,
-                    total INTEGER NOT NULL,
-                    flowers INTEGER NOT NULL,
-                    stars_earned INTEGER NOT NULL,
-                    duration_sec INTEGER NOT NULL DEFAULT 0,
-                    played_at TEXT NOT NULL
-                );
+                    CREATE TABLE IF NOT EXISTS play_history (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+                        play_id TEXT,
+                        topic_id TEXT NOT NULL,
+                        game_id TEXT NOT NULL,
+                        game_title TEXT NOT NULL,
+                        score INTEGER NOT NULL,
+                        total INTEGER NOT NULL,
+                        flowers INTEGER NOT NULL,
+                        stars_earned INTEGER NOT NULL,
+                        duration_sec INTEGER NOT NULL DEFAULT 0,
+                        played_at TEXT NOT NULL
+                    );
 
-                CREATE TABLE IF NOT EXISTS certificates (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
-                    topic_id TEXT NOT NULL,
-                    game_id TEXT,
-                    title TEXT NOT NULL,
-                    reason TEXT NOT NULL,
-                    praise_note TEXT NOT NULL,
-                    issuer_name TEXT NOT NULL,
-                    theme TEXT NOT NULL DEFAULT 'rose',
-                    flowers INTEGER NOT NULL DEFAULT 3,
-                    awarded_at TEXT NOT NULL
-                );
+                    CREATE TABLE IF NOT EXISTS certificates (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+                        play_id TEXT,
+                        topic_id TEXT NOT NULL,
+                        game_id TEXT,
+                        title TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        praise_note TEXT NOT NULL,
+                        issuer_name TEXT NOT NULL,
+                        theme TEXT NOT NULL DEFAULT 'rose',
+                        flowers INTEGER NOT NULL DEFAULT 3,
+                        awarded_at TEXT NOT NULL
+                    );
 
-                CREATE TABLE IF NOT EXISTS unlocked_stickers (
-                    child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
-                    sticker_id TEXT NOT NULL,
-                    unlocked_at TEXT NOT NULL,
-                    PRIMARY KEY(child_id, sticker_id)
-                );
+                    CREATE TABLE IF NOT EXISTS unlocked_stickers (
+                        child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+                        sticker_id TEXT NOT NULL,
+                        unlocked_at TEXT NOT NULL,
+                        PRIMARY KEY(child_id, sticker_id)
+                    );
 
-                CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
-                CREATE INDEX IF NOT EXISTS idx_children_user ON children(user_id);
-                CREATE INDEX IF NOT EXISTS idx_progress_child ON game_progress(child_id);
-                CREATE INDEX IF NOT EXISTS idx_history_child ON play_history(child_id, played_at DESC);
-                CREATE INDEX IF NOT EXISTS idx_certs_child ON certificates(child_id, awarded_at DESC);
-                """
-            )
+                    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+                    CREATE INDEX IF NOT EXISTS idx_children_user ON children(user_id);
+                    CREATE INDEX IF NOT EXISTS idx_progress_child ON game_progress(child_id);
+                    CREATE INDEX IF NOT EXISTS idx_history_child ON play_history(child_id, played_at DESC);
+                    CREATE INDEX IF NOT EXISTS idx_certs_child ON certificates(child_id, awarded_at DESC);
+                    """
+                )
+                # Lightweight migration for existing databases missing play_id columns
+                ph_cols = {r["name"] for r in conn.execute("PRAGMA table_info(play_history)").fetchall()}
+                if "play_id" not in ph_cols:
+                    conn.execute("ALTER TABLE play_history ADD COLUMN play_id TEXT")
+                cert_cols = {r["name"] for r in conn.execute("PRAGMA table_info(certificates)").fetchall()}
+                if "play_id" not in cert_cols:
+                    conn.execute("ALTER TABLE certificates ADD COLUMN play_id TEXT")
+                conn.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_history_child_play ON play_history(child_id, play_id) WHERE play_id IS NOT NULL"
+                )
+        finally:
+            conn.close()
 
     def _seed_demo_data(self) -> None:
-        with self.connect() as conn:
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
             existing = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
             if existing > 0:
+                conn.execute("COMMIT")
                 return
 
             now = utc_now_iso()
@@ -198,7 +244,6 @@ class Database:
                 (parent_id, "Bé Bông", 4, "Lớp Chồi 1 (4-5 tuổi)", "bunny", 68, 4, today, now),
             ).lastrowid
 
-            # Seed sample progress for Bé Bông
             bong_progress = [
                 ("numbers", "num-count-garden", 5, 3, 3, 14, 15),
                 ("numbers", "num-fill-jar", 4, 2, 2, 8, 10),
@@ -216,10 +261,10 @@ class Database:
                 )
 
             bong_history = [
-                ("numbers", "num-count-garden", "Đếm Quả Vườn Xanh", 5, 5, 3, 15, 72),
-                ("split_merge", "sm-share-cakes", "Chia Bánh Cho Hai Bạn", 5, 5, 3, 15, 85),
-                ("measurement", "meas-compare", "Thám Tử Kích Thước", 5, 5, 3, 15, 64),
-                ("patterns", "pat-train", "Đoàn Tàu Quy Luật", 5, 5, 3, 15, 90),
+                ("numbers", "num-count-garden", "Đếm Quả Vườn Xanh", 5, 5, 3, 20, 72),
+                ("split_merge", "sm-share-cakes", "Chia Bánh Cho Hai Bạn", 5, 5, 3, 20, 85),
+                ("measurement", "meas-compare", "Thám Tử Kích Thước", 5, 5, 3, 20, 64),
+                ("patterns", "pat-train", "Đoàn Tàu Quy Luật", 5, 5, 3, 20, 90),
             ]
             for topic_id, game_id, title, sc, tot, fl, st, dur in bong_history:
                 conn.execute(
@@ -233,7 +278,7 @@ class Database:
                 (
                     "numbers", "num-count-garden",
                     "Phiếu Bé Ngoan Xuất Sắc",
-                    "Hoàn thành trò chơi Đếm Quả Vườn Xanh (5/5 câu đúng)",
+                    "Hoàn thành trò chơi Đếm Quả Vườn Xanh (5/5 ngay lần đầu)",
                     "Bé Bông đếm số trong phạm vi 10 rất rõ ràng và tự tin! Cả nhà khen bé nhé!",
                     "Vườn Toán Bé Ngoan • Cô Thỏ Ngọc",
                     "rose", 3,
@@ -333,27 +378,33 @@ class Database:
                         "INSERT INTO unlocked_stickers (child_id, sticker_id, unlocked_at) VALUES (?, ?, ?)",
                         (cid, stk, now),
                     )
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
 
     # ---------- Auth ----------
 
     def register_user(
         self,
-        email: str,
-        password: str,
-        full_name: str,
-        role: str = "parent",
-        first_child_name: Optional[str] = None,
+        email: Any,
+        password: Any,
+        full_name: Any,
+        role: Any = "parent",
+        first_child_name: Any = None,
         first_child_age: int = 4,
-        first_child_avatar: str = "bear",
+        first_child_avatar: Any = "bear",
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-        email_clean = (email or "").strip().lower()
-        name_clean = (full_name or "").strip()
-        if not email_clean or "@" not in email_clean or len(email_clean) > 120:
+        email_clean = clean_str(email, 120).lower()
+        name_clean = clean_str(full_name, 80)
+        if not email_clean or "@" not in email_clean or "." not in email_clean.split("@")[-1]:
             return None, "Email không hợp lệ. Vui lòng nhập đúng định dạng email."
-        if not name_clean or len(name_clean) < 2 or len(name_clean) > 80:
+        if len(name_clean) < 2:
             return None, "Họ tên cần từ 2 đến 80 ký tự."
-        if not password or len(password) < 6 or len(password) > 100:
-            return None, "Mật khẩu cần ít nhất 6 ký tự."
+        if not isinstance(password, str) or len(password) < 6 or len(password) > 100:
+            return None, "Mật khẩu cần từ 6 đến 100 ký tự."
         if role not in ("parent", "teacher"):
             role = "parent"
         if first_child_age not in (4, 5):
@@ -361,51 +412,57 @@ class Database:
         if first_child_avatar not in VALID_AVATARS:
             first_child_avatar = "bear"
 
+        child_name = clean_str(first_child_name, 40) or "Bé Yêu"
         now = utc_now_iso()
+        conn = self.connect(immediate=True)
         try:
-            with self.connect() as conn:
-                cur = conn.execute(
-                    "INSERT INTO users (email, full_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
-                    (email_clean, name_clean, role, hash_password(password), now),
-                )
-                user_id = cur.lastrowid
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.execute(
+                "INSERT INTO users (email, full_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
+                (email_clean, name_clean, role, hash_password(password), now),
+            )
+            user_id = cur.lastrowid
 
-                child_name = (first_child_name or "").strip() or "Bé Yêu"
-                cid = conn.execute(
-                    """INSERT INTO children (user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
-                       VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)""",
-                    (
-                        user_id,
-                        child_name[:40],
-                        first_child_age,
-                        "Lớp Chồi (4-5 tuổi)" if first_child_age == 4 else "Lớp Lá (4-5 tuổi)",
-                        first_child_avatar,
-                        today_local_str(),
-                        now,
-                    ),
-                ).lastrowid
-                # Give welcome sticker
-                conn.execute(
-                    "INSERT INTO unlocked_stickers (child_id, sticker_id, unlocked_at) VALUES (?, ?, ?)",
-                    (cid, ALL_STICKER_IDS[0], now),
-                )
-
-                user = {
-                    "id": user_id,
-                    "email": email_clean,
-                    "full_name": name_clean,
-                    "role": role,
-                    "created_at": now,
-                }
-                return user, None
+            cid = conn.execute(
+                """INSERT INTO children (user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
+                   VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)""",
+                (
+                    user_id,
+                    child_name,
+                    first_child_age,
+                    "Lớp Chồi (4-5 tuổi)" if first_child_age == 4 else "Lớp Lá (4-5 tuổi)",
+                    first_child_avatar,
+                    today_local_str(),
+                    now,
+                ),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO unlocked_stickers (child_id, sticker_id, unlocked_at) VALUES (?, ?, ?)",
+                (cid, ALL_STICKER_IDS[0], now),
+            )
+            conn.execute("COMMIT")
+            return {
+                "id": user_id,
+                "email": email_clean,
+                "full_name": name_clean,
+                "role": role,
+                "created_at": now,
+            }, None
         except sqlite3.IntegrityError:
+            conn.execute("ROLLBACK")
             return None, "Email này đã được đăng ký. Vui lòng đăng nhập hoặc dùng email khác."
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
 
-    def authenticate_user(self, email: str, password: str) -> Optional[Dict[str, Any]]:
-        email_clean = (email or "").strip().lower()
-        if not email_clean or not password:
+    def authenticate_user(self, email: Any, password: Any) -> Optional[Dict[str, Any]]:
+        email_clean = clean_str(email, 120).lower()
+        if not email_clean or not isinstance(password, str) or not password or len(password) > 100:
             return None
-        with self.connect() as conn:
+        conn = self.connect()
+        try:
             row = conn.execute(
                 "SELECT id, email, full_name, role, password_hash, created_at FROM users WHERE email = ?",
                 (email_clean,),
@@ -419,24 +476,32 @@ class Database:
                 "role": row["role"],
                 "created_at": row["created_at"],
             }
+        finally:
+            conn.close()
 
     def create_session(self, user_id: int) -> str:
         raw_token = secrets.token_urlsafe(32)
         now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         expires = now + datetime.timedelta(days=SESSION_TTL_DAYS)
-        with self.connect() as conn:
-            conn.execute(
-                "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-                (hash_token(raw_token), user_id, now.isoformat(), expires.isoformat()),
-            )
+        conn = self.connect()
+        try:
+            with conn:
+                conn.execute("DELETE FROM sessions WHERE expires_at < ?", (now.isoformat(),))
+                conn.execute(
+                    "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                    (hash_token(raw_token), user_id, now.isoformat(), expires.isoformat()),
+                )
+        finally:
+            conn.close()
         return raw_token
 
     def get_user_by_session(self, raw_token: Optional[str]) -> Optional[Dict[str, Any]]:
-        if not raw_token:
+        if not raw_token or len(raw_token) > 128:
             return None
         t_hash = hash_token(raw_token)
         now_iso = utc_now_iso()
-        with self.connect() as conn:
+        conn = self.connect()
+        try:
             row = conn.execute(
                 """SELECT u.id, u.email, u.full_name, u.role, u.created_at, s.expires_at
                    FROM sessions s
@@ -447,7 +512,8 @@ class Database:
             if not row:
                 return None
             if row["expires_at"] < now_iso:
-                conn.execute("DELETE FROM sessions WHERE token_hash = ?", (t_hash,))
+                with conn:
+                    conn.execute("DELETE FROM sessions WHERE token_hash = ?", (t_hash,))
                 return None
             return {
                 "id": row["id"],
@@ -456,17 +522,24 @@ class Database:
                 "role": row["role"],
                 "created_at": row["created_at"],
             }
+        finally:
+            conn.close()
 
     def delete_session(self, raw_token: Optional[str]) -> None:
         if not raw_token:
             return
-        with self.connect() as conn:
-            conn.execute("DELETE FROM sessions WHERE token_hash = ?", (hash_token(raw_token),))
+        conn = self.connect()
+        try:
+            with conn:
+                conn.execute("DELETE FROM sessions WHERE token_hash = ?", (hash_token(raw_token),))
+        finally:
+            conn.close()
 
     # ---------- Children ----------
 
     def list_children(self, user_id: int) -> List[Dict[str, Any]]:
-        with self.connect() as conn:
+        conn = self.connect()
+        try:
             rows = conn.execute(
                 """SELECT c.*,
                           (SELECT COUNT(*) FROM certificates cert WHERE cert.child_id = c.id) AS certificates_count,
@@ -478,35 +551,33 @@ class Database:
                 (user_id,),
             ).fetchall()
             return [dict(r) for r in rows]
-
-    def get_child_owned(self, user_id: int, child_id: int) -> Optional[Dict[str, Any]]:
-        with self.connect() as conn:
-            row = conn.execute(
-                "SELECT * FROM children WHERE id = ? AND user_id = ?",
-                (child_id, user_id),
-            ).fetchone()
-            return dict(row) if row else None
+        finally:
+            conn.close()
 
     def create_child(
         self,
         user_id: int,
-        name: str,
+        name: Any,
         age: int = 4,
-        class_name: str = "Lớp Chồi (4-5 tuổi)",
-        avatar: str = "bear",
+        class_name: Any = "",
+        avatar: Any = "bear",
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-        name_clean = (name or "").strip()
-        if not name_clean or len(name_clean) > 40:
+        name_clean = clean_str(name, 40)
+        if not name_clean:
             return None, "Tên bé cần từ 1 đến 40 ký tự."
         if age not in (4, 5):
             age = 4
         if avatar not in VALID_AVATARS:
             avatar = "bear"
-        cls_clean = (class_name or "").strip()[:50] or ("Lớp Chồi (4-5 tuổi)" if age == 4 else "Lớp Lá (4-5 tuổi)")
+        cls_clean = clean_str(class_name, 50) or ("Lớp Chồi (4-5 tuổi)" if age == 4 else "Lớp Lá (4-5 tuổi)")
         now = utc_now_iso()
-        with self.connect() as conn:
+
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
             count = conn.execute("SELECT COUNT(*) AS c FROM children WHERE user_id = ?", (user_id,)).fetchone()["c"]
             if count >= 30:
+                conn.execute("ROLLBACK")
                 return None, "Đã đạt giới hạn 30 hồ sơ bé cho mỗi tài khoản."
             cur = conn.execute(
                 """INSERT INTO children (user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
@@ -519,52 +590,104 @@ class Database:
                 (cid, ALL_STICKER_IDS[0], now),
             )
             child = conn.execute("SELECT * FROM children WHERE id = ?", (cid,)).fetchone()
+            conn.execute("COMMIT")
             return dict(child), None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
 
     def update_child(
         self,
         user_id: int,
         child_id: int,
-        name: Optional[str] = None,
+        name: Any = None,
         age: Optional[int] = None,
-        class_name: Optional[str] = None,
-        avatar: Optional[str] = None,
+        class_name: Any = None,
+        avatar: Any = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-        existing = self.get_child_owned(user_id, child_id)
-        if not existing:
-            return None, "Không tìm thấy hồ sơ bé."
-        new_name = (name if name is not None else existing["name"]).strip()
-        if not new_name or len(new_name) > 40:
-            return None, "Tên bé không hợp lệ."
-        new_age = age if age in (4, 5) else existing["age"]
-        new_cls = (class_name if class_name is not None else existing["class_name"]).strip()[:50] or existing["class_name"]
-        new_av = avatar if avatar in VALID_AVATARS else existing["avatar"]
+        updates: List[str] = []
+        params: List[Any] = []
 
-        with self.connect() as conn:
-            conn.execute(
-                "UPDATE children SET name = ?, age = ?, class_name = ?, avatar = ? WHERE id = ? AND user_id = ?",
-                (new_name, new_age, new_cls, new_av, child_id, user_id),
-            )
-            row = conn.execute("SELECT * FROM children WHERE id = ?", (child_id,)).fetchone()
-            return dict(row), None
+        if name is not None:
+            name_clean = clean_str(name, 40)
+            if not name_clean:
+                return None, "Tên bé không hợp lệ."
+            updates.append("name = ?")
+            params.append(name_clean)
+        if age is not None:
+            if age not in (4, 5):
+                return None, "Độ tuổi bé phải là 4 hoặc 5."
+            updates.append("age = ?")
+            params.append(age)
+        if class_name is not None:
+            cls_clean = clean_str(class_name, 50)
+            if cls_clean:
+                updates.append("class_name = ?")
+                params.append(cls_clean)
+        if avatar is not None:
+            if avatar not in VALID_AVATARS:
+                return None, "Nhân vật đại diện không hợp lệ."
+            updates.append("avatar = ?")
+            params.append(avatar)
+
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            existing = conn.execute(
+                "SELECT * FROM children WHERE id = ? AND user_id = ?",
+                (child_id, user_id),
+            ).fetchone()
+            if not existing:
+                conn.execute("ROLLBACK")
+                return None, "Không tìm thấy hồ sơ bé."
+            if updates:
+                params.extend([child_id, user_id])
+                conn.execute(
+                    f"UPDATE children SET {', '.join(updates)} WHERE id = ? AND user_id = ?",
+                    params,
+                )
+            row = conn.execute("SELECT * FROM children WHERE id = ? AND user_id = ?", (child_id, user_id)).fetchone()
+            conn.execute("COMMIT")
+            return (dict(row), None) if row else (None, "Không tìm thấy hồ sơ bé.")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
 
     def delete_child(self, user_id: int, child_id: int) -> Tuple[bool, Optional[str]]:
-        with self.connect() as conn:
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
             total = conn.execute("SELECT COUNT(*) AS c FROM children WHERE user_id = ?", (user_id,)).fetchone()["c"]
             if total <= 1:
+                conn.execute("ROLLBACK")
                 return False, "Cần giữ lại ít nhất 1 hồ sơ bé trong tài khoản."
             cur = conn.execute("DELETE FROM children WHERE id = ? AND user_id = ?", (child_id, user_id))
             if cur.rowcount == 0:
+                conn.execute("ROLLBACK")
                 return False, "Không tìm thấy hồ sơ bé."
+            conn.execute("COMMIT")
             return True, None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
 
     # ---------- Child Full State & Progress ----------
 
     def get_child_dashboard(self, user_id: int, child_id: int) -> Optional[Dict[str, Any]]:
-        child = self.get_child_owned(user_id, child_id)
-        if not child:
-            return None
-        with self.connect() as conn:
+        conn = self.connect()
+        try:
+            child_row = conn.execute(
+                "SELECT * FROM children WHERE id = ? AND user_id = ?",
+                (child_id, user_id),
+            ).fetchone()
+            if not child_row:
+                return None
             progress_rows = conn.execute(
                 "SELECT * FROM game_progress WHERE child_id = ?",
                 (child_id,),
@@ -583,12 +706,14 @@ class Database:
             ).fetchall()
 
             return {
-                "child": child,
+                "child": dict(child_row),
                 "progress": [dict(r) for r in progress_rows],
                 "history": [dict(r) for r in history_rows],
                 "certificates": [dict(r) for r in cert_rows],
                 "stickers": [r["sticker_id"] for r in sticker_rows],
             }
+        finally:
+            conn.close()
 
     def record_game_session(
         self,
@@ -604,44 +729,33 @@ class Database:
         issuer_name: str,
         cert_theme: Optional[str] = None,
         praise_note: Optional[str] = None,
+        play_id: Optional[str] = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-        child = self.get_child_owned(user_id, child_id)
-        if not child:
-            return None, "Không tìm thấy hồ sơ bé."
-        if topic_id not in VALID_TOPIC_IDS:
+        if topic_id not in VALID_GAMES_BY_TOPIC:
             return None, "Chủ đề không hợp lệ."
+        if game_id not in VALID_GAMES_BY_TOPIC[topic_id]:
+            return None, "Mã trò chơi không khớp với chủ đề."
+
         total = max(1, min(20, int(total)))
         score = max(0, min(total, int(score)))
-        first_try_correct = max(0, min(total, int(first_try_correct)))
+        first_try_correct = max(0, min(score, int(first_try_correct)))
         duration_sec = max(0, min(3600, int(duration_sec)))
+        play_id_clean = clean_str(play_id, 64) if play_id else None
 
-        ratio = score / total
+        # True mastery accuracy is based on first-try correct answers; preschoolers always get >= 1 flower for completing!
         first_ratio = first_try_correct / total
         if score == total and first_ratio >= 0.8:
             flowers = 3
-        elif ratio >= 0.8:
+        elif score >= total * 0.8 and first_ratio >= 0.6:
             flowers = 2
-        elif ratio >= 0.4:
-            flowers = 1
         else:
-            flowers = 1  # Always encourage preschool kids for finishing!
+            flowers = 1
 
-        stars_earned = score * 3 + (5 if flowers == 3 else 2 if flowers == 2 else 1)
+        stars_earned = first_try_correct * 3 + (score - first_try_correct) + (5 if flowers == 3 else 2 if flowers == 2 else 1)
 
         now = utc_now_iso()
         today = today_local_str()
         yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
-
-        last_date = child.get("last_played_date")
-        streak = child.get("streak_days", 1)
-        if last_date == today:
-            new_streak = max(1, streak)
-        elif last_date == yesterday:
-            new_streak = streak + 1
-        else:
-            new_streak = 1
-
-        new_stars = child["stars"] + stars_earned
 
         theme_map = {
             "numbers": "rose",
@@ -652,27 +766,58 @@ class Database:
             "patterns": "crown",
         }
         chosen_theme = cert_theme if cert_theme in VALID_CERT_THEMES else theme_map.get(topic_id, "rose")
+        title_clean = clean_str(game_title, 80) or "Trò chơi toán vui"
+        issuer_clean = clean_str(issuer_name, 80) or "Vườn Toán Bé Ngoan"
 
-        cert_title = (
-            "Phiếu Bé Ngoan Xuất Sắc"
-            if flowers == 3
-            else "Phiếu Bé Ngoan Chăm Chỉ"
-            if flowers == 2
-            else "Phiếu Bé Ngoan Cố Gắng"
-        )
-        default_praise = (
-            f"{child['name']} hoàn thành xuất sắc trò chơi {game_title}! Bé thật thông minh và tập trung!"
-            if flowers == 3
-            else f"{child['name']} làm bài rất chăm chỉ ở trò chơi {game_title}! Cố gắng thêm chút nữa nhé!"
-        )
-        final_praise = (praise_note or default_praise).strip()[:240]
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            child = conn.execute(
+                "SELECT * FROM children WHERE id = ? AND user_id = ?",
+                (child_id, user_id),
+            ).fetchone()
+            if not child:
+                conn.execute("ROLLBACK")
+                return None, "Không tìm thấy hồ sơ bé."
 
-        with self.connect() as conn:
+            # Idempotency check for network retries / double submits
+            if play_id_clean:
+                dup = conn.execute(
+                    "SELECT * FROM play_history WHERE child_id = ? AND play_id = ?",
+                    (child_id, play_id_clean),
+                ).fetchone()
+                if dup:
+                    dup_cert = conn.execute(
+                        "SELECT * FROM certificates WHERE child_id = ? AND play_id = ? ORDER BY id DESC LIMIT 1",
+                        (child_id, play_id_clean),
+                    ).fetchone()
+                    conn.execute("COMMIT")
+                    return {
+                        "stars_earned": dup["stars_earned"],
+                        "total_stars": child["stars"],
+                        "flowers": dup["flowers"],
+                        "streak_days": child["streak_days"],
+                        "certificate": dict(dup_cert) if dup_cert else None,
+                        "newly_unlocked_stickers": [],
+                        "deduplicated": True,
+                    }, None
+
+            last_date = child["last_played_date"]
+            streak = child["streak_days"] or 1
+            if last_date == today:
+                new_streak = max(1, streak)
+            elif last_date == yesterday:
+                new_streak = streak + 1
+            else:
+                new_streak = 1
+
             conn.execute(
-                "UPDATE children SET stars = ?, streak_days = ?, last_played_date = ? WHERE id = ?",
-                (new_stars, new_streak, today, child_id),
+                "UPDATE children SET stars = stars + ?, streak_days = ?, last_played_date = ? WHERE id = ?",
+                (stars_earned, new_streak, today, child_id),
             )
+            new_stars = conn.execute("SELECT stars FROM children WHERE id = ?", (child_id,)).fetchone()["stars"]
 
+            # Store true first-try accuracy into game_progress so parent analytics are honest and informative
             existing_prog = conn.execute(
                 "SELECT * FROM game_progress WHERE child_id = ? AND game_id = ?",
                 (child_id, game_id),
@@ -680,45 +825,60 @@ class Database:
             if existing_prog:
                 conn.execute(
                     """UPDATE game_progress
-                       SET best_score = MAX(best_score, ?),
+                       SET topic_id = ?,
+                           best_score = MAX(best_score, ?),
                            best_flowers = MAX(best_flowers, ?),
                            plays_count = plays_count + 1,
                            total_correct = total_correct + ?,
                            total_questions = total_questions + ?,
                            last_played_at = ?
                        WHERE id = ?""",
-                    (score, flowers, score, total, now, existing_prog["id"]),
+                    (topic_id, first_try_correct, flowers, first_try_correct, total, now, existing_prog["id"]),
                 )
             else:
                 conn.execute(
                     """INSERT INTO game_progress
                        (child_id, topic_id, game_id, best_score, best_flowers, plays_count, total_correct, total_questions, last_played_at)
                        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)""",
-                    (child_id, topic_id, game_id, score, flowers, score, total, now),
+                    (child_id, topic_id, game_id, first_try_correct, flowers, first_try_correct, total, now),
                 )
 
             conn.execute(
                 """INSERT INTO play_history
-                   (child_id, topic_id, game_id, game_title, score, total, flowers, stars_earned, duration_sec, played_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (child_id, topic_id, game_id, game_title[:80], score, total, flowers, stars_earned, duration_sec, now),
+                   (child_id, play_id, topic_id, game_id, game_title, score, total, flowers, stars_earned, duration_sec, played_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (child_id, play_id_clean, topic_id, game_id, title_clean, first_try_correct, total, flowers, stars_earned, duration_sec, now),
             )
 
-            # Award Phiếu Bé Ngoan whenever child gets >= 60% (3/5 or more)
+            cert_title = (
+                "Phiếu Bé Ngoan Xuất Sắc"
+                if flowers == 3
+                else "Phiếu Bé Ngoan Chăm Chỉ"
+                if flowers == 2
+                else "Phiếu Bé Ngoan Cố Gắng"
+            )
+            default_praise = (
+                f"{child['name']} hoàn thành xuất sắc trò chơi {title_clean}! Bé thật thông minh và tập trung!"
+                if flowers == 3
+                else f"{child['name']} làm bài rất chăm chỉ ở trò chơi {title_clean}! Cố gắng thêm chút nữa nhé!"
+            )
+            final_praise = clean_str(praise_note, 240) or default_praise
+
             certificate = None
-            if ratio >= 0.6:
+            if score >= total * 0.6:
                 cur = conn.execute(
                     """INSERT INTO certificates
-                       (child_id, topic_id, game_id, title, reason, praise_note, issuer_name, theme, flowers, awarded_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       (child_id, play_id, topic_id, game_id, title, reason, praise_note, issuer_name, theme, flowers, awarded_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         child_id,
+                        play_id_clean,
                         topic_id,
                         game_id,
                         cert_title,
-                        f"Hoàn thành trò chơi {game_title} ({score}/{total} câu đúng)",
+                        f"Hoàn thành {title_clean} ({first_try_correct}/{total} câu đúng ngay lần đầu)",
                         final_praise,
-                        (issuer_name or "Vườn Toán Bé Ngoan")[:80],
+                        issuer_clean,
                         chosen_theme,
                         flowers,
                         now,
@@ -727,7 +887,6 @@ class Database:
                 cert_row = conn.execute("SELECT * FROM certificates WHERE id = ?", (cur.lastrowid,)).fetchone()
                 certificate = dict(cert_row)
 
-            # Unlock next sticker if stars crossed threshold or on 3-flower run
             owned_rows = conn.execute(
                 "SELECT sticker_id FROM unlocked_stickers WHERE child_id = ?",
                 (child_id,),
@@ -748,60 +907,81 @@ class Database:
                     if len(owned_set) >= target_stickers and len(newly_unlocked) >= 1:
                         break
 
-        return {
-            "stars_earned": stars_earned,
-            "total_stars": new_stars,
-            "flowers": flowers,
-            "streak_days": new_streak,
-            "certificate": certificate,
-            "newly_unlocked_stickers": newly_unlocked,
-        }, None
+            conn.execute("COMMIT")
+            return {
+                "stars_earned": stars_earned,
+                "total_stars": new_stars,
+                "flowers": flowers,
+                "streak_days": new_streak,
+                "certificate": certificate,
+                "newly_unlocked_stickers": newly_unlocked,
+            }, None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
 
     def create_custom_certificate(
         self,
         user_id: int,
         child_id: int,
-        title: str,
-        reason: str,
-        praise_note: str,
-        issuer_name: str,
-        theme: str = "rose",
+        title: Any,
+        reason: Any,
+        praise_note: Any,
+        issuer_name: Any,
+        theme: Any = "rose",
         flowers: int = 3,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-        child = self.get_child_owned(user_id, child_id)
-        if not child:
-            return None, "Không tìm thấy hồ sơ bé."
-        title_c = (title or "Phiếu Bé Ngoan Đặc Biệt").strip()[:80]
-        reason_c = (reason or "Bé chăm ngoan, lễ phép và ham học toán").strip()[:160]
-        note_c = (praise_note or f"Khen tặng {child['name']} luôn chăm ngoan, học giỏi!").strip()[:240]
-        issuer_c = (issuer_name or "Phụ huynh / Giáo viên").strip()[:80]
+        title_c = clean_str(title, 80) or "Phiếu Bé Ngoan Đặc Biệt"
+        reason_c = clean_str(reason, 160) or "Bé chăm ngoan, lễ phép và ham học toán"
+        issuer_c = clean_str(issuer_name, 80) or "Phụ huynh / Giáo viên"
         theme_c = theme if theme in VALID_CERT_THEMES else "rose"
         fl_c = max(1, min(3, int(flowers)))
         now = utc_now_iso()
 
-        with self.connect() as conn:
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            child = conn.execute(
+                "SELECT * FROM children WHERE id = ? AND user_id = ?",
+                (child_id, user_id),
+            ).fetchone()
+            if not child:
+                conn.execute("ROLLBACK")
+                return None, "Không tìm thấy hồ sơ bé."
+            note_c = clean_str(praise_note, 240) or f"Khen tặng {child['name']} luôn chăm ngoan, học giỏi!"
             cur = conn.execute(
                 """INSERT INTO certificates
                    (child_id, topic_id, game_id, title, reason, praise_note, issuer_name, theme, flowers, awarded_at)
                    VALUES (?, 'custom', NULL, ?, ?, ?, ?, ?, ?, ?)""",
                 (child_id, title_c, reason_c, note_c, issuer_c, theme_c, fl_c, now),
             )
-            # Also reward 10 bonus stars!
             conn.execute("UPDATE children SET stars = stars + 10 WHERE id = ?", (child_id,))
             row = conn.execute("SELECT * FROM certificates WHERE id = ?", (cur.lastrowid,)).fetchone()
+            conn.execute("COMMIT")
             return dict(row), None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
 
     def update_certificate_note(
         self,
         user_id: int,
         cert_id: int,
-        praise_note: str,
-        issuer_name: Optional[str] = None,
+        praise_note: Any,
+        issuer_name: Any = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-        note_c = (praise_note or "").strip()[:240]
+        note_c = clean_str(praise_note, 240)
         if not note_c:
             return None, "Lời khen không được để trống."
-        with self.connect() as conn:
+        issuer_c = clean_str(issuer_name, 80) if issuer_name is not None else ""
+
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 """SELECT cert.* FROM certificates cert
                    JOIN children c ON c.id = cert.child_id
@@ -809,11 +989,23 @@ class Database:
                 (cert_id, user_id),
             ).fetchone()
             if not row:
+                conn.execute("ROLLBACK")
                 return None, "Không tìm thấy Phiếu Bé Ngoan."
-            new_issuer = (issuer_name.strip()[:80] if issuer_name and issuer_name.strip() else row["issuer_name"])
-            conn.execute(
-                "UPDATE certificates SET praise_note = ?, issuer_name = ? WHERE id = ?",
-                (note_c, new_issuer, cert_id),
-            )
+            if issuer_c:
+                conn.execute(
+                    "UPDATE certificates SET praise_note = ?, issuer_name = ? WHERE id = ?",
+                    (note_c, issuer_c, cert_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE certificates SET praise_note = ? WHERE id = ?",
+                    (note_c, cert_id),
+                )
             updated = conn.execute("SELECT * FROM certificates WHERE id = ?", (cert_id,)).fetchone()
-            return dict(updated), None
+            conn.execute("COMMIT")
+            return (dict(updated), None) if updated else (None, "Không tìm thấy Phiếu Bé Ngoan.")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
