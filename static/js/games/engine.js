@@ -61,8 +61,9 @@ export function buildTwoChoice(correctItem, wrongItem) {
   };
 }
 
-const DWELL_MS = 900;
-const CENTER_COOLDOWN_MS = 600;
+const DWELL_MS = 750;
+const CENTER_COOLDOWN_MS = 450;
+const ROUND_UNLOCK_MS = 650;
 const IDLE_FIRST_MS = 16000;
 const IDLE_SECOND_MS = 30000;
 
@@ -97,6 +98,7 @@ export class GameSessionRunner {
     this.lastLeanTick = performance.now();
     this.centerHeldMs = 0;
     this.waitingCenterThen = null;
+    this.requireCenterBeforeListen = false;
     this.lastNoFaceSpeakAt = 0;
 
     this.timers = [];
@@ -219,11 +221,11 @@ export class GameSessionRunner {
       const ok = await cameraTilt.start(videoEl);
       if (this.destroyed) return;
       if (ok) {
-        this._setFeedback(`🌸 ${COACH_LINES.calibrateStart}`, 'hint');
-        await sound.speakScript(COACH_LINES.calibrateStart, { gentle: true });
+        this._setFeedback('📷 Giữ đầu thẳng 1 giây để tự căn giữa nhé!', 'hint');
+        sound.speakScript(COACH_LINES.calibrateStart, { gentle: true });
+        await cameraTilt.calibrate(700);
         if (this.destroyed) return;
-        await cameraTilt.calibrate(1100);
-        if (this.destroyed) return;
+        this._setFeedback('✅ Đã căn giữa đầu! Nghiêng, xoay hoặc đưa đầu Trái/Phải để chọn đáp án nhé!', 'ok');
       } else {
         this._setFeedback(`💛 ${COACH_LINES.cameraFallback}`, 'retry');
         await sound.speakScript(COACH_LINES.cameraFallback, { gentle: true });
@@ -275,7 +277,8 @@ export class GameSessionRunner {
 
             <div class="tilt-camera-hub">
               <div class="camera-oval-frame" id="camera-oval">
-                <video id="tilt-video" class="camera-video-mirror" autoplay muted playsinline></video>
+                <video id="tilt-video" class="camera-video-mirror ${cameraTilt.flipLR ? 'is-unflipped' : ''}" autoplay muted playsinline></video>
+                <canvas id="camera-overlay" class="camera-overlay-canvas" width="180" height="180" aria-hidden="true"></canvas>
                 <svg class="camera-guide-ring" viewBox="0 0 180 180" aria-hidden="true">
                   <circle cx="90" cy="90" r="84" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="6"/>
                   <circle id="camera-dwell-circle" cx="90" cy="90" r="84" fill="none" stroke="#25C27A" stroke-width="7"
@@ -283,7 +286,9 @@ export class GameSessionRunner {
                     transform="rotate(-90 90 90)"/>
                 </svg>
               </div>
-              <div class="tilt-meter-track" title="Thước đo góc nghiêng đầu">
+              <div class="tilt-meter-track" id="tilt-meter-track" title="Thước đo hướng đầu (Trái - Giữa - Phải)">
+                <div class="tilt-meter-zone left" id="tilt-zone-left"></div>
+                <div class="tilt-meter-zone right" id="tilt-zone-right"></div>
                 <div class="tilt-meter-center"></div>
                 <div class="tilt-meter-dot" id="tilt-meter-dot"></div>
               </div>
@@ -303,9 +308,11 @@ export class GameSessionRunner {
           <div id="game-feedback" class="feedback-banner" aria-live="polite"></div>
 
           <div class="tilt-parent-bar">
-            <span>🔒 Góc Phụ huynh: Bé không cần chạm máy • Có thể bấm phím <strong>← / →</strong> hoặc chạm thẻ khi cần.</span>
+            <span>🔒 Bé chỉ cần <strong>nghiêng, quay hoặc đưa đầu Trái ⬅️ / Phải ➡️</strong> • Dự phòng: phím <strong>← / →</strong> hoặc chạm thẻ.</span>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-recalibrate">⚖️ Căn giữa đầu</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-recalibrate" title="Giữ đầu thẳng rồi bấm để đặt lại tâm giữa ngay">⚖️ Căn giữa đầu</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sensitivity" title="Đổi độ nhạy nghiêng đầu">🎚️ ${cameraTilt.sensitivity === 'high' ? 'Rất nhạy' : 'Nhạy vừa'}</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-flip-cam" title="Đảo chiều Trái/Phải nếu camera bị ngược">🔄 Đảo Trái/Phải</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-cam">📷 Bật/Tắt Camera</button>
               <button type="button" class="btn btn-sun btn-sm" id="btn-hint-prompt">💡 Gợi ý</button>
               <button type="button" class="btn btn-ghost btn-sm" id="game-back-btn">← Thoát</button>
@@ -348,29 +355,63 @@ export class GameSessionRunner {
 
     this.container.querySelector('#btn-recalibrate').addEventListener('click', async () => {
       sound.playTap();
-      if (!cameraTilt.running || this.phase === 'done') return;
+      if (!cameraTilt.running || this.phase === 'done' || cameraTilt.calibrating) return;
       const prevPhase = this.phase;
-      this.phase = 'cooldown';
+      const lockDuringCal = prevPhase === 'listening' || prevPhase === 'intro';
+      if (lockDuringCal) this.phase = 'cooldown';
       this._resetDwellVisuals();
-      this._setFeedback(`⚖️ ${COACH_LINES.calibrateStart}`, 'hint');
-      await sound.speakScript(COACH_LINES.calibrateStart, { force: true, gentle: true });
-      if (this.destroyed || !cameraTilt.running) return;
-      await cameraTilt.calibrate(1200);
-      if (!this.destroyed && this.phase === 'cooldown') {
-        this._setFeedback(`✅ ${COACH_LINES.calibrateDone}`, 'ok');
-        this.phase = prevPhase === 'listening' ? 'listening' : prevPhase;
-        this.lastLeanTick = performance.now();
+      this._updateCameraPill('🎯 Giữ đầu thẳng (0.6 giây)...', 'warn');
+      this._setFeedback('⚖️ Đang căn giữa đầu theo tư thế hiện tại...', 'hint');
+      await cameraTilt.calibrate(600);
+      if (!this.destroyed) {
+        if (cameraTilt.running) {
+          sound.playLockChoice();
+          this._updateCameraPill('🟢 Đã căn giữa! Nghiêng Trái/Phải', 'ok');
+          this._setFeedback(`✅ ${COACH_LINES.calibrateDone}`, 'ok');
+        }
+        if (lockDuringCal && this.phase === 'cooldown') {
+          this.phase = 'listening';
+          this.lastLeanTick = performance.now();
+          const round = this.rounds[this.currentIdx];
+          if (round) this._armIdleReminders(round);
+        }
       }
+    });
+
+    this.container.querySelector('#btn-sensitivity').addEventListener('click', (e) => {
+      sound.playTap();
+      const level = cameraTilt.toggleSensitivity();
+      e.currentTarget.textContent = `🎚️ ${level === 'high' ? 'Rất nhạy' : 'Nhạy vừa'}`;
+      this._setFeedback(
+        level === 'high'
+          ? '⚡ Đã bật chế độ Rất nhạy — chỉ cần nghiêng hoặc quay đầu nhẹ là chọn được ngay!'
+          : '🎚️ Đã chuyển về chế độ Nhạy vừa — ổn định cho bé.',
+        'hint'
+      );
+    });
+
+    this.container.querySelector('#btn-flip-cam').addEventListener('click', () => {
+      sound.playTap();
+      const flipped = cameraTilt.toggleFlipLR();
+      const videoEl = this.container.querySelector('#tilt-video');
+      if (videoEl) videoEl.classList.toggle('is-unflipped', flipped);
+      this._resetDwellVisuals();
+      this._setFeedback(
+        flipped ? '🔄 Đã đảo chiều Trái ↔ Phải của camera!' : '🔄 Đã khôi phục chiều gương chuẩn của camera!',
+        'hint'
+      );
     });
 
     this.container.querySelector('#btn-toggle-cam').addEventListener('click', async () => {
       sound.playTap();
       if (this.phase === 'done') return;
-      if (cameraTilt.running) {
+      if (cameraTilt.running || cameraTilt.status === 'starting') {
         cameraTilt.stop();
         this.cameraDesired = false;
         localStorage.setItem('vtbn_camera_pref', '0');
+        this.requireCenterBeforeListen = false;
         this._resetDwellVisuals();
+        this._clearOverlayCanvas();
         const dot = this.container.querySelector('#tilt-meter-dot');
         if (dot) dot.style.left = '50%';
         this._updateCameraPill('⌨️ Đã tắt camera (Chạm / ← →)', '');
@@ -379,7 +420,13 @@ export class GameSessionRunner {
         localStorage.setItem('vtbn_camera_pref', '1');
         const videoEl = this.container.querySelector('#tilt-video');
         const ok = await cameraTilt.start(videoEl);
-        if (!ok && !this.destroyed) this._updateCameraPill('⚠️ Không mở được camera', 'warn');
+        if (ok && !this.destroyed && cameraTilt.running) {
+          this._updateCameraPill('🎯 Đang căn giữa đầu...', 'warn');
+          await cameraTilt.calibrate(650);
+          if (!this.destroyed && cameraTilt.running) this._updateCameraPill('🟢 Camera sẵn sàng (Trái / Phải)', 'ok');
+        } else if (!ok && !this.destroyed) {
+          this._updateCameraPill('⚠️ Không mở được camera', 'warn');
+        }
       }
     });
   }
@@ -419,6 +466,63 @@ export class GameSessionRunner {
     pill.textContent = text;
   }
 
+  _clearOverlayCanvas() {
+    const cv = this.container.querySelector('#camera-overlay');
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
+  }
+
+  _drawOverlay(overlay, side, faceFound, calibrating) {
+    const cv = this.container.querySelector('#camera-overlay');
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    const W = cv.width;
+    const H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // Draw subtle vertical center guide line at exact calibrated neutral X
+    const cxRaw = overlay && Number.isFinite(overlay.centerX) ? overlay.centerX : 0.5;
+    const cx = Math.max(0.08, Math.min(0.92, cxRaw)) * W;
+    ctx.save();
+    ctx.strokeStyle = calibrating ? 'rgba(255, 209, 102, 0.9)' : 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(cx, 16);
+    ctx.lineTo(cx, H - 16);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (faceFound && overlay) {
+      // Optional eye-tilt line when MediaPipe landmarks are active
+      if (Number.isFinite(overlay.eyeLx) && Number.isFinite(overlay.eyeRx)) {
+        ctx.strokeStyle = side === 'left' ? '#5BC0FF' : side === 'right' ? '#FF7DB6' : '#4ADE80';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(overlay.eyeLx * W, overlay.eyeLy * H);
+        ctx.lineTo(overlay.eyeRx * W, overlay.eyeRy * H);
+        ctx.stroke();
+      }
+
+      // Live tracking bead on nose / head center (only when inside visible circle bounds)
+      if (overlay.noseX >= -0.05 && overlay.noseX <= 1.05 && overlay.noseY >= -0.05 && overlay.noseY <= 1.05) {
+        const nx = overlay.noseX * W;
+        const ny = overlay.noseY * H;
+        ctx.fillStyle = side === 'left' ? '#2E9BFF' : side === 'right' ? '#FF5DA2' : '#25C27A';
+        ctx.beginPath();
+        ctx.arc(nx, ny, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   _resetDwellVisuals() {
     this.dwellSide = null;
     this.dwellMs = 0;
@@ -427,8 +531,8 @@ export class GameSessionRunner {
     const lBar = this.container.querySelector('#tilt-left-bar');
     const rBar = this.container.querySelector('#tilt-right-bar');
     const ring = this.container.querySelector('#camera-dwell-circle');
-    if (lCard) lCard.classList.remove('is-leaning');
-    if (rCard) rCard.classList.remove('is-leaning');
+    if (lCard) lCard.classList.remove('is-leaning', 'is-aiming');
+    if (rCard) rCard.classList.remove('is-leaning', 'is-aiming');
     if (lBar) lBar.style.width = '0%';
     if (rBar) rBar.style.width = '0%';
     if (ring) ring.style.strokeDashoffset = '528';
@@ -495,16 +599,15 @@ export class GameSessionRunner {
     this.container.querySelector('#tilt-right-label').textContent = round.rightChoice.label || '';
 
     const myIntro = ++this.introSeq;
-    // Cô Trang reads question & both options gently before unlocking tilt input
-    await this._speakRoundPrompt(round, false);
-    if (this.destroyed || myIntro !== this.introSeq || this.phase !== 'intro') return;
+    // Cô Trang speaks asynchronously — DO NOT block head movement for 8 seconds while narrating!
+    this._speakRoundPrompt(round, false);
 
     this._later(() => {
       if (this.destroyed || myIntro !== this.introSeq || this.phase !== 'intro') return;
       this.phase = 'listening';
       this.lastLeanTick = performance.now();
       this._armIdleReminders(round);
-    }, 350);
+    }, ROUND_UNLOCK_MS);
   }
 
   _speakRoundPrompt(round, force = false) {
@@ -560,17 +663,26 @@ export class GameSessionRunner {
     }
   }
 
-  _onCameraLean({ normalized, side, faceFound }) {
+  _onCameraLean({ normalized, thresholdNorm = 0.4, side, faceFound, calibrating = false, overlay = null }) {
     if (this.destroyed) return;
     const now = performance.now();
     const dt = Math.min(120, Math.max(0, now - this.lastLeanTick));
     this.lastLeanTick = now;
 
-    // Update live tilt meter dot & camera oval glow
+    // Draw live face crosshair & nose tracking dot on the circular camera mirror
+    this._drawOverlay(overlay, side, faceFound, calibrating);
+
+    // Update threshold shading + live meter dot + camera oval glow
     const dot = this.container.querySelector('#tilt-meter-dot');
     const oval = this.container.querySelector('#camera-oval');
+    const zLeft = this.container.querySelector('#tilt-zone-left');
+    const zRight = this.container.querySelector('#tilt-zone-right');
+    const zoneWidthPct = Math.max(8, Math.min(44, 50 - thresholdNorm * 45));
+    if (zLeft) zLeft.style.width = `${zoneWidthPct.toFixed(1)}%`;
+    if (zRight) zRight.style.width = `${zoneWidthPct.toFixed(1)}%`;
+
     if (dot) {
-      const pct = 50 + normalized * 44;
+      const pct = 50 + normalized * 45;
       dot.style.left = `${pct.toFixed(1)}%`;
       dot.style.background = side === 'left' ? '#2E9BFF' : side === 'right' ? '#FF5DA2' : '#25C27A';
     }
@@ -582,6 +694,18 @@ export class GameSessionRunner {
             ? 'camera-oval-frame leaning-right'
             : 'camera-oval-frame face-ok';
     }
+    if (calibrating) {
+      this._resetDwellVisuals();
+      this._updateCameraPill('🎯 Đang căn giữa đầu...', 'warn');
+      return;
+    }
+
+    if (faceFound) {
+      if (side === 'left') this._updateCameraPill('⬅️ Đang chọn BÊN TRÁI', 'left');
+      else if (side === 'right') this._updateCameraPill('Đang chọn BÊN PHẢI ➡️', 'right');
+      else if (this.phase === 'cooldown' && this.waitingCenterThen) this._updateCameraPill('🟢 Đang về giữa...', 'ok');
+      else this._updateCameraPill('🟢 Ở giữa — Nghiêng Trái / Phải', 'ok');
+    }
 
     // Center-return cooldown after an answer before advancing (requires real visible face in center!)
     if (this.phase === 'cooldown' && this.waitingCenterThen) {
@@ -591,6 +715,7 @@ export class GameSessionRunner {
           const nextFn = this.waitingCenterThen;
           this.waitingCenterThen = null;
           this.centerHeldMs = 0;
+          this.requireCenterBeforeListen = false;
           if (this.centerFallbackTimer) {
             clearTimeout(this.centerFallbackTimer);
             this.centerFallbackTimer = null;
@@ -603,13 +728,31 @@ export class GameSessionRunner {
       return;
     }
 
+    const lCard = this.container.querySelector('#tilt-card-left');
+    const rCard = this.container.querySelector('#tilt-card-right');
+
     if (this.phase !== 'listening') {
+      // Still show gentle live aiming cue on cards while waiting to unlock so user sees camera responds immediately!
+      if (lCard && rCard && faceFound && this.phase === 'intro') {
+        lCard.classList.toggle('is-aiming', normalized <= -0.2);
+        rCard.classList.toggle('is-aiming', normalized >= 0.2);
+      }
       return;
     }
 
     if (!faceFound) {
       if (this.dwellMs > 0) this._resetDwellVisuals();
       return;
+    }
+
+    // If previous round advanced via 4s timeout while child kept leaning, require one neutral frame before locking again
+    if (this.requireCenterBeforeListen) {
+      if (side === 'center') {
+        this.requireCenterBeforeListen = false;
+      } else {
+        this._updateCameraPill('⬆️ Ngồi thẳng giữa rồi chọn tiếp nhé!', 'warn');
+        return;
+      }
     }
 
     const effectiveSide = side;
@@ -627,15 +770,15 @@ export class GameSessionRunner {
     }
 
     const ratio = this.dwellMs / DWELL_MS;
-    const lCard = this.container.querySelector('#tilt-card-left');
-    const rCard = this.container.querySelector('#tilt-card-right');
     const lBar = this.container.querySelector('#tilt-left-bar');
     const rBar = this.container.querySelector('#tilt-right-bar');
     const ring = this.container.querySelector('#camera-dwell-circle');
 
     if (lCard && rCard) {
-      lCard.classList.toggle('is-leaning', this.dwellSide === 'left' && ratio > 0.05);
-      rCard.classList.toggle('is-leaning', this.dwellSide === 'right' && ratio > 0.05);
+      lCard.classList.toggle('is-aiming', normalized <= -0.18 && this.dwellSide !== 'left');
+      rCard.classList.toggle('is-aiming', normalized >= 0.18 && this.dwellSide !== 'right');
+      lCard.classList.toggle('is-leaning', this.dwellSide === 'left' && ratio > 0.03);
+      rCard.classList.toggle('is-leaning', this.dwellSide === 'right' && ratio > 0.03);
     }
     if (lBar) lBar.style.width = this.dwellSide === 'left' ? `${(ratio * 100).toFixed(1)}%` : '0%';
     if (rBar) rBar.style.width = this.dwellSide === 'right' ? `${(ratio * 100).toFixed(1)}%` : '0%';
@@ -669,6 +812,7 @@ export class GameSessionRunner {
       this.centerFallbackTimer = null;
       if (!this.destroyed && this.waitingCenterThen === fn) {
         this.waitingCenterThen = null;
+        this.requireCenterBeforeListen = true;
         fn();
       }
     }, 4000);
