@@ -3,7 +3,7 @@
  */
 
 import { api } from './api.js';
-import { sound } from './audio.js';
+import { sound, VOICE_PERSONAS } from './audio.js';
 import {
   ALL_GAMES,
   AVATARS,
@@ -947,12 +947,14 @@ function renderDashboardView(root) {
   );
 }
 
-function openVoiceSettingsModal() {
+async function openVoiceSettingsModal() {
   const modalRoot = document.getElementById('modal-root');
   if (!modalRoot) return;
+  await sound.refreshVbeeStatus();
   const voices = sound.listVietnameseVoices();
-  const activeName = sound.viVoice?.name || '';
+  const activeName = sound.preferredVoiceName || '';
   const currentRate = sound.getEffectiveRate(false);
+  const vbee = sound.vbeeStatus || { connected: false, can_configure: false };
 
   const close = () => {
     sound.stopSpeech();
@@ -961,47 +963,107 @@ function openVoiceSettingsModal() {
 
   modalRoot.innerHTML = `
     <div class="modal-backdrop" id="voice-modal-bg">
-      <div class="modal-box" style="max-width:540px;" role="dialog" aria-modal="true" aria-label="Cài đặt giọng đọc Cô Trang">
+      <div class="modal-box" style="max-width:660px;" role="dialog" aria-modal="true" aria-label="Cài đặt 3 giọng đọc Vườn Toán Bé Ngoan">
         <button type="button" class="modal-close" id="voice-modal-close">×</button>
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
           <div class="teacher-avatar">${renderTeacherSvg(52)}</div>
           <div>
-            <h2 style="font-size:1.45rem;">🎙️ Tùy Chỉnh Giọng Đọc ${TEACHER_NAME}</h2>
-            <p style="font-size:0.88rem;color:var(--ink-500);">Chọn giọng nữ tiếng Việt tự nhiên, dịu dàng nhất trên máy tính của bạn.</p>
+            <h2 style="font-size:1.42rem;">🎙️ Chọn 3 Giọng Đọc AI (${TEACHER_NAME})</h2>
+            <p style="font-size:0.87rem;color:var(--ink-500);">
+              ${
+                vbee.connected
+                  ? '✨ <strong>Đã kết nối Vbee AIVoice chính thức</strong> — đang phát 3 giọng AI phòng thu (có cache mượt tức thì).'
+                  : 'Chọn 1 trong 3 phong cách giọng đọc dưới đây, hoặc kết nối Vbee API chính chủ để phát đúng 3 giọng AI phòng thu.'
+              }
+            </p>
           </div>
         </div>
 
-        <div class="form-group">
-          <label for="voice-select">Giọng đọc tiếng Việt trên máy (${voices.length} giọng tìm thấy)</label>
-          <select id="voice-select" class="form-control">
-            <option value="">✨ Tự động chọn giọng hay nhất (${escapeHtml(sound.getActiveVoiceName())})</option>
-            ${voices
-              .map(
-                (v) => `<option value="${escapeHtml(v.name)}" ${v.name === activeName ? 'selected' : ''}>
-                  ${escapeHtml(v.name)} (${escapeHtml(v.lang)})
-                </option>`
-              )
-              .join('')}
-          </select>
+        <div class="voice-persona-grid" id="voice-persona-grid">
+          ${VOICE_PERSONAS.map(
+            (p) => `
+              <div class="voice-persona-card ${sound.personaId === p.id ? 'selected' : ''}" data-persona="${p.id}" style="--persona-accent:${p.accentColor};">
+                <div class="voice-persona-top">
+                  <span class="voice-persona-icon">${p.icon}</span>
+                  <div>
+                    <div class="voice-persona-cat">${escapeHtml(p.category)}</div>
+                    <div class="voice-persona-name">${escapeHtml(p.name)}</div>
+                  </div>
+                </div>
+                <div class="voice-persona-sub">${escapeHtml(p.subtitle)}</div>
+                <button type="button" class="btn btn-ghost btn-sm voice-preview-btn" data-preview="${p.id}">▶ Nghe thử</button>
+              </div>
+            `
+          ).join('')}
         </div>
 
-        <div class="form-group">
+        <div class="form-group" style="margin-top:14px;">
           <label for="voice-rate">Tốc độ đọc dịu dàng: <strong id="voice-rate-val">${currentRate.toFixed(2)}×</strong></label>
-          <input id="voice-rate" type="range" min="0.78" max="1.05" step="0.02" value="${currentRate.toFixed(2)}" style="width:100%;" />
+          <input id="voice-rate" type="range" min="0.78" max="1.08" step="0.02" value="${currentRate.toFixed(2)}" style="width:100%;" />
           <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--ink-500);font-weight:700;">
             <span>Chậm thật dịu (0.78×)</span>
-            <span>Tự nhiên (0.90×)</span>
-            <span>Nhanh vừa (1.05×)</span>
+            <span>Tự nhiên (0.92×)</span>
+            <span>Nhanh vừa (1.08×)</span>
           </div>
         </div>
 
-        <div style="background:#FFF8E6;border:2px solid #F7DCA0;border-radius:16px;padding:12px 14px;font-size:0.85rem;color:#6E4200;margin-bottom:16px;">
-          💡 <strong>Mẹo để giọng Cô Trang hay như người thật trên macOS:</strong><br/>
-          Vào <em>Cài đặt hệ thống (System Settings) → Trợ năng (Accessibility) → Nội dung được đọc → Giọng nói hệ thống → Tiếng Việt</em> và tải giọng <strong>Linh (Nâng cao / Enhanced)</strong>, sau đó tải lại trang này!
-        </div>
+        ${
+          vbee.can_configure
+            ? `
+              <details class="vbee-connect-box" ${vbee.connected ? '' : 'open'}>
+                <summary>
+                  ${
+                    vbee.connected
+                      ? `✅ Vbee AIVoice API đã kết nối (App: ${escapeHtml(vbee.app_id_masked || '***')})`
+                      : '🔗 Kết nối Vbee AIVoice chính chủ (phát đúng 100% 3 giọng Ngọc Huyền, Minh Quân, Tường Vy)'
+                  }
+                </summary>
+                <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">
+                  <p style="font-size:0.83rem;color:var(--ink-700);margin:0;">
+                    Lấy miễn phí <strong>App ID</strong> và <strong>Access Token</strong> tại
+                    <a href="https://studio.vbee.vn/apps" target="_blank" rel="noopener" style="color:var(--sky-600);font-weight:800;">studio.vbee.vn/apps</a>.
+                    Mỗi câu đọc xong được lưu đệm MP3 trên máy để tiết kiệm tối đa ký tự Vbee.
+                  </p>
+                  <div class="form-row-2">
+                    <input id="vbee-app-id" class="form-control" type="text" placeholder="Dán Vbee App ID..." autocomplete="off" />
+                    <input id="vbee-token" class="form-control" type="password" placeholder="Dán Vbee Access Token..." autocomplete="off" />
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <button type="button" class="btn btn-primary btn-sm" id="btn-vbee-connect">✨ Kết nối &amp; Kiểm tra 3 giọng Vbee</button>
+                    ${
+                      vbee.connected
+                        ? '<button type="button" class="btn btn-ghost btn-sm" id="btn-vbee-disconnect">Ngắt kết nối Vbee</button>'
+                        : ''
+                    }
+                    <span id="vbee-conn-msg" style="font-size:0.82rem;font-weight:700;"></span>
+                  </div>
+                </div>
+              </details>
+            `
+            : ''
+        }
+
+        <details style="margin-top:10px;margin-bottom:14px;font-size:0.85rem;">
+          <summary style="cursor:pointer;font-weight:800;color:var(--ink-700);">⚙️ Giọng trình duyệt dự phòng (${voices.length} giọng tiếng Việt trên máy)</summary>
+          <div class="form-group" style="margin-top:8px;margin-bottom:8px;">
+            <select id="voice-select" class="form-control">
+              <option value="">✨ Tự động chọn giọng khớp nhân vật (${escapeHtml(sound.viVoice?.name || 'Mặc định')})</option>
+              ${voices
+                .map(
+                  (v) => `<option value="${escapeHtml(v.name)}" ${v.name === activeName ? 'selected' : ''}>
+                    ${escapeHtml(v.name)} (${escapeHtml(v.lang)})
+                  </option>`
+                )
+                .join('')}
+            </select>
+          </div>
+          <div style="background:#FFF8E6;border:1.5px solid #F7DCA0;border-radius:12px;padding:9px 12px;color:#6E4200;font-size:0.81rem;">
+            💡 Trên macOS, tải thêm giọng <strong>Linh (Nâng cao / Enhanced)</strong> trong <em>System Settings → Accessibility → Spoken Content → Tiếng Việt</em> để giọng dự phòng tự nhiên hơn.
+          </div>
+        </details>
 
         <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-sun btn-sm" id="btn-test-voice">🔊 Nghe thử giọng ${TEACHER_NAME}</button>
+          <button type="button" class="btn btn-sun btn-sm" id="btn-test-voice">🔊 Nghe thử giọng đang chọn</button>
           <button type="button" class="btn btn-success btn-sm" id="btn-save-voice">✅ Lưu &amp; Đóng</button>
         </div>
       </div>
@@ -1012,27 +1074,105 @@ function openVoiceSettingsModal() {
   const rateVal = modalRoot.querySelector('#voice-rate-val');
   const voiceSelect = modalRoot.querySelector('#voice-select');
 
+  const selectPersonaCard = (pid) => {
+    const p = sound.setPersona(pid);
+    modalRoot.querySelectorAll('.voice-persona-card').forEach((card) => {
+      card.classList.toggle('selected', card.dataset.persona === p.id);
+    });
+    if (!sound.customRate) {
+      rateInput.value = p.localRate.toFixed(2);
+      rateVal.textContent = `${p.localRate.toFixed(2)}×`;
+    }
+    return p;
+  };
+
+  modalRoot.querySelectorAll('.voice-persona-card').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.voice-preview-btn')) return;
+      sound.playTap();
+      selectPersonaCard(card.dataset.persona);
+    });
+  });
+
+  modalRoot.querySelectorAll('.voice-preview-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sound.unlockFromGesture();
+      const p = selectPersonaCard(btn.dataset.preview);
+      sound.speakScript(p.sampleLine, { force: true, gentle: false });
+    });
+  });
+
   rateInput.addEventListener('input', () => {
     const r = Number(rateInput.value);
     rateVal.textContent = `${r.toFixed(2)}×`;
     sound.setRate(r);
   });
 
-  voiceSelect.addEventListener('change', () => {
-    sound.setPreferredVoice(voiceSelect.value);
-  });
+  if (voiceSelect) {
+    voiceSelect.addEventListener('change', () => {
+      sound.setPreferredVoice(voiceSelect.value);
+    });
+  }
+
+  const vbeeBtn = modalRoot.querySelector('#btn-vbee-connect');
+  if (vbeeBtn) {
+    vbeeBtn.addEventListener('click', async () => {
+      const appId = (modalRoot.querySelector('#vbee-app-id')?.value || '').trim();
+      const token = (modalRoot.querySelector('#vbee-token')?.value || '').trim();
+      const msgEl = modalRoot.querySelector('#vbee-conn-msg');
+      if (!appId || !token) {
+        if (msgEl) {
+          msgEl.style.color = '#C0392B';
+          msgEl.textContent = '⚠️ Vui lòng nhập đủ App ID và Access Token từ studio.vbee.vn/apps.';
+        }
+        return;
+      }
+      vbeeBtn.disabled = true;
+      vbeeBtn.textContent = '⏳ Đang xác thực Vbee...';
+      if (msgEl) {
+        msgEl.style.color = '#0D559B';
+        msgEl.textContent = 'Đang dò 3 giọng Ngọc Huyền, Minh Quân, Tường Vy...';
+      }
+      try {
+        await sound.configureVbee({ appId, token });
+        showToast('✨ Kết nối Vbee AIVoice thành công! Đã sẵn sàng 3 giọng AI phòng thu.', 'success');
+        await openVoiceSettingsModal();
+        const p = sound.getPersona();
+        sound.speakScript(p.sampleLine, { force: true, gentle: false });
+      } catch (err) {
+        if (msgEl) {
+          msgEl.style.color = '#C0392B';
+          msgEl.textContent = `❌ ${err.message}`;
+        }
+        vbeeBtn.disabled = false;
+        vbeeBtn.textContent = '✨ Kết nối & Kiểm tra 3 giọng Vbee';
+      }
+    });
+  }
+
+  const discBtn = modalRoot.querySelector('#btn-vbee-disconnect');
+  if (discBtn) {
+    discBtn.addEventListener('click', async () => {
+      await sound.configureVbee({ clear: true });
+      showToast('Đã ngắt kết nối Vbee API (chuyển về giọng đọc trên máy).', 'info');
+      openVoiceSettingsModal();
+    });
+  }
 
   modalRoot.querySelector('#btn-test-voice').addEventListener('click', () => {
     sound.unlockFromGesture();
-    sound.setPreferredVoice(voiceSelect.value);
+    if (voiceSelect) sound.setPreferredVoice(voiceSelect.value);
     sound.setRate(Number(rateInput.value));
-    sound.speakScript(COACH_LINES.voiceTestSample, { force: true, gentle: false });
+    const p = sound.getPersona();
+    sound.speakScript(p.sampleLine, { force: true, gentle: false });
   });
 
   modalRoot.querySelector('#btn-save-voice').addEventListener('click', () => {
-    sound.setPreferredVoice(voiceSelect.value);
+    if (voiceSelect) sound.setPreferredVoice(voiceSelect.value);
     sound.setRate(Number(rateInput.value));
-    showToast(`✨ Đã lưu giọng đọc cho ${TEACHER_NAME}!`, 'success');
+    const p = sound.getPersona();
+    showToast(`✨ Đã chọn giọng ${p.name} (${p.category})!`, 'success');
     close();
   });
 

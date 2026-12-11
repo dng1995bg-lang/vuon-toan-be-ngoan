@@ -326,7 +326,19 @@ async function handleApiKv(request, env) {
   const kv = env.KV;
 
   if (method === 'GET' && path === '/api/health') {
-    return jsonResponse({ ok: true, app: 'Vườn Toán Bé Ngoan', runtime: 'cloudflare-workers-kv', version: '3.0' }, 200, request);
+    return jsonResponse({ ok: true, app: 'Vườn Toán Bé Ngoan', runtime: 'cloudflare-workers-kv', version: '3.1' }, 200, request);
+  }
+  if (method === 'GET' && path === '/api/tts/status') {
+    return jsonResponse({
+      connected: Boolean(env.VBEE_APP_ID && env.VBEE_TOKEN),
+      can_configure: false,
+      source: env.VBEE_APP_ID && env.VBEE_TOKEN ? 'env' : 'none',
+      profiles: [
+        { id: 'ngoc_huyen', category: 'Giải trí', name: 'HN - Ngọc Huyền', subtitle: 'Nữ Hà Nội • Tươi vui, dịu dàng (Cô Trang)', gender: 'female', region: 'north' },
+        { id: 'minh_quan', category: 'Bình luận', name: 'HN - Minh Quân', subtitle: 'Nam Hà Nội • Ấm áp, rõ ràng, truyền cảm', gender: 'male', region: 'north' },
+        { id: 'tuong_vy', category: 'Podcast', name: 'SG - Tường Vy', subtitle: 'Nữ Sài Gòn • Nhẹ nhàng, gần gũi, kể chuyện', gender: 'female', region: 'south' },
+      ],
+    }, 200, request);
   }
 
   if (env.SEED_DEMO !== '0') await kvEnsureSeeded(kv);
@@ -800,7 +812,19 @@ async function handleApiD1(request, env) {
   const db = env.DB;
 
   if (method === 'GET' && path === '/api/health') {
-    return jsonResponse({ ok: true, app: 'Vườn Toán Bé Ngoan', runtime: 'cloudflare-workers-d1', version: '3.0' }, 200, request);
+    return jsonResponse({ ok: true, app: 'Vườn Toán Bé Ngoan', runtime: 'cloudflare-workers-d1', version: '3.1' }, 200, request);
+  }
+  if (method === 'GET' && path === '/api/tts/status') {
+    return jsonResponse({
+      connected: Boolean(env.VBEE_APP_ID && env.VBEE_TOKEN),
+      can_configure: false,
+      source: env.VBEE_APP_ID && env.VBEE_TOKEN ? 'env' : 'none',
+      profiles: [
+        { id: 'ngoc_huyen', category: 'Giải trí', name: 'HN - Ngọc Huyền', subtitle: 'Nữ Hà Nội • Tươi vui, dịu dàng (Cô Trang)', gender: 'female', region: 'north' },
+        { id: 'minh_quan', category: 'Bình luận', name: 'HN - Minh Quân', subtitle: 'Nam Hà Nội • Ấm áp, rõ ràng, truyền cảm', gender: 'male', region: 'north' },
+        { id: 'tuong_vy', category: 'Podcast', name: 'SG - Tường Vy', subtitle: 'Nữ Sài Gòn • Nhẹ nhàng, gần gũi, kể chuyện', gender: 'female', region: 'south' },
+      ],
+    }, 200, request);
   }
   if (env.SEED_DEMO !== '0') await ensureSeeded(db);
 

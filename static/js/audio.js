@@ -1,10 +1,14 @@
 /**
- * Natural Gentle Vietnamese Voice Engine ("Cô Trang") + Warm Web Audio Chimes.
- * Features:
- * - Ranked Vietnamese female voice selection (Linh Premium/Enhanced > Linh > Google Tiếng Việt > HoaiMy)
- * - Natural phrasing with phrase-splitting & soft breathing pauses (speakScript)
- * - Per-voice natural rate & pitch tuning (avoids synthetic high-pitch timbre)
- * - Parent Voice Settings persisted in localStorage
+ * Natural Vietnamese Voice Engine ("Cô Trang" & 3 Studio Voice Personas) + Warm Web Audio Chimes.
+ *
+ * Supports 3 distinct Vietnamese voice personas inspired by Vbee Studio:
+ *   1. ngoc_huyen — Giải trí · HN - Ngọc Huyền (Nữ Hà Nội vui tươi — Cô Trang)
+ *   2. minh_quan  — Bình luận · HN - Minh Quân (Nam Hà Nội ấm áp, rõ ràng)
+ *   3. tuong_vy   — Podcast · SG - Tường Vy (Nữ Sài Gòn dịu dàng, truyền cảm)
+ *
+ * Dual-mode playback:
+ * - Official Vbee AIVoice API via /api/tts (with server + in-browser MP3 cache) when configured
+ * - Instant Local 3-Persona Mode (Web Speech API) with tailored voice matching, pitch & cadence
  */
 
 import { COACH_LINES, VN_NUMBERS, cleanForSpeech, pickCoachLine } from './coach-lines.js';
@@ -13,32 +17,77 @@ const STORAGE_SFX = 'vtbn_sfx_enabled';
 const STORAGE_VOICE = 'vtbn_voice_enabled';
 const STORAGE_VOICE_NAME = 'vtbn_voice_name';
 const STORAGE_VOICE_RATE = 'vtbn_voice_rate';
+const STORAGE_PERSONA = 'vtbn_voice_persona';
 
 const PENTATONIC = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
 
-function scoreVietnameseVoice(v) {
+export const VOICE_PERSONAS = [
+  {
+    id: 'ngoc_huyen',
+    category: 'Giải trí',
+    name: 'HN - Ngọc Huyền',
+    subtitle: 'Nữ Hà Nội • Tươi vui, ngọt ngào (Cô Trang)',
+    icon: '🌸',
+    accentColor: '#FF5DA2',
+    gender: 'female',
+    region: 'north',
+    localRate: 0.95,
+    localPitch: 1.07,
+    sampleLine: 'Chào bé yêu! Cô là Ngọc Huyền đây, hôm nay hai cô trò mình cùng khám phá Vườn Toán thật vui nhé!',
+  },
+  {
+    id: 'minh_quan',
+    category: 'Bình luận',
+    name: 'HN - Minh Quân',
+    subtitle: 'Nam Hà Nội • Ấm áp, rõ ràng, rành mạch',
+    icon: '🎙️',
+    accentColor: '#2E9BFF',
+    gender: 'male',
+    region: 'north',
+    localRate: 0.92,
+    localPitch: 0.84,
+    sampleLine: 'Xin chào bé ngoan! Chú Minh Quân sẽ đồng hành cùng con giải những câu đố toán học thật thú vị hôm nay.',
+  },
+  {
+    id: 'tuong_vy',
+    category: 'Podcast',
+    name: 'SG - Tường Vy',
+    subtitle: 'Nữ Sài Gòn • Nhẹ nhàng, êm ái, truyền cảm',
+    icon: '🎧',
+    accentColor: '#8B5CF6',
+    gender: 'female',
+    region: 'south',
+    localRate: 0.87,
+    localPitch: 0.99,
+    sampleLine: 'Chào con nha! Cô Tường Vy kể cho con nghe câu chuyện toán học nhỏ xinh này, con nghiêng đầu chọn đáp án nhé!',
+  },
+];
+
+function getPersonaById(id) {
+  return VOICE_PERSONAS.find((p) => p.id === id) || VOICE_PERSONAS[0];
+}
+
+function scoreVietnameseVoice(v, preferGender = 'female') {
   const lang = (v.lang || '').toLowerCase();
   const name = v.name || '';
   const isVi = lang.startsWith('vi') || /viet|linh|hoaimy|namminh/i.test(name);
   if (!isVi) return -1;
 
+  const isMaleName = /namminh|nam minh|\ban\b|\bminh\b|quân|quan|hùng|hung/i.test(name) && !/hoaimy/i.test(name);
+
   let score = 10;
   if (/premium|enhanced|natural|neural/i.test(name)) score += 100;
-  if (/linh/i.test(name)) score += 65;
-  if (/google.*(tiếng việt|vietnamese)/i.test(name)) score += 55;
-  if (/hoaimy|hoai my|mai|lan|trang|my/i.test(name)) score += 50;
-  // Prefer warm female kindergarten teacher voice over male voices
-  if (/namminh|nam minh|an\b|minh\b/i.test(name) && !/hoaimy/i.test(name)) score -= 25;
+  if (preferGender === 'male') {
+    if (isMaleName) score += 90;
+    else score += 20;
+  } else {
+    if (/linh/i.test(name)) score += 65;
+    if (/google.*(tiếng việt|vietnamese)/i.test(name)) score += 55;
+    if (/hoaimy|hoai my|mai|lan|trang|vy|huyen|my/i.test(name)) score += 50;
+    if (isMaleName) score -= 25;
+  }
   if (v.localService === false) score -= 5;
   return score;
-}
-
-function defaultRateForVoice(voice) {
-  const name = voice?.name || '';
-  if (/linh.*(premium|enhanced)/i.test(name)) return 0.94;
-  if (/linh/i.test(name)) return 0.91;
-  if (/google/i.test(name)) return 0.90;
-  return 0.89;
 }
 
 class SoundManager {
@@ -46,6 +95,8 @@ class SoundManager {
     this.sfxEnabled = localStorage.getItem(STORAGE_SFX) !== '0';
     this.voiceEnabled = localStorage.getItem(STORAGE_VOICE) !== '0';
     this.preferredVoiceName = localStorage.getItem(STORAGE_VOICE_NAME) || '';
+    const savedPersona = localStorage.getItem(STORAGE_PERSONA) || 'ngoc_huyen';
+    this.personaId = getPersonaById(savedPersona).id;
     const savedRate = Number(localStorage.getItem(STORAGE_VOICE_RATE));
     this.customRate = Number.isFinite(savedRate) && savedRate >= 0.72 && savedRate <= 1.15 ? savedRate : null;
 
@@ -57,7 +108,84 @@ class SoundManager {
     this._pendingResolves = new Set();
     this._activeSpeech = 0;
     this._keepAlive = null;
+
+    // Vbee AI TTS state & client-side Blob URL cache
+    this.vbeeStatus = { connected: false, can_configure: false, profiles: VOICE_PERSONAS };
+    this._audioEl = null;
+    this._abortCtrl = null;
+    this._blobCache = new Map();
+
     this._initVoices();
+    this.refreshVbeeStatus();
+  }
+
+  getPersona() {
+    return getPersonaById(this.personaId);
+  }
+
+  setPersona(id) {
+    this.personaId = getPersonaById(id).id;
+    localStorage.setItem(STORAGE_PERSONA, this.personaId);
+    this._refreshBestLocalVoice();
+    return this.getPersona();
+  }
+
+  async refreshVbeeStatus() {
+    if (typeof fetch !== 'function') return this.vbeeStatus;
+    try {
+      const res = await fetch('/api/tts/status', { credentials: 'same-origin' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && typeof data === 'object') {
+          this.vbeeStatus = data;
+        }
+      }
+    } catch {}
+    return this.vbeeStatus;
+  }
+
+  async configureVbee({ appId, token, clear = false }) {
+    const res = await fetch('/api/tts/config', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(clear ? { clear: true } : { app_id: appId, token }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Không thể kết nối Vbee API.');
+    }
+    this.vbeeStatus = data;
+    this._clearBlobCache();
+    return data;
+  }
+
+  _clearBlobCache() {
+    for (const url of this._blobCache.values()) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {}
+    }
+    this._blobCache.clear();
+  }
+
+  _refreshBestLocalVoice() {
+    if (!this.viVoices.length) {
+      this.viVoice = null;
+      return;
+    }
+    if (this.preferredVoiceName) {
+      const chosen = this.viVoices.find((v) => v.name === this.preferredVoiceName);
+      if (chosen) {
+        this.viVoice = chosen;
+        return;
+      }
+    }
+    const persona = this.getPersona();
+    const ranked = [...this.viVoices].sort(
+      (a, b) => scoreVietnameseVoice(b, persona.gender) - scoreVietnameseVoice(a, persona.gender)
+    );
+    this.viVoice = ranked[0] || this.viVoices[0] || null;
   }
 
   _initVoices() {
@@ -65,19 +193,11 @@ class SoundManager {
     const refresh = () => {
       const all = window.speechSynthesis.getVoices() || [];
       const ranked = all
-        .map((v) => ({ voice: v, score: scoreVietnameseVoice(v) }))
+        .map((v) => ({ voice: v, score: scoreVietnameseVoice(v, 'female') }))
         .filter((x) => x.score > 0)
         .sort((a, b) => b.score - a.score);
       this.viVoices = ranked.map((x) => x.voice);
-
-      if (this.preferredVoiceName) {
-        const chosen = this.viVoices.find((v) => v.name === this.preferredVoiceName);
-        if (chosen) {
-          this.viVoice = chosen;
-          return;
-        }
-      }
-      this.viVoice = this.viVoices[0] || null;
+      this._refreshBestLocalVoice();
     };
     refresh();
     if (typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
@@ -93,12 +213,16 @@ class SoundManager {
   }
 
   getActiveVoiceName() {
+    if (this.vbeeStatus?.connected) {
+      return `Vbee AI · ${this.getPersona().name}`;
+    }
     return this.viVoice?.name || 'Mặc định trình duyệt (vi-VN)';
   }
 
   getEffectiveRate(gentle = false) {
-    const base = this.customRate ?? defaultRateForVoice(this.viVoice);
-    return gentle ? Math.max(0.76, base - 0.05) : base;
+    const persona = this.getPersona();
+    const base = this.customRate ?? persona.localRate;
+    return gentle ? Math.max(0.76, base - 0.04) : base;
   }
 
   setPreferredVoice(name) {
@@ -108,14 +232,13 @@ class SoundManager {
     } else {
       localStorage.removeItem(STORAGE_VOICE_NAME);
     }
-    const match = this.viVoices.find((v) => v.name === this.preferredVoiceName);
-    this.viVoice = match || this.viVoices[0] || null;
+    this._refreshBestLocalVoice();
   }
 
   setRate(rate) {
     const num = Number(rate);
     if (!Number.isFinite(num)) return;
-    const clamped = Math.max(0.75, Math.min(1.1, Math.round(num * 100) / 100));
+    const clamped = Math.max(0.75, Math.min(1.12, Math.round(num * 100) / 100));
     this.customRate = clamped;
     localStorage.setItem(STORAGE_VOICE_RATE, String(clamped));
   }
@@ -200,7 +323,7 @@ class SoundManager {
 
   playRetry() {
     this._tone(330, 0, 0.15, 'sine', 0.11);
-    this._tone(277, 0.12, 0.2, 'sine', 0.10);
+    this._tone(277, 0.12, 0.2, 'sine', 0.1);
   }
 
   playVictory() {
@@ -225,7 +348,6 @@ class SoundManager {
     this._timers = this._timers.filter((t) => t !== id);
   }
 
-  /** Safari/Chrome sometimes leave speechSynthesis paused or stalled mid-speech; nudge it. */
   _startKeepAlive() {
     if (this._keepAlive || typeof window === 'undefined') return;
     this._keepAlive = setInterval(() => {
@@ -253,7 +375,19 @@ class SoundManager {
     this._timers = [];
     this._activeSpeech = 0;
     this._stopKeepAlive();
-    // Settle any in-flight speakScript() promises so callers never hang.
+    if (this._abortCtrl) {
+      try {
+        this._abortCtrl.abort();
+      } catch {}
+      this._abortCtrl = null;
+    }
+    if (this._audioEl) {
+      try {
+        this._audioEl.pause();
+        this._audioEl.currentTime = 0;
+      } catch {}
+      this._audioEl = null;
+    }
     const pending = this._pendingResolves;
     this._pendingResolves = new Set();
     pending.forEach((r) => r());
@@ -264,20 +398,78 @@ class SoundManager {
     }
   }
 
+  async _trySpeakViaVbee(fullText, rate, seq) {
+    const personaId = this.personaId;
+    const cacheKey = `${personaId}|${rate.toFixed(2)}|${fullText}`;
+    let audioUrl = this._blobCache.get(cacheKey);
+
+    if (!audioUrl) {
+      const ctrl = new AbortController();
+      this._abortCtrl = ctrl;
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: fullText.slice(0, 320), profile: personaId, speed: rate }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok) return false;
+        const blob = await res.blob();
+        if (seq !== this._speechSeq || !blob || blob.size < 256) return false;
+        audioUrl = URL.createObjectURL(blob);
+        if (this._blobCache.size >= 80) {
+          const oldestKey = this._blobCache.keys().next().value;
+          try {
+            URL.revokeObjectURL(this._blobCache.get(oldestKey));
+          } catch {}
+          this._blobCache.delete(oldestKey);
+        }
+        this._blobCache.set(cacheKey, audioUrl);
+      } catch {
+        return false;
+      } finally {
+        if (this._abortCtrl === ctrl) this._abortCtrl = null;
+      }
+    }
+
+    if (seq !== this._speechSeq) return true;
+
+    return new Promise((resolve) => {
+      const audio = new Audio(audioUrl);
+      this._audioEl = audio;
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (this._audioEl === audio) this._audioEl = null;
+        this._pendingResolves.delete(cancelCb);
+        resolve(ok);
+      };
+      const cancelCb = () => {
+        try {
+          audio.pause();
+        } catch {}
+        done(true);
+      };
+      this._pendingResolves.add(cancelCb);
+      audio.onended = () => done(true);
+      audio.onerror = () => done(false);
+      audio.play().catch(() => done(false));
+    });
+  }
+
   /**
-   * Speak a gentle, natural multi-phrase script with soft pauses between phrases.
-   * Returns a Promise that resolves when Cô Trang finishes speaking (or if interrupted).
+   * Speak via official Vbee AIVoice (if connected) or Local 3-Persona Vietnamese Web Speech.
    */
   speakScript(textOrParts, { force = false, gentle = false, interrupt = true } = {}) {
     if (!this.voiceEnabled && !force) return Promise.resolve();
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return Promise.resolve();
 
     const rawList = Array.isArray(textOrParts) ? textOrParts : [textOrParts];
     const phrases = [];
     for (const item of rawList) {
       const cleaned = cleanForSpeech(item);
       if (!cleaned) continue;
-      // Split long sentences on natural Vietnamese punctuation pauses while keeping phrases concise (<160 chars)
       const segs = cleaned
         .split(/(?<=[.!?…])\s+|(?<=,)\s+(?=.{18,})/)
         .map((s) => s.trim())
@@ -291,7 +483,25 @@ class SoundManager {
     }
     const seq = this._speechSeq;
     const rate = this.getEffectiveRate(gentle);
-    const pitch = gentle ? 1.01 : 1.03;
+
+    // 1. Official Vbee Neural AI playback when connected
+    if (this.vbeeStatus?.connected && typeof Audio !== 'undefined') {
+      const joined = phrases.join(' ').slice(0, 320);
+      return this._trySpeakViaVbee(joined, rate, seq).then((played) => {
+        if (played || seq !== this._speechSeq) return;
+        return this._speakViaWebSpeech(phrases, rate, gentle, seq);
+      });
+    }
+
+    // 2. Instant Local 3-Persona Web Speech fallback
+    return this._speakViaWebSpeech(phrases, rate, gentle, seq);
+  }
+
+  _speakViaWebSpeech(phrases, rate, gentle, seq) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return Promise.resolve();
+    const persona = this.getPersona();
+    const basePitch = persona.localPitch;
+    const pitch = gentle ? Math.max(0.78, basePitch - 0.02) : basePitch;
 
     return new Promise((resolveRaw) => {
       let idx = 0;
@@ -337,14 +547,12 @@ class SoundManager {
               resolve();
               return;
             }
-            // Soft breath pause: longer after questions/exclamations/ellipses, shorter after commas
-            const pauseMs = /[!?]$/.test(phrase) ? 300 : /…$/.test(phrase) ? 360 : /,$/.test(phrase) ? 140 : 220;
+            const pauseMs = /[!?]$/.test(phrase) ? 280 : /…$/.test(phrase) ? 340 : /,$/.test(phrase) ? 130 : 210;
             this._later(speakNext, pauseMs);
           };
 
           utter.onend = finishPhrase;
           utter.onerror = finishPhrase;
-          // Watchdog in case browser misses onend on headless/Safari edge cases
           const maxWait = Math.min(14000, Math.max(2500, phrase.length * 145));
           wd = this._later(finishPhrase, maxWait);
 

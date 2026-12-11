@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from db import Database, MAX_SQLITE_INT
+from vbee_tts import VbeeTTSService
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -91,7 +92,9 @@ class AppHTTPServer(http.server.ThreadingHTTPServer):
 
     def __init__(self, server_address, RequestHandlerClass, db: Database):
         self.db = db
+        self.tts = VbeeTTSService(data_dir=BASE_DIR / "data")
         self.auth_limiter = SlidingWindowRateLimiter(max_hits=30, window_sec=60.0)
+        self.tts_limiter = SlidingWindowRateLimiter(max_hits=45, window_sec=60.0)
         self.req_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
         super().__init__(server_address, RequestHandlerClass)
 
@@ -291,7 +294,13 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/health":
-            self._send_json({"ok": True, "app": "Vườn Toán Bé Ngoan", "version": "2.1"})
+            self._send_json({"ok": True, "app": "Vườn Toán Bé Ngoan", "version": "3.1"})
+            return
+
+        if path == "/api/tts/status":
+            status = self.server.tts.get_status()
+            status["can_configure"] = os.environ.get("ALLOW_TTS_CONFIG", "1") != "0"
+            self._send_json(status)
             return
 
         if path == "/api/auth/me":
@@ -497,6 +506,67 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"error": cerr or "Không thể tạo phiếu bé ngoan."}, status=400)
                 return
             self._send_json({"certificate": cert}, status=201)
+            return
+
+        if path == "/api/tts/config":
+            if os.environ.get("ALLOW_TTS_CONFIG", "1") == "0":
+                self._send_json({"error": "Chức năng cấu hình Vbee trên web đang tắt."}, status=403)
+                return
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            if body.get("clear") is True:
+                self.server.tts.clear_config()
+                st = self.server.tts.get_status()
+                st["can_configure"] = True
+                self._send_json(st)
+                return
+            status, cerr = self.server.tts.discover_and_configure(
+                app_id=str(body.get("app_id") or ""),
+                token=str(body.get("token") or ""),
+                custom_codes=body.get("voice_codes") if isinstance(body.get("voice_codes"), dict) else None,
+            )
+            if cerr or not status:
+                self._send_json({"error": cerr or "Không thể lưu cấu hình Vbee."}, status=400)
+                return
+            status["can_configure"] = True
+            self._send_json(status)
+            return
+
+        if path == "/api/tts":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if not self.server.tts_limiter.allow(f"tts:{client_ip}"):
+                self._send_json({"error": "Quá nhiều yêu cầu giọng nói."}, status=429)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            text = body.get("text") if isinstance(body.get("text"), str) else ""
+            profile = body.get("profile") if isinstance(body.get("profile"), str) else "ngoc_huyen"
+            try:
+                speed = float(body.get("speed", 0.95))
+            except Exception:
+                speed = 0.95
+            mp3_bytes, terr = self.server.tts.synthesize(text=text, profile_id=profile, speed_rate=speed)
+            if terr or not mp3_bytes:
+                self._send_json({"error": terr or "Không tạo được âm thanh Vbee."}, status=503)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Content-Length", str(len(mp3_bytes)))
+            self.send_header("Cache-Control", "private, max-age=86400")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(mp3_bytes)
             return
 
         self._send_json({"error": "API endpoint không tồn tại."}, status=404)

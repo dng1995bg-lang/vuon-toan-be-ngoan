@@ -867,6 +867,98 @@ select.form-control {
 }
 .modal-close:hover { background: var(--coral-100); color: var(--coral-600); }
 
+/* ========== 3-Voice Persona Selector (Vbee Studio Style) ========== */
+.voice-persona-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.voice-persona-card {
+  border: 2.5px solid var(--border-soft);
+  border-radius: 18px;
+  padding: 12px;
+  background: #FAFBFD;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-bounce), border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.voice-persona-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--persona-accent, var(--sky-500));
+}
+
+.voice-persona-card.selected {
+  background: #FFFFFF;
+  border-color: var(--persona-accent, var(--sky-500));
+  box-shadow: 0 6px 18px rgba(46, 155, 255, 0.18), inset 0 0 0 1px var(--persona-accent, var(--sky-500));
+}
+
+.voice-persona-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.voice-persona-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #FFF;
+  border: 2px solid var(--persona-accent, var(--sky-500));
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.voice-persona-cat {
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--persona-accent, var(--sky-600));
+}
+
+.voice-persona-name {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.96rem;
+  color: var(--ink-900);
+  line-height: 1.2;
+}
+
+.voice-persona-sub {
+  font-size: 0.78rem;
+  color: var(--ink-500);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.vbee-connect-box {
+  background: linear-gradient(135deg, #F3F7FF 0%, #FFF7FB 100%);
+  border: 2px solid #D5E4FA;
+  border-radius: 16px;
+  padding: 12px 14px;
+}
+
+.vbee-connect-box summary {
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: var(--ink-900);
+}
+
+@media (max-width: 680px) {
+  .voice-persona-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ========== Responsive ========== */
 @media (max-width: 1100px) {
   .topbar-inner { flex-wrap: wrap; }
