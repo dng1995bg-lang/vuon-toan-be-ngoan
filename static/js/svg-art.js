@@ -318,6 +318,297 @@ export function renderIconSvg(key, size = 56) {
       <polygon points="18,14 46,14 56,28 32,55 8,28" fill="#5EEAD4" stroke="#0D9488" stroke-width="2.5" stroke-linejoin="round"/>
       <polyline points="8,28 56,28" stroke="#0D9488" stroke-width="2"/>
       <polyline points="18,14 24,28 32,55 40,28 46,14" fill="none" stroke="#FFF" stroke-width="2" opacity="0.7"/>`,
+
+    // ---- 2026 Hot Kid Characters & Superheroes ----
+    'hero-flash': `
+      <path d="M12 58 L20 34 H44 L52 58 Z" fill="#E11D48" stroke="#9F1239" stroke-width="2.2" stroke-linejoin="round"/>
+      <circle cx="32" cy="28" r="19" fill="#FF3B5C" stroke="#B91C1C" stroke-width="2.4"/>
+      <path d="M16 25 Q32 20 48 25 L45 35 Q32 31 19 35 Z" fill="#FFF1F2"/>
+      <ellipse cx="24.5" cy="29" rx="4" ry="3.2" fill="#1E293B"/><circle cx="25.5" cy="28" r="1.2" fill="#FFF"/>
+      <ellipse cx="39.5" cy="29" rx="4" ry="3.2" fill="#1E293B"/><circle cx="40.5" cy="28" r="1.2" fill="#FFF"/>
+      <path d="M27 39 Q32 43 37 39" fill="none" stroke="#7F1D1D" stroke-width="2.2" stroke-linecap="round"/>
+      <polygon points="34,7 26,18 32,18 29,25 39,14 33,14" fill="#FFD43B" stroke="#B45309" stroke-width="1.3" stroke-linejoin="round"/>`,
+    'hero-ice': `
+      <path d="M12 58 L20 35 H44 L52 58 Z" fill="#0284C7" stroke="#0369A1" stroke-width="2.2" stroke-linejoin="round"/>
+      <circle cx="32" cy="28" r="19" fill="#38BDF8" stroke="#0284C7" stroke-width="2.4"/>
+      <rect x="17" y="23" width="30" height="12" rx="6" fill="#E0F7FF" stroke="#0369A1" stroke-width="1.8"/>
+      <circle cx="25" cy="29" r="3" fill="#0C4A6E"/><circle cx="26" cy="28" r="1" fill="#FFF"/>
+      <circle cx="39" cy="29" r="3" fill="#0C4A6E"/><circle cx="40" cy="28" r="1" fill="#FFF"/>
+      <path d="M27 40 Q32 43.5 37 40" fill="none" stroke="#0C4A6E" stroke-width="2.2" stroke-linecap="round"/>
+      <g stroke="#FFF" stroke-width="2.2" stroke-linecap="round"><line x1="32" y1="9" x2="32" y2="19"/><line x1="27" y1="14" x2="37" y2="14"/><line x1="28.5" y1="10.5" x2="35.5" y2="17.5"/><line x1="35.5" y1="10.5" x2="28.5" y2="17.5"/></g>`,
+    'hero-astro': `
+      <path d="M13 58 L20 36 H44 L51 58 Z" fill="#7C3AED" stroke="#5B21B6" stroke-width="2.2" stroke-linejoin="round"/>
+      <circle cx="32" cy="28" r="20" fill="#EDE9FE" stroke="#7C3AED" stroke-width="2.5"/>
+      <rect x="18" y="20" width="28" height="17" rx="8.5" fill="#312E81" stroke="#FBBF24" stroke-width="2"/>
+      <circle cx="25.5" cy="28" r="2.7" fill="#38BDF8"/><circle cx="38.5" cy="28" r="2.7" fill="#38BDF8"/>
+      <path d="M28 33 Q32 36 36 33" fill="none" stroke="#FDE047" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="32" cy="9" r="3.2" fill="#FBBF24"/>`,
+    'hero-eco': `
+      <path d="M12 58 L20 35 H44 L52 58 Z" fill="#10B981" stroke="#047857" stroke-width="2.2" stroke-linejoin="round"/>
+      <circle cx="32" cy="29" r="19" fill="#34D399" stroke="#059669" stroke-width="2.4"/>
+      <path d="M16 26 Q32 21 48 26 L45 35 Q32 32 19 35 Z" fill="#ECFDF5"/>
+      <circle cx="25" cy="30" r="2.8" fill="#064E3B"/><circle cx="39" cy="30" r="2.8" fill="#064E3B"/>
+      <path d="M27 40 Q32 43.5 37 40" fill="none" stroke="#064E3B" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M32 6 C38 8 41 14 35 19 C29 18 26 12 32 6 Z" fill="#FACC15" stroke="#047857" stroke-width="1.6"/>`,
+    capybara: `
+      <ellipse cx="18" cy="24" rx="5.5" ry="6.5" fill="#8D5A36" stroke="#6B3F22" stroke-width="1.8"/>
+      <ellipse cx="46" cy="24" rx="5.5" ry="6.5" fill="#8D5A36" stroke="#6B3F22" stroke-width="1.8"/>
+      <rect x="13" y="21" width="38" height="33" rx="16" fill="#B67C4E" stroke="#7A4D2A" stroke-width="2.2"/>
+      <ellipse cx="32" cy="42" rx="14" ry="9" fill="#D4A373"/>
+      <path d="M21 33 H27 M37 33 H43" stroke="#3B2314" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="19" cy="39" r="3" fill="#FF9AA2" opacity="0.6"/><circle cx="45" cy="39" r="3" fill="#FF9AA2" opacity="0.6"/>
+      <ellipse cx="32" cy="39" rx="3.4" ry="2.2" fill="#3B2314"/>
+      <path d="M29 44 Q32 47 35 44" fill="none" stroke="#3B2314" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="32" cy="14" r="8.5" fill="#FF981A" stroke="#D97200" stroke-width="2"/>
+      <ellipse cx="36" cy="7" rx="4.5" ry="2.5" transform="rotate(-22 36 7)" fill="#22C55E"/>`,
+    'cloud-bunny': `
+      <ellipse cx="21" cy="17" rx="7.5" ry="14" transform="rotate(-12 21 17)" fill="#FFE4F2" stroke="#F472B6" stroke-width="2.2"/>
+      <ellipse cx="21" cy="18" rx="3.8" ry="8.5" transform="rotate(-12 21 18)" fill="#F9A8D4"/>
+      <ellipse cx="43" cy="17" rx="7.5" ry="14" transform="rotate(12 43 17)" fill="#FFE4F2" stroke="#F472B6" stroke-width="2.2"/>
+      <ellipse cx="43" cy="18" rx="3.8" ry="8.5" transform="rotate(12 43 18)" fill="#F9A8D4"/>
+      <circle cx="20" cy="39" r="11" fill="#FFF0F7"/><circle cx="44" cy="39" r="11" fill="#FFF0F7"/>
+      <circle cx="32" cy="39" r="19" fill="#FFF7FB" stroke="#F472B6" stroke-width="2.2"/>
+      <circle cx="24.5" cy="37" r="3.3" fill="#2E1A47"/><circle cx="25.8" cy="35.6" r="1.2" fill="#FFF"/>
+      <circle cx="39.5" cy="37" r="3.3" fill="#2E1A47"/><circle cx="40.8" cy="35.6" r="1.2" fill="#FFF"/>
+      <circle cx="18" cy="42" r="3.4" fill="#FDA4AF" opacity="0.75"/><circle cx="46" cy="42" r="3.4" fill="#FDA4AF" opacity="0.75"/>
+      <path d="M26 44 Q32 49 38 44" fill="none" stroke="#BE185D" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="32" cy="22" r="3" fill="#FDE047"/>`,
+    'astro-cat': `
+      <circle cx="32" cy="33" r="25" fill="#E0F2FE" stroke="#38BDF8" stroke-width="3"/>
+      <polygon points="18,28 20,14 30,23" fill="#FFB347" stroke="#D97706" stroke-width="1.8"/>
+      <polygon points="46,28 44,14 34,23" fill="#FFB347" stroke="#D97706" stroke-width="1.8"/>
+      <circle cx="32" cy="35" r="15" fill="#FFC46B" stroke="#D97706" stroke-width="2"/>
+      <circle cx="26.5" cy="33" r="2.5" fill="#1E293B"/><circle cx="37.5" cy="33" r="2.5" fill="#1E293B"/>
+      <polygon points="32,39 29.5,36.5 34.5,36.5" fill="#FB7185"/>
+      <path d="M28 42 Q32 45 36 42" fill="none" stroke="#78350F" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M14 22 Q20 12 30 11" fill="none" stroke="#FFF" stroke-width="3" opacity="0.7" stroke-linecap="round"/>`,
+    dino: `
+      <path d="M22 14 L26 8 L30 13 L36 9 L39 15 L45 14 L44 21" fill="#FF9F1C" stroke="#C2410C" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M16 42 C16 24 23 15 35 15 C47 15 53 23 53 31 C53 38 45 41 37 41 L35 55 H18 C16 51 16 47 16 42 Z" fill="#34D37C" stroke="#059669" stroke-width="2.4"/>
+      <ellipse cx="24" cy="46" rx="7" ry="8" fill="#BBF7D0"/>
+      <circle cx="37" cy="25" r="3" fill="#14532D"/><circle cx="38" cy="24" r="1.1" fill="#FFF"/>
+      <path d="M40 34 Q46 36 50 32" fill="none" stroke="#14532D" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="29" cy="30" r="3" fill="#10B981"/>`,
+    robot: `
+      <line x1="32" y1="6" x2="32" y2="16" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="32" cy="7" r="4.5" fill="#FACC15" stroke="#B45309" stroke-width="1.8"/>
+      <rect x="8" y="27" width="6" height="14" rx="3" fill="#3B82F6"/>
+      <rect x="50" y="27" width="6" height="14" rx="3" fill="#3B82F6"/>
+      <rect x="13" y="16" width="38" height="36" rx="10" fill="#60A5FA" stroke="#1D4ED8" stroke-width="2.5"/>
+      <rect x="19" y="23" width="26" height="15" rx="6" fill="#0F172A"/>
+      <circle cx="26" cy="30.5" r="3.2" fill="#38BDF8"/><circle cx="38" cy="30.5" r="3.2" fill="#38BDF8"/>
+      <path d="M25 44 H39" stroke="#FDE047" stroke-width="3" stroke-linecap="round"/>`,
+
+    // ---- Extra Preschool & Babilala Props ----
+    star: `
+      <polygon points="32,6 39,22 57,24 44,36 47,54 32,45 17,54 20,36 7,24 25,22" fill="#FFD43B" stroke="#E09B00" stroke-width="2.8" stroke-linejoin="round"/>
+      <circle cx="26" cy="30" r="2.2" fill="#5A3900"/><circle cx="38" cy="30" r="2.2" fill="#5A3900"/>
+      <path d="M28 36 Q32 40 36 36" fill="none" stroke="#5A3900" stroke-width="2" stroke-linecap="round"/>`,
+    shield: `
+      <path d="M32 7 L53 15 V32 C53 45 43 54 32 58 C21 54 11 45 11 32 V15 Z" fill="#2E9BFF" stroke="#1D4ED8" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="32,18 36,27 46,28 38,34 40,44 32,39 24,44 26,34 18,28 28,27" fill="#FFD43B"/>`,
+    carrot: `
+      <path d="M40 16 C44 10 50 10 52 14 M38 18 C40 10 44 7 47 9 M42 19 C49 16 54 18 54 22" fill="none" stroke="#22C55E" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M39 18 C46 25 32 47 14 55 C12 56 10 54 11 52 C19 34 32 13 39 18 Z" fill="#FF7A21" stroke="#C2410C" stroke-width="2.4"/>`,
+    grape: `
+      <path d="M32 14 C32 9 37 7 41 9" fill="none" stroke="#6E441E" stroke-width="3" stroke-linecap="round"/>
+      <ellipse cx="39" cy="13" rx="6" ry="3.5" transform="rotate(-20 39 13)" fill="#22C55E"/>
+      <g fill="#9333EA" stroke="#6B21A8" stroke-width="1.8">
+        <circle cx="25" cy="24" r="7"/><circle cx="39" cy="24" r="7"/>
+        <circle cx="20" cy="35" r="7"/><circle cx="32" cy="35" r="7"/><circle cx="44" cy="35" r="7"/>
+        <circle cx="26" cy="46" r="7"/><circle cx="38" cy="46" r="7"/>
+        <circle cx="32" cy="54" r="6"/>
+      </g>`,
+    watermelon: `
+      <path d="M8 38 A24 24 0 0 0 56 38 Z" fill="#16A34A" stroke="#14532D" stroke-width="2.5"/>
+      <path d="M13 38 A19 19 0 0 0 51 38 Z" fill="#FB7185"/>
+      <circle cx="24" cy="44" r="2" fill="#1F2937"/><circle cx="32" cy="47" r="2" fill="#1F2937"/><circle cx="40" cy="44" r="2" fill="#1F2937"/>`,
+    broccoli: `
+      <rect x="26" y="34" width="12" height="22" rx="5" fill="#86EFAC" stroke="#15803D" stroke-width="2.2"/>
+      <circle cx="22" cy="28" r="11" fill="#22C55E" stroke="#15803D" stroke-width="2.2"/>
+      <circle cx="42" cy="28" r="11" fill="#22C55E" stroke="#15803D" stroke-width="2.2"/>
+      <circle cx="32" cy="20" r="12" fill="#16A34A" stroke="#15803D" stroke-width="2.2"/>`,
+    milk: `
+      <rect x="18" y="20" width="28" height="36" rx="5" fill="#FFFFFF" stroke="#38BDF8" stroke-width="2.6"/>
+      <polygon points="18,20 24,10 40,10 46,20" fill="#E0F2FE" stroke="#38BDF8" stroke-width="2.4" stroke-linejoin="round"/>
+      <rect x="18" y="32" width="28" height="13" fill="#38BDF8"/>
+      <text x="32" y="42" text-anchor="middle" font-size="9" font-weight="900" fill="#FFF">MILK</text>`,
+    egg: `
+      <ellipse cx="32" cy="35" rx="18" ry="23" fill="#FEF3C7" stroke="#D97706" stroke-width="2.5"/>
+      <ellipse cx="25" cy="26" rx="4" ry="7" transform="rotate(-15 25 26)" fill="#FFF" opacity="0.65"/>`,
+    plane: `
+      <path d="M8 34 L54 20 L48 34 L56 44 L36 38 L24 50 L22 38 Z" fill="#38BDF8" stroke="#0369A1" stroke-width="2.4" stroke-linejoin="round"/>
+      <circle cx="38" cy="29" r="3" fill="#FFF"/>`,
+    boat: `
+      <polygon points="32,10 32,38 50,38" fill="#FF6B6B" stroke="#C81E4B" stroke-width="2" stroke-linejoin="round"/>
+      <polygon points="29,16 29,38 16,38" fill="#FFD43B" stroke="#D97706" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M10 40 H54 L46 53 H18 Z" fill="#2E9BFF" stroke="#1D4ED8" stroke-width="2.4" stroke-linejoin="round"/>`,
+    'fire-truck': `
+      <rect x="8" y="24" width="48" height="22" rx="6" fill="#EF4444" stroke="#991B1B" stroke-width="2.4"/>
+      <rect x="38" y="28" width="13" height="10" rx="2" fill="#BAE6FD"/>
+      <rect x="13" y="18" width="24" height="5" rx="2" fill="#FDE047" stroke="#B45309" stroke-width="1.5"/>
+      <circle cx="20" cy="48" r="6.5" fill="#1E293B"/><circle cx="44" cy="48" r="6.5" fill="#1E293B"/>`,
+    rain: `
+      <path d="M18 34 H47 A9 9 0 0 0 46 17 A13 13 0 0 0 21 16 A9 9 0 0 0 18 34 Z" fill="#94A3B8" stroke="#475569" stroke-width="2.2"/>
+      <path d="M22 42 L19 52 M32 42 L29 54 M42 42 L39 52" stroke="#0EA5E9" stroke-width="3.5" stroke-linecap="round"/>`,
+    snow: `
+      <g stroke="#38BDF8" stroke-width="3.4" stroke-linecap="round">
+        <line x1="32" y1="8" x2="32" y2="56"/><line x1="8" y1="32" x2="56" y2="32"/>
+        <line x1="15" y1="15" x2="49" y2="49"/><line x1="49" y1="15" x2="15" y2="49"/>
+      </g><circle cx="32" cy="32" r="6" fill="#E0F2FE" stroke="#0284C7" stroke-width="2.5"/>`,
+    cloud: `
+      <path d="M16 44 H48 A11 11 0 0 0 47 23 A15 15 0 0 0 19 22 A11 11 0 0 0 16 44 Z" fill="#FFFFFF" stroke="#93C5FD" stroke-width="3"/>`,
+    moon: `
+      <path d="M39 10 A22 22 0 1 0 54 44 A17 17 0 1 1 39 10 Z" fill="#FDE047" stroke="#CA8A04" stroke-width="2.5"/>`,
+    'traffic-red': `
+      <rect x="20" y="7" width="24" height="50" rx="8" fill="#1E293B" stroke="#0F172A" stroke-width="2"/>
+      <circle cx="32" cy="18" r="6.5" fill="#EF4444"/><circle cx="32" cy="32" r="5.5" fill="#475569"/><circle cx="32" cy="46" r="5.5" fill="#475569"/>`,
+    'traffic-green': `
+      <rect x="20" y="7" width="24" height="50" rx="8" fill="#1E293B" stroke="#0F172A" stroke-width="2"/>
+      <circle cx="32" cy="18" r="5.5" fill="#475569"/><circle cx="32" cy="32" r="5.5" fill="#475569"/><circle cx="32" cy="46" r="6.5" fill="#22C55E"/>`,
+    piano: `
+      <rect x="8" y="16" width="48" height="34" rx="6" fill="#FFFFFF" stroke="#1E293B" stroke-width="2.6"/>
+      <line x1="20" y1="16" x2="20" y2="50" stroke="#94A3B8" stroke-width="1.8"/>
+      <line x1="32" y1="16" x2="32" y2="50" stroke="#94A3B8" stroke-width="1.8"/>
+      <line x1="44" y1="16" x2="44" y2="50" stroke="#94A3B8" stroke-width="1.8"/>
+      <rect x="16" y="16" width="7" height="20" rx="2" fill="#1E293B"/>
+      <rect x="29" y="16" width="7" height="20" rx="2" fill="#1E293B"/>
+      <rect x="41" y="16" width="7" height="20" rx="2" fill="#1E293B"/>`,
+    drum: `
+      <ellipse cx="32" cy="24" rx="22" ry="9" fill="#FEF3C7" stroke="#D97706" stroke-width="2.4"/>
+      <path d="M10 24 V44 A22 9 0 0 0 54 44 V24" fill="#FF5C5C" stroke="#B91C1C" stroke-width="2.4"/>
+      <polyline points="12,30 22,42 32,30 42,42 52,30" fill="none" stroke="#FDE047" stroke-width="2.5"/>`,
+    guitar: `
+      <rect x="38" y="8" width="6" height="24" rx="2" transform="rotate(35 41 20)" fill="#92400E"/>
+      <circle cx="24" cy="42" r="14" fill="#F59E0B" stroke="#B45309" stroke-width="2.4"/>
+      <circle cx="33" cy="31" r="9" fill="#F59E0B" stroke="#B45309" stroke-width="2.4"/>
+      <circle cx="26" cy="40" r="4.5" fill="#78350F"/>`,
+    happy: `
+      <circle cx="32" cy="32" r="24" fill="#FFD43B" stroke="#D97706" stroke-width="2.8"/>
+      <circle cx="23" cy="26" r="3" fill="#1E293B"/><circle cx="41" cy="26" r="3" fill="#1E293B"/>
+      <circle cx="17" cy="34" r="3.5" fill="#FB7185" opacity="0.55"/><circle cx="47" cy="34" r="3.5" fill="#FB7185" opacity="0.55"/>
+      <path d="M21 36 Q32 48 43 36" fill="none" stroke="#78350F" stroke-width="3.2" stroke-linecap="round"/>`,
+    sad: `
+      <circle cx="32" cy="32" r="24" fill="#93C5FD" stroke="#2563EB" stroke-width="2.8"/>
+      <circle cx="23" cy="27" r="3" fill="#1E293B"/><circle cx="41" cy="27" r="3" fill="#1E293B"/>
+      <path d="M22 44 Q32 35 42 44" fill="none" stroke="#1E3A8A" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M44 33 C47 38 45 42 42 41 C40 40 41 36 44 33 Z" fill="#38BDF8"/>`,
+    surprised: `
+      <circle cx="32" cy="32" r="24" fill="#FDE68A" stroke="#D97706" stroke-width="2.8"/>
+      <circle cx="23" cy="25" r="3.5" fill="#1E293B"/><circle cx="41" cy="25" r="3.5" fill="#1E293B"/>
+      <ellipse cx="32" cy="42" rx="6" ry="8" fill="#B91C1C"/>`,
+    angry: `
+      <circle cx="32" cy="32" r="24" fill="#FCA5A5" stroke="#DC2626" stroke-width="2.8"/>
+      <line x1="18" y1="22" x2="28" y2="26" stroke="#7F1D1D" stroke-width="3" stroke-linecap="round"/>
+      <line x1="46" y1="22" x2="36" y2="26" stroke="#7F1D1D" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="23" cy="29" r="2.8" fill="#1E293B"/><circle cx="41" cy="29" r="2.8" fill="#1E293B"/>
+      <path d="M23 44 Q32 37 41 44" fill="none" stroke="#7F1D1D" stroke-width="3" stroke-linecap="round"/>`,
+    coat: `
+      <path d="M20 14 L32 18 L44 14 L56 28 L47 34 L45 54 H19 L17 34 L8 28 Z" fill="#2563EB" stroke="#1E3A8A" stroke-width="2.4" stroke-linejoin="round"/>
+      <line x1="32" y1="18" x2="32" y2="54" stroke="#93C5FD" stroke-width="2.5"/>`,
+    tshirt: `
+      <path d="M22 14 Q32 22 42 14 L55 24 L48 34 L44 31 V53 H20 V31 L16 34 L9 24 Z" fill="#FACC15" stroke="#CA8A04" stroke-width="2.4" stroke-linejoin="round"/>`,
+    umbrella: `
+      <path d="M10 34 A22 22 0 0 1 54 34 Z" fill="#EC4899" stroke="#BE185D" stroke-width="2.4"/>
+      <path d="M32 34 V52 A4 4 0 0 1 24 52" fill="none" stroke="#475569" stroke-width="3.2" stroke-linecap="round"/>`,
+    toothbrush: `
+      <line x1="12" y1="50" x2="46" y2="16" stroke="#38BDF8" stroke-width="6" stroke-linecap="round"/>
+      <rect x="40" y="9" width="14" height="9" rx="3" transform="rotate(-45 47 13)" fill="#FFF" stroke="#0284C7" stroke-width="2"/>`,
+    book: `
+      <path d="M10 16 Q21 12 32 18 Q43 12 54 16 V48 Q43 44 32 50 Q21 44 10 48 Z" fill="#FEF3C7" stroke="#2563EB" stroke-width="2.6"/>
+      <line x1="32" y1="18" x2="32" y2="50" stroke="#2563EB" stroke-width="2.4"/>`,
+    bed: `
+      <rect x="8" y="34" width="48" height="14" rx="4" fill="#60A5FA" stroke="#1D4ED8" stroke-width="2.2"/>
+      <rect x="10" y="25" width="14" height="9" rx="4" fill="#FFFFFF" stroke="#93C5FD" stroke-width="2"/>
+      <line x1="10" y1="22" x2="10" y2="54" stroke="#92400E" stroke-width="4" stroke-linecap="round"/>
+      <line x1="54" y1="34" x2="54" y2="54" stroke="#92400E" stroke-width="4" stroke-linecap="round"/>`,
+    doctor: `
+      <circle cx="32" cy="24" r="14" fill="#FFE0C8" stroke="#D97706" stroke-width="2"/>
+      <path d="M14 56 C16 42 24 39 32 39 C40 39 48 42 50 56 Z" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="2.4"/>
+      <rect x="29" y="43" width="6" height="10" rx="1" fill="#EF4444"/><rect x="27" y="45" width="10" height="6" rx="1" fill="#EF4444"/>
+      <circle cx="27" cy="23" r="2" fill="#1E293B"/><circle cx="37" cy="23" r="2" fill="#1E293B"/>`,
+    firefighter: `
+      <path d="M14 22 C16 10 48 10 50 22 Z" fill="#EF4444" stroke="#991B1B" stroke-width="2.4"/>
+      <circle cx="32" cy="30" r="13" fill="#FFE0C8" stroke="#D97706" stroke-width="2"/>
+      <path d="M14 56 C16 44 24 41 32 41 C40 41 48 44 50 56 Z" fill="#DC2626" stroke="#991B1B" stroke-width="2.2"/>
+      <rect x="27" y="13" width="10" height="7" rx="2" fill="#FDE047"/>`,
+    elephant: `
+      <ellipse cx="14" cy="30" rx="9" ry="13" fill="#94A3B8" stroke="#475569" stroke-width="2"/>
+      <ellipse cx="50" cy="30" rx="9" ry="13" fill="#94A3B8" stroke="#475569" stroke-width="2"/>
+      <circle cx="32" cy="32" r="17" fill="#CBD5E1" stroke="#475569" stroke-width="2.2"/>
+      <path d="M32 38 C32 49 36 55 43 52" fill="none" stroke="#94A3B8" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="25" cy="29" r="2.6" fill="#1E293B"/><circle cx="39" cy="29" r="2.6" fill="#1E293B"/>`,
+    mouse: `
+      <circle cx="17" cy="20" r="10" fill="#CBD5E1" stroke="#64748B" stroke-width="2"/>
+      <circle cx="47" cy="20" r="10" fill="#CBD5E1" stroke="#64748B" stroke-width="2"/>
+      <circle cx="17" cy="20" r="5" fill="#FDA4AF"/><circle cx="47" cy="20" r="5" fill="#FDA4AF"/>
+      <circle cx="32" cy="37" r="16" fill="#E2E8F0" stroke="#64748B" stroke-width="2"/>
+      <circle cx="26" cy="34" r="2.4" fill="#1E293B"/><circle cx="38" cy="34" r="2.4" fill="#1E293B"/>
+      <circle cx="32" cy="42" r="3" fill="#FB7185"/>`,
+    whale: `
+      <path d="M10 38 C10 22 26 18 40 24 C46 27 50 32 54 26 L56 36 C50 48 18 52 10 38 Z" fill="#38BDF8" stroke="#0369A1" stroke-width="2.4"/>
+      <circle cx="22" cy="34" r="2.5" fill="#0F172A"/>
+      <path d="M28 18 Q28 10 22 10 M28 18 Q28 10 34 10" fill="none" stroke="#7DD3FC" stroke-width="2.8" stroke-linecap="round"/>`,
+    chick: `
+      <circle cx="32" cy="35" r="19" fill="#FDE047" stroke="#CA8A04" stroke-width="2.4"/>
+      <circle cx="25" cy="32" r="2.6" fill="#1E293B"/><circle cx="39" cy="32" r="2.6" fill="#1E293B"/>
+      <polygon points="32,42 27,36 37,36" fill="#F97316"/>`,
+    cow: `
+      <ellipse cx="14" cy="24" rx="7" ry="4" fill="#FFF" stroke="#334155" stroke-width="2"/>
+      <ellipse cx="50" cy="24" rx="7" ry="4" fill="#FFF" stroke="#334155" stroke-width="2"/>
+      <circle cx="32" cy="34" r="19" fill="#FFFFFF" stroke="#334155" stroke-width="2.2"/>
+      <circle cx="22" cy="24" r="6" fill="#334155"/><circle cx="42" cy="27" r="5" fill="#334155"/>
+      <ellipse cx="32" cy="43" rx="13" ry="8" fill="#FBCFE8" stroke="#DB2777" stroke-width="1.6"/>
+      <circle cx="26" cy="32" r="2.4" fill="#1E293B"/><circle cx="38" cy="32" r="2.4" fill="#1E293B"/>`,
+    dog: `
+      <ellipse cx="14" cy="34" rx="7" ry="14" fill="#92400E"/>
+      <ellipse cx="50" cy="34" rx="7" ry="14" fill="#92400E"/>
+      <circle cx="32" cy="34" r="18" fill="#D97706" stroke="#92400E" stroke-width="2.2"/>
+      <ellipse cx="32" cy="41" rx="10" ry="7" fill="#FEF3C7"/>
+      <circle cx="25" cy="31" r="2.6" fill="#1E293B"/><circle cx="39" cy="31" r="2.6" fill="#1E293B"/>
+      <ellipse cx="32" cy="38" rx="4" ry="2.8" fill="#1E293B"/>`,
+    lion: `
+      <circle cx="32" cy="34" r="24" fill="#EA580C" stroke="#9A3412" stroke-width="2.2"/>
+      <circle cx="32" cy="34" r="16" fill="#FBBF24" stroke="#B45309" stroke-width="2"/>
+      <circle cx="26" cy="31" r="2.5" fill="#1E293B"/><circle cx="38" cy="31" r="2.5" fill="#1E293B"/>
+      <polygon points="32,39 28,35 36,35" fill="#7C2D12"/>`,
+    bird: `
+      <ellipse cx="32" cy="36" rx="18" ry="15" fill="#38BDF8" stroke="#0284C7" stroke-width="2.4"/>
+      <ellipse cx="22" cy="37" rx="9" ry="6" fill="#7DD3FC"/>
+      <polygon points="48,34 58,37 48,41" fill="#F59E0B"/>
+      <circle cx="39" cy="31" r="2.6" fill="#0F172A"/>`,
+    nest: `
+      <path d="M12 34 Q32 58 52 34 Z" fill="#B45309" stroke="#78350F" stroke-width="2.4"/>
+      <ellipse cx="26" cy="32" rx="6" ry="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.8"/>
+      <ellipse cx="38" cy="32" rx="6" ry="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.8"/>`,
+    heart: `
+      <path d="M32 54 C14 42 7 31 7 21 C7 13 13 8 20 8 C25 8 29 11 32 15 C35 11 39 8 44 8 C51 8 57 13 57 21 C57 31 50 42 32 54 Z" fill="#FF4D79" stroke="#BE185D" stroke-width="2.6"/>`,
+    leaf: `
+      <path d="M14 50 C14 22 32 10 52 12 C52 34 38 52 14 50 Z" fill="#22C55E" stroke="#15803D" stroke-width="2.5"/>
+      <path d="M14 50 L44 20" stroke="#DCFCE7" stroke-width="2.5" stroke-linecap="round"/>`,
+    lightning: `
+      <polygon points="36,6 15,35 30,35 26,58 49,27 34,27" fill="#FACC15" stroke="#B45309" stroke-width="2.4" stroke-linejoin="round"/>`,
+    gift: `
+      <rect x="12" y="24" width="40" height="32" rx="5" fill="#FF5DA2" stroke="#BE185D" stroke-width="2.4"/>
+      <rect x="28" y="24" width="8" height="32" fill="#FDE047"/>
+      <rect x="12" y="36" width="40" height="8" fill="#FDE047"/>
+      <ellipse cx="25" cy="18" rx="8" ry="5" fill="#FDE047" stroke="#CA8A04" stroke-width="1.8"/>
+      <ellipse cx="39" cy="18" rx="8" ry="5" fill="#FDE047" stroke="#CA8A04" stroke-width="1.8"/>`,
+    water: `
+      <path d="M32 8 C44 24 50 34 50 42 A18 18 0 0 1 14 42 C14 34 20 24 32 8 Z" fill="#38BDF8" stroke="#0284C7" stroke-width="2.5"/>`,
+    broom: `
+      <line x1="46" y1="8" x2="26" y2="38" stroke="#92400E" stroke-width="4.5" stroke-linecap="round"/>
+      <polygon points="20,34 34,42 22,56 10,48" fill="#FBBF24" stroke="#B45309" stroke-width="2.2" stroke-linejoin="round"/>`,
+    plug: `
+      <rect x="18" y="22" width="28" height="20" rx="6" fill="#EF4444" stroke="#991B1B" stroke-width="2.4"/>
+      <line x1="25" y1="10" x2="25" y2="22" stroke="#64748B" stroke-width="4" stroke-linecap="round"/>
+      <line x1="39" y1="10" x2="39" y2="22" stroke="#64748B" stroke-width="4" stroke-linecap="round"/>
+      <path d="M32 42 V56" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>`,
+    scissors: `
+      <circle cx="20" cy="46" r="8" fill="none" stroke="#EF4444" stroke-width="4"/>
+      <circle cx="44" cy="46" r="8" fill="none" stroke="#EF4444" stroke-width="4"/>
+      <line x1="24" y1="39" x2="46" y2="12" stroke="#64748B" stroke-width="4.5" stroke-linecap="round"/>
+      <line x1="40" y1="39" x2="18" y2="12" stroke="#64748B" stroke-width="4.5" stroke-linecap="round"/>`,
   };
   const inner = map[key] || map.star_gold;
   return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">${inner}</svg>`;
@@ -483,7 +774,7 @@ export function renderCertificateSvg(cert, childName) {
   const rawReason = String(cert.reason || '').trim();
   const reasonSize = rawReason.length > 62 ? 15 : rawReason.length > 48 ? 17 : 19;
 
-  const rawIssuer = String(cert.issuer_name || 'Vườn Toán Bé Ngoan').trim();
+  const rawIssuer = String(cert.issuer_name || 'Cô Trang Kids').trim();
   const issuerSize = rawIssuer.length > 32 ? 14 : rawIssuer.length > 24 ? 16 : 19;
 
   // Wrap praise note cleanly across up to 3 lines without cutting off user text silently
@@ -540,7 +831,7 @@ export function renderCertificateSvg(cert, childName) {
 
     <!-- Top Ribbon -->
     <rect x="215" y="42" width="370" height="42" rx="21" fill="${theme.border}"/>
-    <text x="400" y="69" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">🌸 VƯỜN TOÁN BÉ NGOAN 🌸</text>
+    <text x="400" y="69" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">🌸 CÔ TRANG KIDS 🌸</text>
 
     <!-- 3 Hoa Bé Ngoan -->
     ${flowerRow}

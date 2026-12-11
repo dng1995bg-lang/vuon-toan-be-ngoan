@@ -1,9 +1,24 @@
 /**
- * Master Curriculum Definition — Vườn Toán Bé Ngoan cùng Cô Trang (4–5 tuổi)
- * 6 Chủ đề × 5 Trò chơi tương tác nghiêng đầu 2 đáp án = 30 Trò chơi chuẩn mầm non!
+ * Master Curriculum Definition — Cô Trang Kids (Toàn diện cho bé 2–5 tuổi)
+ * 4 Chặng lộ trình (2–3t, 3–4t, 4–5t, 5t+) × 12 Thế giới học tập = 112 Trò chơi nghiêng đầu 2 đáp án!
+ * Single source of truth generated from static/data/games_catalog.json.
  */
 
+import { GAMES_CATALOG } from './catalog-data.js';
+
 export const AVATARS = [
+  // 2026 Hot Superheroes & Kid Favorites
+  { id: 'hero-flash', name: 'Siêu Nhân Chớp', bg: '#FFE4E8', hot: true },
+  { id: 'hero-ice', name: 'Siêu Nhân Băng', bg: '#E0F5FF', hot: true },
+  { id: 'hero-astro', name: 'Siêu Nhân Sao', bg: '#EFE9FF', hot: true },
+  { id: 'hero-eco', name: 'Siêu Nhân Rừng', bg: '#E1FCEF', hot: true },
+  { id: 'capybara', name: 'Capybara Cam', bg: '#FFF0DC', hot: true },
+  { id: 'cloud-bunny', name: 'Thỏ Mây Bông', bg: '#FFE8F5', hot: true },
+  { id: 'astro-cat', name: 'Mèo Vũ Trụ', bg: '#E3F4FF', hot: true },
+  { id: 'dino', name: 'Khủng Long Nhí', bg: '#E0FAEC', hot: true },
+  { id: 'unicorn', name: 'Kỳ Lân Cầu Vồng', bg: '#F4E8FF', hot: true },
+  { id: 'robot', name: 'Robot Thông Minh', bg: '#E4EEFF', hot: true },
+  // Classic Preschool Friends
   { id: 'bear', name: 'Gấu Nâu', bg: '#FFE8C2' },
   { id: 'bunny', name: 'Thỏ Ngọc', bg: '#FFE4F0' },
   { id: 'cat', name: 'Mèo Cam', bg: '#FFF0D6' },
@@ -37,7 +52,7 @@ export const CERT_THEMES = {
   },
   crown: {
     id: 'crown',
-    name: 'Vương Miện Toán Học',
+    name: 'Vương Miện Siêu Nhân',
     border: '#8B68F6',
     accent: '#6D28D9',
     bg1: '#FAF7FF',
@@ -58,6 +73,15 @@ export const CERT_THEMES = {
 };
 
 export const STICKERS = [
+  { id: 'stk-flash', name: 'Siêu Nhân Tia Chớp', art: 'hero-flash', color: '#FFE4E8' },
+  { id: 'stk-capy', name: 'Capybara Cam Chill', art: 'capybara', color: '#FFF0DC' },
+  { id: 'stk-cloud', name: 'Thỏ Mây Bông 2026', art: 'cloud-bunny', color: '#FFE8F5' },
+  { id: 'stk-ice', name: 'Siêu Nhân Băng Giá', art: 'hero-ice', color: '#E0F5FF' },
+  { id: 'stk-astro', name: 'Siêu Nhân Vũ Trụ', art: 'hero-astro', color: '#EFE9FF' },
+  { id: 'stk-eco', name: 'Siêu Nhân Rừng Xanh', art: 'hero-eco', color: '#E1FCEF' },
+  { id: 'stk-astrocat', name: 'Mèo Vũ Trụ Bay Cao', art: 'astro-cat', color: '#E3F4FF' },
+  { id: 'stk-dino', name: 'Khủng Long Siêu Đáng Yêu', art: 'dino', color: '#E0FAEC' },
+  { id: 'stk-robot', name: 'Robot Tư Duy Nhí', art: 'robot', color: '#E4EEFF' },
   { id: 'stk-apple', name: 'Táo Đỏ Chăm Chỉ', art: 'apple', color: '#FFE4E6' },
   { id: 'stk-bunny', name: 'Thỏ Ngọc Nhanh Nhẹn', art: 'bunny', color: '#FCE7F3' },
   { id: 'stk-star', name: 'Ngôi Sao Tỏa Sáng', art: 'star_gold', color: '#FEF9C3' },
@@ -76,372 +100,80 @@ export const STICKERS = [
   { id: 'stk-train', name: 'Đoàn Tàu Quy Luật', art: 'train', color: '#DBEAFE' },
   { id: 'stk-clock', name: 'Đồng Hồ Đúng Giờ', art: 'clock_mini', color: '#E0F2FE' },
   { id: 'stk-giraffe', name: 'Hươu Cao Cổ Dễ Thương', art: 'giraffe_mini', color: '#FEF3C7' },
-  { id: 'stk-bee', name: 'Ong Vàng Chăm Học', art: 'bee', color: '#FEF9C3' },
-  { id: 'stk-balloon', name: 'Bóng Bay Lễ Hội', art: 'balloon', color: '#FFE4E6' },
   { id: 'stk-trophy', name: 'Cúp Vàng Siêu Nhí', art: 'trophy', color: '#FEF08A' },
   { id: 'stk-unicorn', name: 'Kỳ Lân Mộng Mơ', art: 'unicorn', color: '#F3E8FF' },
-  { id: 'stk-castle', name: 'Lâu Đài Toán Học', art: 'castle', color: '#E0E7FF' },
   { id: 'stk-diamond', name: 'Kim Cương Trí Tuệ', art: 'diamond', color: '#CFFAFE' },
 ];
 
-export const TOPICS = [
-  {
-    id: 'numbers',
-    title: 'Số & Lượng (Phạm vi 10)',
-    shortTitle: 'Số & Lượng 1–10',
-    subtitle: 'Đếm 1–10, nhận biết chữ số, so sánh nhiều–ít và thêm 1 – bớt 1',
-    color: '#FF6B6B',
-    softBg: '#FFF0F0',
-    border: '#FFC4C4',
-    icon: 'apple',
-    certTheme: 'rose',
-    mascot: 'bear',
-    games: [
-      {
-        id: 'num-count-garden',
-        topicId: 'numbers',
-        title: 'Đếm Quả Vườn Xanh',
-        shortDesc: 'Đếm số quả trong vườn cùng Cô Trang rồi nghiêng đầu chọn chữ số đúng (1–10).',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'apple',
-        bg: '#FFEBEB',
-      },
-      {
-        id: 'num-fill-jar',
-        topicId: 'numbers',
-        title: 'Giỏ Kẹo Đúng Số',
-        shortDesc: 'Nhìn chữ số trên bảng rồi nghiêng đầu chọn giỏ có đúng số lượng kẹo quả.',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'strawberry',
-        bg: '#FFF4DE',
-      },
-      {
-        id: 'num-compare',
-        topicId: 'numbers',
-        title: 'Giỏ Nào Nhiều Hơn – Ít Hơn?',
-        shortDesc: 'So sánh 2 giỏ bên trái và bên phải xem giỏ nào nhiều hơn hay ít hơn.',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'orange',
-        bg: '#E8F7FF',
-      },
-      {
-        id: 'num-find-group',
-        topicId: 'numbers',
-        title: 'Chữ Số Nào Khớp Hình?',
-        shortDesc: 'Quan sát đàn bướm, ngôi sao và chọn đúng con số tương ứng 1–10.',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'butterfly',
-        bg: '#F2EEFF',
-      },
-      {
-        id: 'num-more-less-one',
-        topicId: 'numbers',
-        title: 'Thêm Một – Bớt Một',
-        shortDesc: 'Nếu thêm 1 hoặc bớt 1 quả thì còn mấy? Luyện tư duy số liền trước – liền sau.',
-        difficulty: 'Thử thách • 5 tuổi',
-        art: 'balloon',
-        bg: '#FFF0F7',
-      },
-    ],
-  },
-  {
-    id: 'split_merge',
-    title: 'Tách & Gộp (Phạm vi 5)',
-    shortTitle: 'Tách & Gộp ≤ 5',
-    subtitle: 'Tách nhóm 2–5 thành 2 phần, gộp số, bàn tay tròn 5 và hộp quà bí mật',
-    color: '#FF9F1C',
-    softBg: '#FFF7E6',
-    border: '#FFD89B',
-    icon: 'cupcake',
-    certTheme: 'star',
-    mascot: 'bunny',
-    games: [
-      {
-        id: 'sm-share-cakes',
-        topicId: 'split_merge',
-        title: 'Chia Bánh Cho Thỏ & Mèo',
-        shortDesc: 'Nghiêng đầu chọn cách tách bánh ra 2 đĩa sao cho gộp lại đúng tổng số.',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'cupcake',
-        bg: '#FFF1E0',
-      },
-      {
-        id: 'sm-magic-merge',
-        topicId: 'split_merge',
-        title: 'Cỗ Máy Gộp Số Diệu Kỳ',
-        shortDesc: 'Gộp 2 giỏ nhỏ lại thành tất cả mấy món? Chọn đáp án Trái hay Phải.',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'candy',
-        bg: '#FFEBF4',
-      },
-      {
-        id: 'sm-number-house',
-        topicId: 'split_merge',
-        title: 'Ngôi Nhà Số Bí Ẩn',
-        shortDesc: 'Nhìn mái nhà số 3, 4, 5 và chọn ô cửa sổ còn thiếu giúp bạn Thỏ.',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'star_gold',
-        bg: '#FFF9DB',
-      },
-      {
-        id: 'sm-five-fingers',
-        topicId: 'split_merge',
-        title: 'Bàn Tay Tròn Năm',
-        shortDesc: 'Đếm số ngón tay giơ lên rồi chọn thêm bàn tay bên nào để tròn 5 ngón.',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'sun',
-        bg: '#E8F9EE',
-      },
-      {
-        id: 'sm-hidden-box',
-        topicId: 'split_merge',
-        title: 'Hộp Quà Bí Mật',
-        shortDesc: 'Có tổng số kẹo biết trước, mấy viên đang trốn trong hộp quà xinh nhỉ?',
-        difficulty: 'Thử thách • 5 tuổi',
-        art: 'crown',
-        bg: '#F3EEFF',
-      },
-    ],
-  },
-  {
-    id: 'thinking',
-    title: 'Toán Tư Duy & Logic',
-    shortTitle: 'Toán Tư Duy',
-    subtitle: 'Tìm bạn khác biệt, phân loại giỏ, suy luận 2 dấu hiệu, ghép bóng & cặp đôi ăn ý',
-    color: '#8B68F6',
-    softBg: '#F4F0FF',
-    border: '#D5C6FF',
-    icon: 'owl',
-    certTheme: 'crown',
-    mascot: 'owl',
-    games: [
-      {
-        id: 'think-odd-one',
-        topicId: 'thinking',
-        title: 'Ai Khác Biệt Nhỉ?',
-        shortDesc: 'Quan sát nhóm mẫu rồi nghiêng đầu chọn bạn KHÔNG cùng nhóm.',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'owl',
-        bg: '#EFEAFF',
-      },
-      {
-        id: 'think-sort-baskets',
-        topicId: 'thinking',
-        title: 'Chọn Đúng Giỏ Phân Loại',
-        shortDesc: 'Đưa hình vẽ về đúng giỏ bên Trái hay bên Phải theo màu sắc, hình dạng hoặc loại.',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'butterfly',
-        bg: '#E8F7FF',
-      },
-      {
-        id: 'think-clue-detective',
-        topicId: 'thinking',
-        title: 'Thám Tử 2 Dấu Hiệu',
-        shortDesc: 'Nghe Cô Trang đọc 2 manh mối (vừa đúng hình vừa đúng màu) rồi chọn bên đúng.',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'diamond',
-        bg: '#FFF3E0',
-      },
-      {
-        id: 'think-shadow-match',
-        topicId: 'thinking',
-        title: 'Ghép Bóng Hình Bí Ẩn',
-        shortDesc: 'Quan sát đường viền hình mẫu và chọn chiếc bóng đen giống hệt.',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'cat',
-        bg: '#FFF0F6',
-      },
-      {
-        id: 'think-logic-pair',
-        topicId: 'thinking',
-        title: 'Cặp Đôi Ăn Ý',
-        shortDesc: 'Tìm bạn đồng hành phù hợp nhất với hình mẫu (ong–hoa, cá–biển, thỏ–cà rốt...).',
-        difficulty: 'Thử thách • 5 tuổi',
-        art: 'unicorn',
-        bg: '#EBFBF2',
-      },
-    ],
-  },
-  {
-    id: 'measurement',
-    title: 'Kích Thước & Đo Lường',
-    shortTitle: 'Kích Thước',
-    subtitle: 'Cao–thấp, dài–ngắn, to–nhỏ, xếp thứ tự, nặng–nhẹ, đầy–vơi & đo khối vuông',
-    color: '#25C27A',
-    softBg: '#ECFCF3',
-    border: '#A7EBC8',
-    icon: 'giraffe_mini',
-    certTheme: 'garden',
-    mascot: 'frog',
-    games: [
-      {
-        id: 'meas-compare',
-        topicId: 'measurement',
-        title: 'So Sánh Cao – Dài – To',
-        shortDesc: 'Quan sát 2 bạn hươu, cây thông, bút chì hay quả bóng và nghiêng đầu chọn đúng.',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'giraffe_mini',
-        bg: '#E6FBF0',
-      },
-      {
-        id: 'meas-order',
-        topicId: 'measurement',
-        title: 'Hàng Nào Xếp Đúng Thứ Tự?',
-        shortDesc: 'So sánh 2 hàng đồ vật xem hàng bên Trái hay bên Phải xếp đúng từ nhỏ đến lớn.',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'castle',
-        bg: '#FFF8DF',
-      },
-      {
-        id: 'meas-blocks',
-        topicId: 'measurement',
-        title: 'Đo Bằng Khối Vuông',
-        shortDesc: 'Đếm số khối vuông khít dưới bút chì rồi nghiêng đầu chọn đáp án chính xác.',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'rocket',
-        bg: '#E7F4FF',
-      },
-      {
-        id: 'meas-heavy-light',
-        topicId: 'measurement',
-        title: 'Nặng Hơn Hay Nhẹ Hơn?',
-        shortDesc: 'Quan sát chiếc bập bênh nghiêng xuống để biết bạn nào nặng hơn – nhẹ hơn.',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'bear',
-        bg: '#FFF2E6',
-      },
-      {
-        id: 'meas-full-empty',
-        topicId: 'measurement',
-        title: 'Cốc Nào Đầy Hơn – Vơi Hơn?',
-        shortDesc: 'So sánh mực nước trong 2 chiếc cốc để nhận biết đầy hơn và vơi hơn.',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'fish',
-        bg: '#E4F7FF',
-      },
-    ],
-  },
-  {
-    id: 'time_daily',
-    title: 'Thời Gian & Sinh Hoạt',
-    shortTitle: 'Thời Gian',
-    subtitle: 'Sáng–Trưa–Chiều–Tối, trước–sau, đồng hồ giờ đúng, ngày–đêm & lịch tuần – bốn mùa',
-    color: '#2E9BFF',
-    softBg: '#ECF6FF',
-    border: '#B3DBFF',
-    icon: 'clock_mini',
-    certTheme: 'star',
-    mascot: 'duck',
-    games: [
-      {
-        id: 'time-day-parts',
-        topicId: 'time_daily',
-        title: 'Một Ngày Của Bé',
-        shortDesc: 'Nghe Cô Trang kể hoạt động rồi nghiêng đầu chọn đúng buổi Sáng, Trưa, Chiều hay Tối.',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'sun',
-        bg: '#E8F5FF',
-      },
-      {
-        id: 'time-sequence',
-        topicId: 'time_daily',
-        title: 'Việc Nào Xảy Ra Trước – Sau?',
-        shortDesc: 'So sánh 2 bức tranh xem chuyện nào diễn ra trước (gieo hạt→hoa nở, trứng→gà con...).',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'rainbow',
-        bg: '#F3EEFF',
-      },
-      {
-        id: 'time-clock-week',
-        topicId: 'time_daily',
-        title: 'Đồng Hồ Giờ Đúng Của Bé',
-        shortDesc: 'Nhìn kim ngắn màu đỏ trên đồng hồ và chọn mấy giờ đúng nhé.',
-        difficulty: 'Vừa • 5 tuổi',
-        art: 'clock_mini',
-        bg: '#FFF4E0',
-      },
-      {
-        id: 'time-day-night',
-        topicId: 'time_daily',
-        title: 'Ngày Nắng Hay Đêm Trăng?',
-        shortDesc: 'Phân biệt hoạt động & bầu trời Ban Ngày với Ban Đêm thật nhanh.',
-        difficulty: 'Dễ • 4 tuổi',
-        art: 'bee',
-        bg: '#FFF9D8',
-      },
-      {
-        id: 'time-week-seasons',
-        topicId: 'time_daily',
-        title: 'Lịch Tuần & Bốn Mùa',
-        shortDesc: 'Ôn Hôm qua – Hôm nay – Ngày mai và khám phá Xuân, Hạ, Thu, Đông.',
-        difficulty: 'Thử thách • 5 tuổi',
-        art: 'rose',
-        bg: '#FFEBF3',
-      },
-    ],
-  },
-  {
-    id: 'patterns',
-    title: 'Quy Luật & Ma Trận',
-    shortTitle: 'Quy Luật & Ma Trận',
-    subtitle: 'Quy luật ABAB, AABB, ABC, Ma trận 2×2, Ma trận 3×3 & Sudoku hình ảnh',
-    color: '#FF5DA2',
-    softBg: '#FFF0F7',
-    border: '#FFC0DC',
-    icon: 'train',
-    certTheme: 'crown',
-    mascot: 'fox',
-    games: [
-      {
-        id: 'pat-train',
-        topicId: 'patterns',
-        title: 'Đoàn Tàu Quy Luật ABAB',
-        shortDesc: 'Quan sát toa tàu lặp xen kẽ ABAB và nghiêng đầu chọn toa dấu hỏi còn thiếu.',
-        difficulty: 'Dễ • 4–5 tuổi',
-        art: 'train',
-        bg: '#FFEBF4',
-      },
-      {
-        id: 'pat-color-chain',
-        topicId: 'patterns',
-        title: 'Chuỗi Quy Luật AABB & ABC',
-        shortDesc: 'Khám phá quy luật lặp 2–2 và lặp 3 hình liên tiếp thật vui mắt.',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'balloon',
-        bg: '#FFF5E0',
-      },
-      {
-        id: 'pat-matrix-2x2',
-        topicId: 'patterns',
-        title: 'Ma Trận 2×2 Kỳ Diệu',
-        shortDesc: 'Gióng hàng ngang (hình dạng) và cột dọc (màu sắc) để chọn ô dấu hỏi đúng.',
-        difficulty: 'Vừa • 4–5 tuổi',
-        art: 'diamond',
-        bg: '#EDE9FF',
-      },
-      {
-        id: 'pat-matrix-3x3',
-        topicId: 'patterns',
-        title: 'Ma Trận 3×3 Siêu Trí Tuệ',
-        shortDesc: 'Hoàn thiện bảng ma trận 3×3 hình dạng × màu sắc như kỳ thi toán nhí.',
-        difficulty: 'Siêu sao • 5 tuổi',
-        art: 'trophy',
-        bg: '#FFF4D8',
-      },
-      {
-        id: 'pat-symmetry',
-        topicId: 'patterns',
-        title: 'Sudoku 3×3 & Gương Đối Xứng',
-        shortDesc: 'Tìm hình còn thiếu trong bảng Sudoku 3×3 để mỗi hàng, mỗi cột đủ 3 bạn.',
-        difficulty: 'Siêu sao • 5 tuổi',
-        art: 'crown',
-        bg: '#E8FAFF',
-      },
-    ],
-  },
+const WORLD_VISUAL_META = {
+  superheroes: { svgIcon: 'hero-flash', mascot: 'capybara', border: '#FFB3C2', shortTitle: 'Siêu Nhân 2026' },
+  numbers: { svgIcon: 'apple', mascot: 'bear', border: '#FFC4C4', shortTitle: 'Số & Lượng 1–10' },
+  split_merge: { svgIcon: 'cupcake', mascot: 'bunny', border: '#FFD89B', shortTitle: 'Tách Gộp & Cộng Trừ' },
+  english_babilala: { svgIcon: 'unicorn', mascot: 'astro-cat', border: '#99DDFF', shortTitle: 'Tiếng Anh Babilala' },
+  colors_world: { svgIcon: 'rainbow', mascot: 'cloud-bunny', border: '#FCD98A', shortTitle: 'Màu Sắc & Thế Giới' },
+  animals_nature: { svgIcon: 'dino', mascot: 'duck', border: '#9BE5C4', shortTitle: 'Động Vật & Thiên Nhiên' },
+  vietnamese_abc: { svgIcon: 'book', mascot: 'owl', border: '#F9B4D4', shortTitle: 'Chữ Cái Tiếng Việt' },
+  thinking: { svgIcon: 'owl', mascot: 'robot', border: '#D5C6FF', shortTitle: 'Toán Tư Duy & Logic' },
+  measurement: { svgIcon: 'giraffe_mini', mascot: 'frog', border: '#A7EBC8', shortTitle: 'Kích Thước & Hình Khối' },
+  time_daily: { svgIcon: 'clock_mini', mascot: 'sun', border: '#B3DBFF', shortTitle: 'Thời Gian & Kỹ Năng' },
+  patterns: { svgIcon: 'train', mascot: 'fox', border: '#FFC0DC', shortTitle: 'Quy Luật & Ma Trận' },
+  eq_memory: { svgIcon: 'heart', mascot: 'cloud-bunny', border: '#C7D2FE', shortTitle: 'Cảm Xúc EQ & Trí Nhớ' },
+};
+
+const GAME_BG_PALETTE = [
+  '#FFEBEB', '#FFF4DE', '#E8F7FF', '#F2EEFF', '#E9FBF2', '#FFF0F7',
+  '#FFF8E0', '#E5F2FF', '#ECFDF5', '#FDF2F8', '#EEF2FF', '#FEF3C7',
 ];
 
-export const ALL_GAMES = TOPICS.flatMap((t) => t.games);
+export const DIFFICULTY_META = {
+  easy: { label: 'Dễ', badge: '🍼 Dễ', color: '#0E7A4B', bg: '#E6FBF0', border: '#9BE5C4' },
+  medium: { label: 'Trung bình', badge: '🌟 Vừa', color: '#1362B2', bg: '#E8F4FF', border: '#A3D2FF' },
+  hard: { label: 'Nâng cao', badge: '👑 Khó', color: '#BE185D', bg: '#FFEAF3', border: '#FBB6CE' },
+};
+
+export const STAGES = GAMES_CATALOG.stages;
+
+const _gamesByTopic = new Map();
+export const ALL_GAMES = GAMES_CATALOG.games.map((g, idx) => {
+  const diffMeta = DIFFICULTY_META[g.difficulty] || DIFFICULTY_META.easy;
+  const ageText = g.minAge === g.maxAge ? `${g.minAge} tuổi` : `${g.minAge}–${g.maxAge} tuổi`;
+  const enriched = {
+    ...g,
+    art: g.hero || 'star_gold',
+    bg: GAME_BG_PALETTE[idx % GAME_BG_PALETTE.length],
+    difficultyKey: g.difficulty || 'easy',
+    difficulty: `${diffMeta.label} • ${ageText}`,
+    difficultyBadge: diffMeta.badge,
+    difficultyColor: diffMeta.color,
+    difficultyBg: diffMeta.bg,
+    ageLabel: ageText,
+  };
+  if (!_gamesByTopic.has(enriched.topicId)) {
+    _gamesByTopic.set(enriched.topicId, []);
+  }
+  _gamesByTopic.get(enriched.topicId).push(enriched);
+  return enriched;
+});
+
+export const TOPICS = GAMES_CATALOG.worlds.map((w) => {
+  const meta = WORLD_VISUAL_META[w.id] || {
+    svgIcon: 'star_gold',
+    mascot: 'bear',
+    border: '#D5E4FA',
+    shortTitle: w.title,
+  };
+  return {
+    ...w,
+    shortTitle: meta.shortTitle,
+    softBg: w.bg,
+    border: meta.border,
+    emoji: w.icon,
+    icon: meta.svgIcon,
+    mascot: meta.mascot,
+    certTheme: w.theme || 'rose',
+    games: _gamesByTopic.get(w.id) || [],
+  };
+});
 
 export function getTopicById(topicId) {
   return TOPICS.find((t) => t.id === topicId) || TOPICS[0];
@@ -449,6 +181,10 @@ export function getTopicById(topicId) {
 
 export function getGameById(gameId) {
   return ALL_GAMES.find((g) => g.id === gameId) || null;
+}
+
+export function getStageById(stageId) {
+  return STAGES.find((s) => s.id === Number(stageId)) || null;
 }
 
 export function getStickerById(stickerId) {
@@ -463,9 +199,10 @@ export function formatDateVN(isoStr) {
   if (!isoStr) return '';
   try {
     const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return String(isoStr).slice(0, 10);
     return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
   } catch {
-    return isoStr.slice(0, 10);
+    return String(isoStr).slice(0, 10);
   }
 }
 

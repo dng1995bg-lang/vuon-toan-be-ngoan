@@ -61,8 +61,8 @@ export function buildTwoChoice(correctItem, wrongItem) {
   };
 }
 
-const DWELL_MS = 750;
-const CENTER_COOLDOWN_MS = 450;
+const DWELL_MS = 850;
+const CENTER_COOLDOWN_MS = 480;
 const ROUND_UNLOCK_MS = 650;
 const IDLE_FIRST_MS = 16000;
 const IDLE_SECOND_MS = 30000;
@@ -278,22 +278,21 @@ export class GameSessionRunner {
             <div class="tilt-camera-hub">
               <div class="camera-oval-frame" id="camera-oval">
                 <video id="tilt-video" class="camera-video-mirror ${cameraTilt.flipLR ? 'is-unflipped' : ''}" autoplay muted playsinline></video>
-                <canvas id="camera-overlay" class="camera-overlay-canvas" width="180" height="180" aria-hidden="true"></canvas>
-                <svg class="camera-guide-ring" viewBox="0 0 180 180" aria-hidden="true">
-                  <circle cx="90" cy="90" r="84" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="6"/>
-                  <circle id="camera-dwell-circle" cx="90" cy="90" r="84" fill="none" stroke="#25C27A" stroke-width="7"
-                    stroke-linecap="round" stroke-dasharray="528" stroke-dashoffset="528"
-                    transform="rotate(-90 90 90)"/>
+                <canvas id="camera-overlay" class="camera-overlay-canvas" width="264" height="198" aria-hidden="true"></canvas>
+                <svg class="camera-guide-ring" viewBox="0 0 264 198" preserveAspectRatio="none" aria-hidden="true">
+                  <rect x="4" y="4" width="256" height="190" rx="28" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="6"/>
+                  <rect id="camera-dwell-circle" x="4" y="4" width="256" height="190" rx="28" fill="none" stroke="#25C27A" stroke-width="7"
+                    stroke-linecap="round" stroke-dasharray="860" stroke-dashoffset="860"/>
                 </svg>
               </div>
-              <div class="tilt-meter-track" id="tilt-meter-track" title="Thước đo hướng đầu (Trái - Giữa - Phải)">
+              <div class="tilt-meter-track" id="tilt-meter-track" title="Thước đo góc nghiêng đầu (Trái - Vùng an toàn Giữa - Phải)">
                 <div class="tilt-meter-zone left" id="tilt-zone-left"></div>
                 <div class="tilt-meter-zone right" id="tilt-zone-right"></div>
                 <div class="tilt-meter-center"></div>
                 <div class="tilt-meter-dot" id="tilt-meter-dot"></div>
               </div>
               <div class="camera-status-pill" id="camera-status-pill">
-                ${this.cameraDesired ? '📷 Đang mở camera...' : '⌨️ Chế độ phím ← / →'}
+                ${this.cameraDesired ? '📷 Đang mở camera...' : '⌨️ Chế độ Chạm / Phím ← →'}
               </div>
             </div>
 
@@ -308,12 +307,14 @@ export class GameSessionRunner {
           <div id="game-feedback" class="feedback-banner" aria-live="polite"></div>
 
           <div class="tilt-parent-bar">
-            <span>🔒 Bé chỉ cần <strong>nghiêng, quay hoặc đưa đầu Trái ⬅️ / Phải ➡️</strong> • Dự phòng: phím <strong>← / →</strong> hoặc chạm thẻ.</span>
+            <span>🔒 Bé nghiêng tai sang <strong>TRÁI ⬅️ / PHẢI ➡️</strong> để chọn (chống nhầm khi ngoái đầu) • Dự phòng: chạm thẻ / phím <strong>← →</strong>.</span>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" id="btn-recalibrate" title="Giữ đầu thẳng rồi bấm để đặt lại tâm giữa ngay">⚖️ Căn giữa đầu</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-sensitivity" title="Đổi độ nhạy nghiêng đầu">🎚️ ${cameraTilt.sensitivity === 'high' ? 'Rất nhạy' : 'Nhạy vừa'}</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-recalibrate" title="Giữ đầu thẳng rồi bấm để đặt lại tâm giữa ngay">⚖️ Căn giữa</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-aim-mode" title="Chọn chế độ chống nhầm xoay mặt">🎯 ${cameraTilt.aimMode === 'tilt' ? 'Nghiêng chuẩn' : 'Nghiêng+Xoay'}</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-sensitivity" title="Đổi độ nhạy nghiêng đầu">🎚️ ${cameraTilt.getSensitivityLabel()}</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-flip-cam" title="Đảo chiều Trái/Phải nếu camera bị ngược">🔄 Đảo Trái/Phải</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-cam">📷 Bật/Tắt Camera</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-bgm" title="Bật/tắt nhạc nền thiếu nhi vui nhộn">${sound.bgmEnabled ? '🎵 Nhạc: Bật' : '🔇 Nhạc: Tắt'}</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-toggle-cam">📷 Camera</button>
               <button type="button" class="btn btn-sun btn-sm" id="btn-hint-prompt">💡 Gợi ý</button>
               <button type="button" class="btn btn-ghost btn-sm" id="game-back-btn">← Thoát</button>
             </div>
@@ -378,16 +379,30 @@ export class GameSessionRunner {
       }
     });
 
-    this.container.querySelector('#btn-sensitivity').addEventListener('click', (e) => {
+    this.container.querySelector('#btn-aim-mode').addEventListener('click', (e) => {
       sound.playTap();
-      const level = cameraTilt.toggleSensitivity();
-      e.currentTarget.textContent = `🎚️ ${level === 'high' ? 'Rất nhạy' : 'Nhạy vừa'}`;
+      const mode = cameraTilt.toggleAimMode();
+      e.currentTarget.textContent = `🎯 ${mode === 'tilt' ? 'Nghiêng chuẩn' : 'Nghiêng+Xoay'}`;
       this._setFeedback(
-        level === 'high'
-          ? '⚡ Đã bật chế độ Rất nhạy — chỉ cần nghiêng hoặc quay đầu nhẹ là chọn được ngay!'
-          : '🎚️ Đã chuyển về chế độ Nhạy vừa — ổn định cho bé.',
+        mode === 'tilt'
+          ? '🎯 Đã bật Nghiêng đầu chuẩn — bé ngoái nhìn bố mẹ sẽ KHÔNG bị chọn nhầm!'
+          : '🎯 Đã bật Nghiêng + Xoay đầu tự do — xoay mặt hay nghiêng đầu đều chọn được!',
         'hint'
       );
+    });
+
+    this.container.querySelector('#btn-sensitivity').addEventListener('click', (e) => {
+      sound.playTap();
+      cameraTilt.cycleSensitivity();
+      const label = cameraTilt.getSensitivityLabel();
+      e.currentTarget.textContent = `🎚️ ${label}`;
+      this._setFeedback(`🎚️ Độ nhạy camera: ${label}`, 'hint');
+    });
+
+    this.container.querySelector('#btn-toggle-bgm').addEventListener('click', (e) => {
+      sound.playTap();
+      const on = sound.toggleBgm();
+      e.currentTarget.textContent = on ? '🎵 Nhạc: Bật' : '🔇 Nhạc: Tắt';
     });
 
     this.container.querySelector('#btn-flip-cam').addEventListener('click', () => {
@@ -535,7 +550,7 @@ export class GameSessionRunner {
     if (rCard) rCard.classList.remove('is-leaning', 'is-aiming');
     if (lBar) lBar.style.width = '0%';
     if (rBar) rBar.style.width = '0%';
-    if (ring) ring.style.strokeDashoffset = '528';
+    if (ring) ring.style.strokeDashoffset = '860';
   }
 
   async _startRound() {
@@ -663,7 +678,7 @@ export class GameSessionRunner {
     }
   }
 
-  _onCameraLean({ normalized, thresholdNorm = 0.4, side, faceFound, calibrating = false, overlay = null }) {
+  _onCameraLean({ normalized, thresholdNorm = 0.45, side, faceFound, calibrating = false, yawSpike = false, overlay = null }) {
     if (this.destroyed) return;
     const now = performance.now();
     const dt = Math.min(120, Math.max(0, now - this.lastLeanTick));
@@ -701,10 +716,11 @@ export class GameSessionRunner {
     }
 
     if (faceFound) {
-      if (side === 'left') this._updateCameraPill('⬅️ Đang chọn BÊN TRÁI', 'left');
+      if (yawSpike) this._updateCameraPill('👀 Bé nhìn thẳng rồi nghiêng tai nhé!', 'warn');
+      else if (side === 'left') this._updateCameraPill('⬅️ Đang chọn BÊN TRÁI', 'left');
       else if (side === 'right') this._updateCameraPill('Đang chọn BÊN PHẢI ➡️', 'right');
       else if (this.phase === 'cooldown' && this.waitingCenterThen) this._updateCameraPill('🟢 Đang về giữa...', 'ok');
-      else this._updateCameraPill('🟢 Ở giữa — Nghiêng Trái / Phải', 'ok');
+      else this._updateCameraPill('🟢 Ở giữa — Nghiêng tai Trái / Phải', 'ok');
     }
 
     // Center-return cooldown after an answer before advancing (requires real visible face in center!)
@@ -784,7 +800,7 @@ export class GameSessionRunner {
     if (rBar) rBar.style.width = this.dwellSide === 'right' ? `${(ratio * 100).toFixed(1)}%` : '0%';
     if (ring) {
       ring.style.stroke = this.dwellSide === 'right' ? '#FF5DA2' : '#2E9BFF';
-      ring.style.strokeDashoffset = String(Math.round(528 * (1 - ratio)));
+      ring.style.strokeDashoffset = String(Math.round(860 * (1 - ratio)));
     }
 
     if (this.dwellMs >= DWELL_MS && this.dwellSide) {

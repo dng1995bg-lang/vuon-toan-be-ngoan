@@ -24,7 +24,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
-from db import Database, MAX_SQLITE_INT
+from db import Database, MAX_SQLITE_INT, VALID_AGES
 from vbee_tts import VbeeTTSService
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -320,7 +320,18 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/health":
-            self._send_json({"ok": True, "app": "Vườn Toán Bé Ngoan", "version": "3.1"})
+            self._send_json({"ok": True, "app": "Cô Trang Kids", "version": "4.0"})
+            return
+
+        if path == "/api/admin/users":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên (Cô Trang) mới có quyền truy cập mục này."}, status=403)
+                return
+            self._send_json(self.server.db.admin_list_users())
             return
 
         if path == "/api/tts/status":
@@ -383,8 +394,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"error": err[1]}, status=err[0])
                 return
             child_age = _parse_int(body.get("child_age"), default=4)
-            if child_age not in (4, 5):
-                self._send_json({"error": "Độ tuổi của bé phải là 4 hoặc 5 tuổi."}, status=400)
+            if child_age not in VALID_AGES:
+                self._send_json({"error": "Độ tuổi của bé phải từ 2 đến 6 tuổi."}, status=400)
                 return
             user, rerr = self.server.db.register_user(
                 email=body.get("email"),
@@ -393,14 +404,21 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 role=body.get("role", "parent"),
                 first_child_name=body.get("child_name"),
                 first_child_age=child_age,
-                first_child_avatar=body.get("child_avatar", "bear"),
+                first_child_avatar=body.get("child_avatar", "capybara"),
+                phone=body.get("phone", ""),
+                auto_approve=False,
             )
             if rerr or not user:
                 self._send_json({"error": rerr or "Không thể đăng ký."}, status=400)
                 return
-            token = self.server.db.create_session(user["id"])
-            children = self.server.db.list_children(user["id"])
-            self._send_json({"user": user, "children": children}, status=201, set_cookie=token)
+            self._send_json(
+                {
+                    "pending_approval": True,
+                    "message": "Đăng ký thành công! Tài khoản đã gửi tới Cô Trang (Quản trị viên). Sau khi Cô duyệt và cấp thời hạn học, bạn có thể đăng nhập ngay nhé!",
+                    "user": user,
+                },
+                status=201,
+            )
             return
 
         if path == "/api/auth/login":
@@ -411,9 +429,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if err:
                 self._send_json({"error": err[1]}, status=err[0])
                 return
-            user = self.server.db.authenticate_user(body.get("email"), body.get("password"))
+            user, auth_code, auth_msg = self.server.db.authenticate_user_detailed(body.get("email"), body.get("password"))
             if not user:
-                self._send_json({"error": "Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại."}, status=401)
+                status_code = 403 if auth_code in ("pending", "expired", "suspended") else 401
+                self._send_json({"error": auth_msg or "Email hoặc mật khẩu chưa đúng.", "code": auth_code or "invalid"}, status=status_code)
                 return
             token = self.server.db.create_session(user["id"])
             children = self.server.db.list_children(user["id"])
@@ -438,8 +457,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"error": err[1]}, status=err[0])
                 return
             age = _parse_int(body.get("age"), default=4)
-            if age not in (4, 5):
-                self._send_json({"error": "Độ tuổi của bé phải là 4 hoặc 5."}, status=400)
+            if age not in VALID_AGES:
+                self._send_json({"error": "Độ tuổi của bé phải từ 2 đến 6 tuổi."}, status=400)
                 return
             child, cerr = self.server.db.create_child(
                 user_id=user["id"],
@@ -595,6 +614,39 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(audio_bytes)
             return
 
+        m_admin = re.fullmatch(r"/api/admin/users/(\d+)/access", path)
+        if m_admin:
+            uid = _valid_id(m_admin.group(1))
+            if uid is None:
+                self._send_json({"error": "Mã tài khoản không hợp lệ."}, status=400)
+                return
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền duyệt tài khoản."}, status=403)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            custom_days = _parse_int(body.get("custom_days")) if body.get("custom_days") is not None else None
+            updated, aerr = self.server.db.admin_update_user_access(
+                admin_id=user["id"],
+                target_user_id=uid,
+                action=str(body.get("action") or ""),
+                plan=str(body.get("plan") or "") if body.get("plan") is not None else None,
+                custom_days=custom_days,
+                custom_date=str(body.get("custom_date") or "") if body.get("custom_date") is not None else None,
+                note=body.get("note") if isinstance(body.get("note"), str) else None,
+            )
+            if aerr or not updated:
+                self._send_json({"error": aerr or "Không thể cập nhật quyền truy cập."}, status=400)
+                return
+            self._send_json({"user": updated, **self.server.db.admin_list_users()})
+            return
+
         self._send_json({"error": "API endpoint không tồn tại."}, status=404)
 
     def do_PUT(self) -> None:
@@ -619,8 +671,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             age_val = None
             if "age" in body and body["age"] is not None:
                 age_val = _parse_int(body["age"])
-                if age_val not in (4, 5):
-                    self._send_json({"error": "Độ tuổi bé phải là 4 hoặc 5."}, status=400)
+                if age_val not in VALID_AGES:
+                    self._send_json({"error": "Độ tuổi bé phải từ 2 đến 6 tuổi."}, status=400)
                     return
             child, uerr = self.server.db.update_child(
                 user_id=user["id"],
@@ -684,6 +736,22 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"error": derr or "Không thể xóa hồ sơ bé."}, status=400)
                 return
             self._send_json({"ok": True, "children": self.server.db.list_children(user["id"])})
+            return
+
+        m_admin_del = re.fullmatch(r"/api/admin/users/(\d+)", path)
+        if m_admin_del:
+            uid = _valid_id(m_admin_del.group(1))
+            if uid is None:
+                self._send_json({"error": "Mã tài khoản không hợp lệ."}, status=400)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền xóa tài khoản."}, status=403)
+                return
+            ok, derr = self.server.db.admin_delete_user(user["id"], uid)
+            if not ok:
+                self._send_json({"error": derr or "Không thể xóa tài khoản."}, status=400)
+                return
+            self._send_json({"ok": True, **self.server.db.admin_list_users()})
             return
 
         self._send_json({"error": "API endpoint không tồn tại."}, status=404)

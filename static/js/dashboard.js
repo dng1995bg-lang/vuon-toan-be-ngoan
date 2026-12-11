@@ -56,11 +56,12 @@ export function renderParentDashboard(container, state, callbacks) {
       <div class="section-head">
         <div>
           <span class="pill pill-plum" style="margin-bottom:8px;">
-            ${user.role === 'teacher' ? '👩‍🏫 Tài khoản Giáo Viên Mầm Non' : '👨‍👩‍👧 Tài khoản Phụ Huynh'}
+            ${user.role === 'admin' ? '👑 Quản Trị Viên • Cô Trang Kids' : user.role === 'teacher' ? '👩‍🏫 Tài khoản Giáo Viên Mầm Non' : '👨‍👩‍👧 Tài khoản Phụ Huynh'}
           </span>
           <h1>Góc Phụ Huynh &amp; Giáo Viên</h1>
           <p style="color:var(--ink-500);margin-top:4px;">
-            Theo dõi năng lực toán 4–5 tuổi, trao Phiếu Bé Ngoan và quản lý hồ sơ các bé.
+            Theo dõi lộ trình toàn diện 2–5 tuổi (112 trò chơi • 12 thế giới), trao Phiếu Bé Ngoan &amp; quản lý hồ sơ các bé.
+            ${user.access_expires_at ? ` • <strong>Hạn sử dụng đến ${formatDateVN(user.access_expires_at)}</strong>` : ''}
           </p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -103,9 +104,9 @@ export function renderParentDashboard(container, state, callbacks) {
       </div>
 
       <div class="dash-two-col">
-        <!-- 6-Topic Mastery Analytics -->
+        <!-- 12-World Mastery Analytics -->
         <div class="panel-card">
-          <h3>📊 Năng Lực 6 Nhóm Kỹ Năng — ${escapeHtml(activeChild.name)}</h3>
+          <h3>📊 Năng Lực 12 Thế Giới Học Tập — ${escapeHtml(activeChild.name)}</h3>
           ${topicStats
             .map(
               (st) => `
@@ -322,7 +323,7 @@ export function renderParentDashboard(container, state, callbacks) {
 export function openChildFormModal(existingChild, callbacks) {
   const modalRoot = document.getElementById('modal-root');
   if (!modalRoot) return;
-  let selectedAvatar = existingChild?.avatar || 'bear';
+  let selectedAvatar = existingChild?.avatar || 'hero-flash';
 
   const close = () => {
     modalRoot.innerHTML = '';
@@ -340,19 +341,21 @@ export function openChildFormModal(existingChild, callbacks) {
           </div>
           <div class="form-row-2">
             <div class="form-group">
-              <label for="cf-age">Độ tuổi mầm non</label>
+              <label for="cf-age">Độ tuổi của bé (2–5 tuổi)</label>
               <select id="cf-age" class="form-control">
+                <option value="2" ${existingChild?.age === 2 ? 'selected' : ''}>2 tuổi (Nhà Trẻ • Dễ)</option>
+                <option value="3" ${existingChild?.age === 3 ? 'selected' : ''}>3 tuổi (Lớp Mầm)</option>
                 <option value="4" ${(!existingChild || existingChild.age === 4) ? 'selected' : ''}>4 tuổi (Lớp Chồi)</option>
-                <option value="5" ${existingChild?.age === 5 ? 'selected' : ''}>5 tuổi (Lớp Lá)</option>
+                <option value="5" ${existingChild?.age === 5 ? 'selected' : ''}>5 tuổi (Lớp Lá • Tiền Tiểu Học)</option>
               </select>
             </div>
             <div class="form-group">
               <label for="cf-class">Tên lớp / Nhóm</label>
-              <input id="cf-class" class="form-control" type="text" maxlength="50" value="${escapeHtml(existingChild?.class_name || 'Lớp Chồi (4-5 tuổi)')}" />
+              <input id="cf-class" class="form-control" type="text" maxlength="50" value="${escapeHtml(existingChild?.class_name || 'Lớp Chồi (4 tuổi)')}" />
             </div>
           </div>
           <div class="form-group">
-            <label>Chọn bạn thú đồng hành (Avatar)</label>
+            <label>Chọn Siêu Nhân / Bạn Thú 2026 đồng hành (Avatar)</label>
             <div class="avatar-picker">
               ${AVATARS.map(
                 (av) => `
@@ -406,7 +409,7 @@ export function openChildFormModal(existingChild, callbacks) {
         callbacks.showToast(`Đã cập nhật hồ sơ ${payload.name}!`, 'success');
       } else {
         const res = await api.createChild(payload);
-        callbacks.showToast(`Chào mừng ${payload.name} đến với Vườn Toán!`, 'success');
+        callbacks.showToast(`Chào mừng ${payload.name} đến với Cô Trang Kids!`, 'success');
         if (res.child) callbacks.setActiveChildId(res.child.id);
       }
       close();

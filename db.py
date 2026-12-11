@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import sqlite3
@@ -17,10 +18,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DB_PATH = BASE_DIR / "data" / "vuontoan.db"
+GAMES_CATALOG_PATH = BASE_DIR / "static" / "data" / "games_catalog.json"
 
 SESSION_TTL_DAYS = 14
 PBKDF2_ITERATIONS = 180_000
 MAX_SQLITE_INT = (1 << 63) - 1
+VALID_AGES = (2, 3, 4, 5, 6)
 
 ALL_STICKER_IDS = [
     "stk-apple", "stk-bunny", "stk-star", "stk-rose",
@@ -31,18 +34,56 @@ ALL_STICKER_IDS = [
     "stk-trophy", "stk-unicorn", "stk-castle", "stk-diamond",
 ]
 
-VALID_AVATARS = {"bear", "bunny", "cat", "fox", "owl", "frog", "duck", "bee"}
+VALID_AVATARS = {
+    "bear", "bunny", "cat", "fox", "owl", "frog", "duck", "bee",
+    "hero-flash", "hero-ice", "hero-astro", "hero-eco",
+    "capybara", "cloud-bunny", "astro-cat", "dino", "unicorn", "robot",
+}
 VALID_CERT_THEMES = {"rose", "star", "crown", "garden"}
 
-VALID_GAMES_BY_TOPIC: Dict[str, set] = {
-    "numbers": {"num-count-garden", "num-fill-jar", "num-compare", "num-find-group", "num-more-less-one"},
-    "split_merge": {"sm-share-cakes", "sm-magic-merge", "sm-number-house", "sm-five-fingers", "sm-hidden-box"},
-    "thinking": {"think-odd-one", "think-sort-baskets", "think-clue-detective", "think-shadow-match", "think-logic-pair"},
-    "measurement": {"meas-compare", "meas-order", "meas-blocks", "meas-heavy-light", "meas-full-empty"},
-    "time_daily": {"time-day-parts", "time-sequence", "time-clock-week", "time-day-night", "time-week-seasons"},
-    "patterns": {"pat-train", "pat-color-chain", "pat-matrix-2x2", "pat-matrix-3x3", "pat-symmetry"},
-}
+
+def _load_catalog_validation() -> Tuple[Dict[str, set], Dict[str, str]]:
+    games_map: Dict[str, set] = {}
+    theme_map: Dict[str, str] = {}
+    if GAMES_CATALOG_PATH.exists():
+        try:
+            raw = json.loads(GAMES_CATALOG_PATH.read_text(encoding="utf-8"))
+            for w in raw.get("worlds", []):
+                wid = w.get("id")
+                if wid:
+                    games_map.setdefault(wid, set())
+                    theme_map[wid] = w.get("theme", "rose")
+            for g in raw.get("games", []):
+                tid = g.get("topicId")
+                gid = g.get("id")
+                if tid and gid:
+                    games_map.setdefault(tid, set()).add(gid)
+        except Exception:
+            pass
+    if not games_map:
+        games_map = {
+            "numbers": {"num-count-garden", "num-fill-jar", "num-compare", "num-find-group", "num-more-less-one"},
+            "split_merge": {"sm-share-cakes", "sm-magic-merge", "sm-number-house", "sm-five-fingers", "sm-hidden-box"},
+            "thinking": {"think-odd-one", "think-sort-baskets", "think-clue-detective", "think-shadow-match", "think-logic-pair"},
+            "measurement": {"meas-compare", "meas-order", "meas-blocks", "meas-heavy-light", "meas-full-empty"},
+            "time_daily": {"time-day-parts", "time-sequence", "time-clock-week", "time-day-night", "time-week-seasons"},
+            "patterns": {"pat-train", "pat-color-chain", "pat-matrix-2x2", "pat-matrix-3x3", "pat-symmetry"},
+        }
+    return games_map, theme_map
+
+
+VALID_GAMES_BY_TOPIC, WORLD_THEME_MAP = _load_catalog_validation()
 VALID_TOPIC_IDS = set(VALID_GAMES_BY_TOPIC.keys()) | {"custom"}
+
+
+def default_class_for_age(age: int) -> str:
+    if age <= 2:
+        return "Lớp Nhà Trẻ (2-3 tuổi)"
+    if age == 3:
+        return "Lớp Mầm (3-4 tuổi)"
+    if age == 4:
+        return "Lớp Chồi (4-5 tuổi)"
+    return "Lớp Lá (5 tuổi)"
 
 
 def utc_now_iso() -> str:
@@ -91,10 +132,11 @@ class Database:
         self.db_path = Path(db_path) if db_path else DEFAULT_DB_PATH
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
+        self._ensure_admin_account()
         should_seed = (
             seed_demo
             if seed_demo is not None
-            else os.environ.get("SEED_DEMO_ACCOUNTS", "1") != "0"
+            else os.environ.get("SEED_DEMO_ACCOUNTS", "0") == "1"
         )
         if should_seed:
             self._seed_demo_data()
@@ -121,7 +163,13 @@ class Database:
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         email TEXT UNIQUE NOT NULL,
                         full_name TEXT NOT NULL,
-                        role TEXT NOT NULL DEFAULT 'parent' CHECK(role IN ('parent', 'teacher')),
+                        phone TEXT NOT NULL DEFAULT '',
+                        role TEXT NOT NULL DEFAULT 'parent' CHECK(role IN ('admin', 'parent', 'teacher')),
+                        approval_status TEXT NOT NULL DEFAULT 'pending' CHECK(approval_status IN ('pending', 'approved', 'rejected', 'suspended')),
+                        access_expires_at TEXT,
+                        approved_by INTEGER,
+                        approved_at TEXT,
+                        admin_note TEXT NOT NULL DEFAULT '',
                         password_hash TEXT NOT NULL,
                         created_at TEXT NOT NULL
                     );
@@ -137,9 +185,9 @@ class Database:
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                         name TEXT NOT NULL,
-                        age INTEGER NOT NULL DEFAULT 4 CHECK(age IN (4, 5)),
+                        age INTEGER NOT NULL DEFAULT 4 CHECK(age BETWEEN 2 AND 6),
                         class_name TEXT NOT NULL DEFAULT 'Lớp Chồi (4-5 tuổi)',
-                        avatar TEXT NOT NULL DEFAULT 'bear',
+                        avatar TEXT NOT NULL DEFAULT 'capybara',
                         stars INTEGER NOT NULL DEFAULT 0,
                         streak_days INTEGER NOT NULL DEFAULT 1,
                         last_played_date TEXT,
@@ -214,6 +262,100 @@ class Database:
                 conn.execute(
                     "CREATE UNIQUE INDEX IF NOT EXISTS idx_history_child_play ON play_history(child_id, play_id) WHERE play_id IS NOT NULL"
                 )
+            # Safe schema upgrade for v3 -> v4 (users approval/admin role & children age 2..6 CHECK)
+            u_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            c_sql_row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='children'").fetchone()
+            c_sql = (c_sql_row["sql"] if c_sql_row else "") or ""
+            if "approval_status" not in u_cols or "IN (4, 5)" in c_sql:
+                conn.execute("PRAGMA foreign_keys = OFF")
+                try:
+                    with conn:
+                        if "approval_status" not in u_cols:
+                            conn.executescript(
+                                """
+                                CREATE TABLE users_v4 (
+                                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                    email TEXT UNIQUE NOT NULL,
+                                    full_name TEXT NOT NULL,
+                                    phone TEXT NOT NULL DEFAULT '',
+                                    role TEXT NOT NULL DEFAULT 'parent' CHECK(role IN ('admin', 'parent', 'teacher')),
+                                    approval_status TEXT NOT NULL DEFAULT 'pending' CHECK(approval_status IN ('pending', 'approved', 'rejected', 'suspended')),
+                                    access_expires_at TEXT,
+                                    approved_by INTEGER,
+                                    approved_at TEXT,
+                                    admin_note TEXT NOT NULL DEFAULT '',
+                                    password_hash TEXT NOT NULL,
+                                    created_at TEXT NOT NULL
+                                );
+                                INSERT INTO users_v4 (id, email, full_name, phone, role, approval_status, password_hash, created_at)
+                                SELECT id, email, full_name, '', role, 'approved', password_hash, created_at FROM users;
+                                DROP TABLE users;
+                                ALTER TABLE users_v4 RENAME TO users;
+                                """
+                            )
+                        if "IN (4, 5)" in c_sql:
+                            conn.executescript(
+                                """
+                                CREATE TABLE children_v4 (
+                                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                                    name TEXT NOT NULL,
+                                    age INTEGER NOT NULL DEFAULT 4 CHECK(age BETWEEN 2 AND 6),
+                                    class_name TEXT NOT NULL DEFAULT 'Lớp Chồi (4-5 tuổi)',
+                                    avatar TEXT NOT NULL DEFAULT 'capybara',
+                                    stars INTEGER NOT NULL DEFAULT 0,
+                                    streak_days INTEGER NOT NULL DEFAULT 1,
+                                    last_played_date TEXT,
+                                    created_at TEXT NOT NULL
+                                );
+                                INSERT INTO children_v4 (id, user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
+                                SELECT id, user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at FROM children;
+                                DROP TABLE children;
+                                ALTER TABLE children_v4 RENAME TO children;
+                                CREATE INDEX IF NOT EXISTS idx_children_user ON children(user_id);
+                                """
+                            )
+                finally:
+                    conn.execute("PRAGMA foreign_keys = ON")
+        finally:
+            conn.close()
+
+    def _ensure_admin_account(self) -> None:
+        """Always ensure the Cô Trang Kids admin account exists (password via ADMIN_PASSWORD env or default)."""
+        admin_email = clean_str(os.environ.get("ADMIN_EMAIL", "admin@cotrangkids.vn"), 120).lower()
+        admin_pw = os.environ.get("ADMIN_PASSWORD", "CoTrang@2026")
+        admin_name = clean_str(os.environ.get("ADMIN_NAME", "Cô Trang (Quản trị)"), 80)
+        now = utc_now_iso()
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT id, role FROM users WHERE email = ?", (admin_email,)).fetchone()
+            if row:
+                conn.execute(
+                    "UPDATE users SET role = 'admin', approval_status = 'approved', access_expires_at = NULL WHERE id = ?",
+                    (row["id"],),
+                )
+            else:
+                cur = conn.execute(
+                    """INSERT INTO users (email, full_name, phone, role, approval_status, access_expires_at, approved_at, password_hash, created_at)
+                       VALUES (?, ?, '', 'admin', 'approved', NULL, ?, ?, ?)""",
+                    (admin_email, admin_name, now, hash_password(admin_pw), now),
+                )
+                aid = cur.lastrowid
+                cid = conn.execute(
+                    """INSERT INTO children (user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
+                       VALUES (?, ?, ?, ?, ?, 80, 5, ?, ?)""",
+                    (aid, "Bé Bông", 4, "Lớp Chồi (4-5 tuổi)", "cloud-bunny", today_local_str(), now),
+                ).lastrowid
+                for stk in ALL_STICKER_IDS[:6]:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO unlocked_stickers (child_id, sticker_id, unlocked_at) VALUES (?, ?, ?)",
+                        (cid, stk, now),
+                    )
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
         finally:
             conn.close()
 
@@ -221,7 +363,7 @@ class Database:
         conn = self.connect(immediate=True)
         try:
             conn.execute("BEGIN IMMEDIATE")
-            existing = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+            existing = conn.execute("SELECT COUNT(*) AS c FROM users WHERE email = 'phuhuynh@vuontoan.vn'").fetchone()["c"]
             if existing > 0:
                 conn.execute("COMMIT")
                 return
@@ -230,10 +372,10 @@ class Database:
             today = today_local_str()
             yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
 
-            # 1. Demo Parent Account
+            # 1. Demo Parent Account (only when SEED_DEMO_ACCOUNTS=1 / unit tests)
             cur = conn.execute(
-                "INSERT INTO users (email, full_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
-                ("phuhuynh@vuontoan.vn", "Mẹ Minh Anh", "parent", hash_password("123456"), now),
+                "INSERT INTO users (email, full_name, role, approval_status, approved_at, password_hash, created_at) VALUES (?, ?, ?, 'approved', ?, ?, ?)",
+                ("phuhuynh@vuontoan.vn", "Mẹ Minh Anh", "parent", now, hash_password("123456"), now),
             )
             parent_id = cur.lastrowid
 
@@ -358,8 +500,8 @@ class Database:
 
             # 2. Demo Teacher Account
             tcur = conn.execute(
-                "INSERT INTO users (email, full_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
-                ("giaovien@vuontoan.vn", "Cô Lan Hương", "teacher", hash_password("123456"), now),
+                "INSERT INTO users (email, full_name, role, approval_status, approved_at, password_hash, created_at) VALUES (?, ?, ?, 'approved', ?, ?, ?)",
+                ("giaovien@vuontoan.vn", "Cô Trang", "teacher", now, hash_password("123456"), now),
             )
             teacher_id = tcur.lastrowid
 
@@ -395,10 +537,13 @@ class Database:
         role: Any = "parent",
         first_child_name: Any = None,
         first_child_age: int = 4,
-        first_child_avatar: Any = "bear",
+        first_child_avatar: Any = "capybara",
+        phone: Any = "",
+        auto_approve: bool = False,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         email_clean = clean_str(email, 120).lower()
         name_clean = clean_str(full_name, 80)
+        phone_clean = clean_str(phone, 30)
         if not email_clean or "@" not in email_clean or "." not in email_clean.split("@")[-1]:
             return None, "Email không hợp lệ. Vui lòng nhập đúng định dạng email."
         if len(name_clean) < 2:
@@ -407,19 +552,22 @@ class Database:
             return None, "Mật khẩu cần từ 6 đến 100 ký tự."
         if role not in ("parent", "teacher"):
             role = "parent"
-        if first_child_age not in (4, 5):
+        if first_child_age not in VALID_AGES:
             first_child_age = 4
         if first_child_avatar not in VALID_AVATARS:
-            first_child_avatar = "bear"
+            first_child_avatar = "capybara"
 
         child_name = clean_str(first_child_name, 40) or "Bé Yêu"
         now = utc_now_iso()
+        status_val = "approved" if auto_approve else "pending"
+        approved_at = now if auto_approve else None
         conn = self.connect(immediate=True)
         try:
             conn.execute("BEGIN IMMEDIATE")
             cur = conn.execute(
-                "INSERT INTO users (email, full_name, role, password_hash, created_at) VALUES (?, ?, ?, ?, ?)",
-                (email_clean, name_clean, role, hash_password(password), now),
+                """INSERT INTO users (email, full_name, phone, role, approval_status, approved_at, password_hash, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (email_clean, name_clean, phone_clean, role, status_val, approved_at, hash_password(password), now),
             )
             user_id = cur.lastrowid
 
@@ -430,7 +578,7 @@ class Database:
                     user_id,
                     child_name,
                     first_child_age,
-                    "Lớp Chồi (4-5 tuổi)" if first_child_age == 4 else "Lớp Lá (4-5 tuổi)",
+                    default_class_for_age(first_child_age),
                     first_child_avatar,
                     today_local_str(),
                     now,
@@ -445,7 +593,10 @@ class Database:
                 "id": user_id,
                 "email": email_clean,
                 "full_name": name_clean,
+                "phone": phone_clean,
                 "role": role,
+                "approval_status": status_val,
+                "access_expires_at": None,
                 "created_at": now,
             }, None
         except sqlite3.IntegrityError:
@@ -457,27 +608,47 @@ class Database:
         finally:
             conn.close()
 
-    def authenticate_user(self, email: Any, password: Any) -> Optional[Dict[str, Any]]:
+    def authenticate_user_detailed(
+        self, email: Any, password: Any
+    ) -> Tuple[Optional[Dict[str, Any]], Optional[str], Optional[str]]:
         email_clean = clean_str(email, 120).lower()
         if not email_clean or not isinstance(password, str) or not password or len(password) > 100:
-            return None
+            return None, "invalid", "Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại."
         conn = self.connect()
         try:
             row = conn.execute(
-                "SELECT id, email, full_name, role, password_hash, created_at FROM users WHERE email = ?",
+                """SELECT id, email, full_name, phone, role, approval_status, access_expires_at, password_hash, created_at
+                   FROM users WHERE email = ?""",
                 (email_clean,),
             ).fetchone()
             if not row or not verify_password(password, row["password_hash"]):
-                return None
+                return None, "invalid", "Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại."
+            if row["role"] != "admin":
+                st = row["approval_status"]
+                if st == "pending":
+                    return None, "pending", "Tài khoản của bạn đang chờ Cô Trang duyệt. Vui lòng chờ quản trị viên kích hoạt nhé!"
+                if st in ("rejected", "suspended"):
+                    return None, "suspended", "Tài khoản này đang tạm khóa. Vui lòng liên hệ Cô Trang Kids để được hỗ trợ."
+                exp = row["access_expires_at"]
+                if exp and exp < utc_now_iso():
+                    exp_date = exp[:10]
+                    return None, "expired", f"Thời hạn học của tài khoản đã hết ({exp_date}). Vui lòng liên hệ Cô Trang Kids để gia hạn!"
             return {
                 "id": row["id"],
                 "email": row["email"],
                 "full_name": row["full_name"],
+                "phone": row["phone"],
                 "role": row["role"],
+                "approval_status": row["approval_status"],
+                "access_expires_at": row["access_expires_at"],
                 "created_at": row["created_at"],
-            }
+            }, None, None
         finally:
             conn.close()
+
+    def authenticate_user(self, email: Any, password: Any) -> Optional[Dict[str, Any]]:
+        user, _, _ = self.authenticate_user_detailed(email, password)
+        return user
 
     def create_session(self, user_id: int) -> str:
         raw_token = secrets.token_urlsafe(32)
@@ -503,7 +674,7 @@ class Database:
         conn = self.connect()
         try:
             row = conn.execute(
-                """SELECT u.id, u.email, u.full_name, u.role, u.created_at, s.expires_at
+                """SELECT u.id, u.email, u.full_name, u.phone, u.role, u.approval_status, u.access_expires_at, u.created_at, s.expires_at
                    FROM sessions s
                    JOIN users u ON u.id = s.user_id
                    WHERE s.token_hash = ?""",
@@ -511,7 +682,14 @@ class Database:
             ).fetchone()
             if not row:
                 return None
-            if row["expires_at"] < now_iso:
+            expired_account = (
+                row["role"] != "admin"
+                and (
+                    row["approval_status"] != "approved"
+                    or (row["access_expires_at"] is not None and row["access_expires_at"] < now_iso)
+                )
+            )
+            if row["expires_at"] < now_iso or expired_account:
                 with conn:
                     conn.execute("DELETE FROM sessions WHERE token_hash = ?", (t_hash,))
                 return None
@@ -519,9 +697,173 @@ class Database:
                 "id": row["id"],
                 "email": row["email"],
                 "full_name": row["full_name"],
+                "phone": row["phone"],
                 "role": row["role"],
+                "approval_status": row["approval_status"],
+                "access_expires_at": row["access_expires_at"],
                 "created_at": row["created_at"],
             }
+        finally:
+            conn.close()
+
+    # ---------- Admin Approval & Access Duration Management ----------
+
+    def admin_list_users(self) -> Dict[str, Any]:
+        now_iso = utc_now_iso()
+        conn = self.connect()
+        try:
+            rows = conn.execute(
+                """SELECT u.id, u.email, u.full_name, u.phone, u.role, u.approval_status,
+                          u.access_expires_at, u.approved_at, u.admin_note, u.created_at,
+                          (SELECT GROUP_CONCAT(c.name || ' (' || c.age || 't)', ', ') FROM children c WHERE c.user_id = u.id) AS children_summary,
+                          (SELECT COUNT(*) FROM children c WHERE c.user_id = u.id) AS children_count
+                   FROM users u
+                   ORDER BY
+                     CASE WHEN u.approval_status = 'pending' THEN 0
+                          WHEN u.role = 'admin' THEN 3
+                          ELSE 1 END ASC,
+                     u.created_at DESC"""
+            ).fetchall()
+            users = []
+            stats = {"pending": 0, "active": 0, "expired": 0, "suspended": 0, "total": 0}
+            for r in rows:
+                d = dict(r)
+                is_expired = bool(
+                    d["role"] != "admin"
+                    and d["approval_status"] == "approved"
+                    and d["access_expires_at"]
+                    and d["access_expires_at"] < now_iso
+                )
+                d["is_expired"] = is_expired
+                if d["role"] != "admin":
+                    stats["total"] += 1
+                    if d["approval_status"] == "pending":
+                        stats["pending"] += 1
+                    elif d["approval_status"] in ("suspended", "rejected"):
+                        stats["suspended"] += 1
+                    elif is_expired:
+                        stats["expired"] += 1
+                    else:
+                        stats["active"] += 1
+                users.append(d)
+            return {"stats": stats, "users": users}
+        finally:
+            conn.close()
+
+    def admin_update_user_access(
+        self,
+        admin_id: int,
+        target_user_id: int,
+        action: str,
+        plan: Optional[str] = None,
+        custom_days: Optional[int] = None,
+        custom_date: Optional[str] = None,
+        note: Optional[str] = None,
+    ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        if action not in ("approve", "extend", "suspend", "reject"):
+            return None, "Hành động quản trị không hợp lệ."
+
+        now_dt = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+        now_iso = now_dt.isoformat()
+        plan_days = {"7d": 7, "1m": 30, "3m": 90, "6m": 180, "1y": 365}
+
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            target = conn.execute("SELECT * FROM users WHERE id = ?", (target_user_id,)).fetchone()
+            if not target:
+                conn.execute("ROLLBACK")
+                return None, "Không tìm thấy tài khoản người dùng."
+            if target["role"] == "admin":
+                conn.execute("ROLLBACK")
+                return None, "Không thể thay đổi trạng thái của tài khoản Quản trị viên."
+
+            note_clean = clean_str(note, 200) if note is not None else target["admin_note"]
+
+            if action in ("suspend", "reject"):
+                new_status = "suspended" if action == "suspend" else "rejected"
+                conn.execute(
+                    "UPDATE users SET approval_status = ?, admin_note = ? WHERE id = ?",
+                    (new_status, note_clean, target_user_id),
+                )
+                conn.execute("DELETE FROM sessions WHERE user_id = ?", (target_user_id,))
+            else:
+                # approve or extend
+                base_dt = now_dt
+                if action == "extend" and target["access_expires_at"] and target["access_expires_at"] > now_iso:
+                    try:
+                        base_dt = datetime.datetime.fromisoformat(target["access_expires_at"])
+                        if base_dt.tzinfo is None:
+                            base_dt = base_dt.replace(tzinfo=datetime.timezone.utc)
+                    except Exception:
+                        base_dt = now_dt
+
+                new_exp: Optional[str] = None
+                if plan == "unlimited":
+                    new_exp = None
+                elif plan == "custom_date" and custom_date:
+                    try:
+                        d_obj = datetime.date.fromisoformat(clean_str(custom_date, 20)[:10])
+                        exp_dt = datetime.datetime(d_obj.year, d_obj.month, d_obj.day, 23, 59, 59, tzinfo=datetime.timezone.utc)
+                        if exp_dt <= now_dt:
+                            conn.execute("ROLLBACK")
+                            return None, "Ngày hết hạn phải lớn hơn ngày hôm nay."
+                        new_exp = exp_dt.isoformat()
+                    except Exception:
+                        conn.execute("ROLLBACK")
+                        return None, "Định dạng ngày hết hạn không hợp lệ (YYYY-MM-DD)."
+                elif plan == "custom_days" and custom_days is not None:
+                    days_n = int(custom_days)
+                    if days_n < 1 or days_n > 3650:
+                        conn.execute("ROLLBACK")
+                        return None, "Số ngày gia hạn phải từ 1 đến 3650 ngày."
+                    new_exp = (base_dt + datetime.timedelta(days=days_n)).isoformat()
+                else:
+                    days_n = plan_days.get(plan or "1m", 30)
+                    new_exp = (base_dt + datetime.timedelta(days=days_n)).isoformat()
+
+                conn.execute(
+                    """UPDATE users
+                       SET approval_status = 'approved',
+                           access_expires_at = ?,
+                           approved_by = ?,
+                           approved_at = ?,
+                           admin_note = ?
+                       WHERE id = ?""",
+                    (new_exp, admin_id, now_iso, note_clean, target_user_id),
+                )
+
+            updated = conn.execute(
+                "SELECT id, email, full_name, phone, role, approval_status, access_expires_at, approved_at, admin_note, created_at FROM users WHERE id = ?",
+                (target_user_id,),
+            ).fetchone()
+            conn.execute("COMMIT")
+            return dict(updated), None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def admin_delete_user(self, admin_id: int, target_user_id: int) -> Tuple[bool, Optional[str]]:
+        if admin_id == target_user_id:
+            return False, "Không thể tự xóa tài khoản quản trị đang đăng nhập."
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            target = conn.execute("SELECT id, role FROM users WHERE id = ?", (target_user_id,)).fetchone()
+            if not target:
+                conn.execute("ROLLBACK")
+                return False, "Không tìm thấy tài khoản."
+            if target["role"] == "admin":
+                conn.execute("ROLLBACK")
+                return False, "Không thể xóa tài khoản quản trị viên."
+            conn.execute("DELETE FROM users WHERE id = ?", (target_user_id,))
+            conn.execute("COMMIT")
+            return True, None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
         finally:
             conn.close()
 
@@ -565,11 +907,11 @@ class Database:
         name_clean = clean_str(name, 40)
         if not name_clean:
             return None, "Tên bé cần từ 1 đến 40 ký tự."
-        if age not in (4, 5):
+        if age not in VALID_AGES:
             age = 4
         if avatar not in VALID_AVATARS:
-            avatar = "bear"
-        cls_clean = clean_str(class_name, 50) or ("Lớp Chồi (4-5 tuổi)" if age == 4 else "Lớp Lá (4-5 tuổi)")
+            avatar = "capybara"
+        cls_clean = clean_str(class_name, 50) or default_class_for_age(age)
         now = utc_now_iso()
 
         conn = self.connect(immediate=True)
@@ -617,8 +959,8 @@ class Database:
             updates.append("name = ?")
             params.append(name_clean)
         if age is not None:
-            if age not in (4, 5):
-                return None, "Độ tuổi bé phải là 4 hoặc 5."
+            if age not in VALID_AGES:
+                return None, "Độ tuổi bé phải từ 2 đến 6 tuổi."
             updates.append("age = ?")
             params.append(age)
         if class_name is not None:
@@ -757,17 +1099,9 @@ class Database:
         today = today_local_str()
         yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
 
-        theme_map = {
-            "numbers": "rose",
-            "split_merge": "star",
-            "thinking": "crown",
-            "measurement": "garden",
-            "time_daily": "star",
-            "patterns": "crown",
-        }
-        chosen_theme = cert_theme if cert_theme in VALID_CERT_THEMES else theme_map.get(topic_id, "rose")
-        title_clean = clean_str(game_title, 80) or "Trò chơi toán vui"
-        issuer_clean = clean_str(issuer_name, 80) or "Cô Trang • Vườn Toán Bé Ngoan"
+        chosen_theme = cert_theme if cert_theme in VALID_CERT_THEMES else WORLD_THEME_MAP.get(topic_id, "rose")
+        title_clean = clean_str(game_title, 80) or "Trò chơi Cô Trang Kids"
+        issuer_clean = clean_str(issuer_name, 80) or "Cô Trang • Cô Trang Kids"
 
         conn = self.connect(immediate=True)
         try:

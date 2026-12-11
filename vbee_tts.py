@@ -284,9 +284,13 @@ class LocalNeuralVietnameseTTS:
             tts = self._ensure_loaded(model_key)
             max_sid = max(0, getattr(tts, "num_speakers", 1) - 1)
             clamped_sid = max(0, min(max_sid, int(sid)))
-            clamped_speed = max(0.65, min(1.30, float(speed)))
+            clamped_speed = max(0.42, min(1.35, float(speed)))
+            # For ultra-slow toddler reading (<= 0.72), add gentle breath pauses after conjunctions/commas
+            spoken_text = norm
+            if clamped_speed <= 0.72:
+                spoken_text = re.sub(r",\s*", ", , ", spoken_text)
             with self._lock:
-                audio = tts.generate(norm, sid=clamped_sid, speed=clamped_speed)
+                audio = tts.generate(spoken_text, sid=clamped_sid, speed=clamped_speed)
             if not audio.samples:
                 return None, "Không tạo được sóng âm."
             wav_bytes = _samples_to_wav_bytes(audio.samples, int(audio.sample_rate))
@@ -471,7 +475,7 @@ class VbeeTTSService:
         cfg = self._load_config()
         pid = profile_id if profile_id in VOICE_PROFILES else "ngoc_huyen"
         meta = VOICE_PROFILES[pid]
-        speed = max(0.75, min(1.15, round(float(speed_rate), 2)))
+        speed = max(0.50, min(1.25, round(float(speed_rate), 2)))
 
         # 1. Optional Vbee cloud API if configured
         if cfg["app_id"] and cfg["token"]:
@@ -488,8 +492,8 @@ class VbeeTTSService:
             norm = normalize_vietnamese_for_tts(text)
             if not norm:
                 return None, "audio/wav", "Văn bản đọc không được để trống."
-            eff_speed = round(speed * meta["local_speed_mult"], 2)
-            cache_key = hashlib.sha256(f"local_v4|{model_key}|{meta['local_sid']}|{eff_speed:.2f}|{norm}".encode("utf-8")).hexdigest()
+            eff_speed = round(max(0.45, min(1.30, speed * meta["local_speed_mult"])), 2)
+            cache_key = hashlib.sha256(f"local_v5|{model_key}|{meta['local_sid']}|{eff_speed:.2f}|{norm}".encode("utf-8")).hexdigest()
             cache_file = self.cache_dir / f"{cache_key}.wav"
             if cache_file.exists() and cache_file.stat().st_size > 256:
                 return cache_file.read_bytes(), "audio/wav", None

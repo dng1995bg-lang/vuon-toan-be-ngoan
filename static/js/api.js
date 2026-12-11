@@ -1,5 +1,5 @@
 /**
- * REST API Client for Vườn Toán Bé Ngoan backend.
+ * REST API Client for Cô Trang Kids backend.
  */
 
 async function request(url, options = {}) {
@@ -21,6 +21,8 @@ async function request(url, options = {}) {
   if (!res.ok) {
     const err = new Error(data.error || `Lỗi máy chủ (${res.status})`);
     err.status = res.status;
+    err.code = data.code || '';
+    err.data = data;
     throw err;
   }
   return data;
@@ -44,4 +46,10 @@ export const api = {
     request(`/api/children/${childId}/certificates`, { method: 'POST', body: payload }),
   updateCertificate: (certId, payload) =>
     request(`/api/certificates/${certId}`, { method: 'PUT', body: payload }),
+
+  // Admin Approval & Access Quota Management
+  adminListUsers: () => request('/api/admin/users', { method: 'GET' }),
+  adminUpdateAccess: (userId, payload) =>
+    request(`/api/admin/users/${userId}/access`, { method: 'POST', body: payload }),
+  adminDeleteUser: (userId) => request(`/api/admin/users/${userId}`, { method: 'DELETE' }),
 };
