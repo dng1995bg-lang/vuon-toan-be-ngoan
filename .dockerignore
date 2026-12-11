@@ -1,0 +1,13 @@
+.git
+.gitignore
+.DS_Store
+__pycache__
+*.pyc
+data
+tests
+cloudflare
+*.command
+*.db
+*.db-shm
+*.db-wal
+.env

@@ -17,6 +17,7 @@ Vbee cloud API can also be used seamlessly with the exact same 3 profile IDs.
 from __future__ import annotations
 
 import array
+import gc
 import hashlib
 import io
 import json
@@ -228,6 +229,11 @@ class LocalNeuralVietnameseTTS:
         self._lock = threading.Lock()
         self._engines: Dict[str, Any] = {}
         self._init_error: Optional[str] = None
+        self.low_mem = os.environ.get("LOW_MEM_TTS", "0") == "1"
+        try:
+            self.num_threads = max(1, min(8, int(os.environ.get("TTS_THREADS", "2" if self.low_mem else "4"))))
+        except Exception:
+            self.num_threads = 2 if self.low_mem else 4
 
     def is_available(self, model_key: str = "multi5") -> bool:
         mpath, tpath = self.model_specs.get(model_key, self.model_specs["multi5"])
@@ -246,6 +252,10 @@ class LocalNeuralVietnameseTTS:
         with self._lock:
             if key in self._engines:
                 return self._engines[key]
+            # On 512MB free cloud containers (Render), keep only 1 neural model resident in RAM at a time
+            if self.low_mem and self._engines:
+                self._engines.clear()
+                gc.collect()
             import sherpa_onnx
 
             mpath, tpath = self.model_specs[key]
@@ -259,7 +269,7 @@ class LocalNeuralVietnameseTTS:
                         noise_scale_w=0.8,
                         length_scale=1.0,
                     ),
-                    num_threads=4,
+                    num_threads=self.num_threads,
                     debug=False,
                 )
             )

@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: vuon-toan-be-ngoan
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: ALLOW_TTS_CONFIG
+        value: "0"
+      - key: LOW_MEM_TTS
+        value: "1"
+      - key: TTS_THREADS
+        value: "2"
