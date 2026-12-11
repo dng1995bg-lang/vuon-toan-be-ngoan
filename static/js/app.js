@@ -968,12 +968,14 @@ async function openVoiceSettingsModal() {
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
           <div class="teacher-avatar">${renderTeacherSvg(52)}</div>
           <div>
-            <h2 style="font-size:1.42rem;">🎙️ Chọn 3 Giọng Đọc AI (${TEACHER_NAME})</h2>
+            <h2 style="font-size:1.42rem;">🎙️ 3 Giọng Đọc AI Phòng Thu (${TEACHER_NAME})</h2>
             <p style="font-size:0.87rem;color:var(--ink-500);">
               ${
-                vbee.connected
-                  ? '✨ <strong>Đã kết nối Vbee AIVoice chính thức</strong> — đang phát 3 giọng AI phòng thu (có cache mượt tức thì).'
-                  : 'Chọn 1 trong 3 phong cách giọng đọc dưới đây, hoặc kết nối Vbee API chính chủ để phát đúng 3 giọng AI phòng thu.'
+                vbee.engine === 'local_neural'
+                  ? '✨ <strong style="color:#0E6B3E;">Đang bật 3 giọng AI phòng thu MIỄN PHÍ 100%</strong> — không cần VIP, không giới hạn, phản hồi tức thì!'
+                  : vbee.vbee_connected
+                    ? '✨ <strong style="color:#0E6B3E;">Đã kết nối Vbee AIVoice</strong> — đang phát 3 giọng AI phòng thu.'
+                    : 'Chọn 1 trong 3 phong cách giọng đọc dưới đây cho bé.'
               }
             </p>
           </div>
@@ -1013,9 +1015,11 @@ async function openVoiceSettingsModal() {
               <details class="vbee-connect-box" ${vbee.connected ? '' : 'open'}>
                 <summary>
                   ${
-                    vbee.connected
-                      ? `✅ Vbee AIVoice API đã kết nối (App: ${escapeHtml(vbee.app_id_masked || '***')})`
-                      : '🔗 Kết nối Vbee AIVoice chính chủ (phát đúng 100% 3 giọng Ngọc Huyền, Minh Quân, Tường Vy)'
+                    vbee.vbee_connected
+                      ? `✅ Vbee AIVoice VIP đã kết nối (App: ${escapeHtml(vbee.app_id_masked || '***')})`
+                      : vbee.local_neural_ready
+                        ? '🔌 Tùy chọn nâng cao: Kết nối thêm Vbee API VIP (không bắt buộc — giọng AI miễn phí đã hoạt động!)'
+                        : '🔗 Kết nối Vbee AIVoice chính chủ (nếu bạn có gói API)'
                   }
                 </summary>
                 <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">

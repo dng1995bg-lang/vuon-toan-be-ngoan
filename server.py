@@ -556,17 +556,17 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 speed = float(body.get("speed", 0.95))
             except Exception:
                 speed = 0.95
-            mp3_bytes, terr = self.server.tts.synthesize(text=text, profile_id=profile, speed_rate=speed)
-            if terr or not mp3_bytes:
-                self._send_json({"error": terr or "Không tạo được âm thanh Vbee."}, status=503)
+            audio_bytes, content_type, terr = self.server.tts.synthesize(text=text, profile_id=profile, speed_rate=speed)
+            if terr or not audio_bytes:
+                self._send_json({"error": terr or "Không tạo được âm thanh AI."}, status=503)
                 return
             self.send_response(200)
-            self.send_header("Content-Type", "audio/mpeg")
-            self.send_header("Content-Length", str(len(mp3_bytes)))
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(audio_bytes)))
             self.send_header("Cache-Control", "private, max-age=86400")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
-            self.wfile.write(mp3_bytes)
+            self.wfile.write(audio_bytes)
             return
 
         self._send_json({"error": "API endpoint không tồn tại."}, status=404)

@@ -1,74 +1,160 @@
 #!/usr/bin/env python3
 """
-Official Vbee AIVoice TTS Integration & Local MP3 Cache for Vườn Toán Bé Ngoan.
+Free Local Multi-Speaker Vietnamese Neural AI TTS + Optional Vbee API Proxy.
 
-Supports the 3 Vietnamese neural voice personas requested by the user:
-  1. ngoc_huyen — Giải trí · HN - Ngọc Huyền (Nữ Hà Nội vui tươi — Cô Trang)
-  2. minh_quan  — Bình luận · HN - Minh Quân (Nam Hà Nội ấm áp, rành mạch)
-  3. tuong_vy   — Podcast · SG - Tường Vy (Nữ Sài Gòn dịu dàng, truyền cảm)
+Default engine (100% FREE forever, ZERO VIP / API key, runs locally on CPU/Apple Silicon):
+  - Model: CakeByVPBank Piper v3 Multi-Speaker Vietnamese VITS ONNX (MIT License, 257h studio data)
+  - Runtime: sherpa-onnx (22,050 Hz, ~0.2s per utterance, disk WAV cache)
+  - 3 Studio Voice Personas matching Vbee's 3 archetypes:
+      1. ngoc_huyen -> Speaker 0: HN - Ngọc Lan   (Giải trí • Nữ Hà Nội tươi vui — Cô Trang)
+      2. minh_quan  -> Speaker 2: HN - Quang Huy  (Bình luận • Nam Hà Nội ấm áp, rành mạch)
+      3. tuong_vy   -> Speaker 4: SG - Yến Nhi    (Podcast • Nữ Sài Gòn dịu dàng, truyền cảm)
 
-Uses ONLY Vbee's official documented developer API:
-  - GET  https://vbee.vn/api/public/v1/voices
-  - POST https://vbee.vn/api/v1/tts
-  - GET  https://vbee.vn/api/v1/tts/{request_id}
-
-Credentials (VBEE_APP_ID + VBEE_TOKEN) are supplied by the user's own Vbee Studio
-account (via env vars or saved locally with chmod 0600 inside gitignored data/).
-Synthesized MP3 clips are cached in data/tts_cache/ so repeated prompts/praises
-play instantly with zero additional API quota cost.
+Optional upgrade: If the user configures an official Vbee AIVoice VIP token,
+Vbee cloud API can also be used seamlessly with the exact same 3 profile IDs.
 """
 
 from __future__ import annotations
 
+import array
 import hashlib
+import io
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import wave
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 VBEE_API_BASE = "https://vbee.vn/api"
-MAX_TEXT_CHARS = 320
-MAX_AUDIO_BYTES = 2 * 1024 * 1024
-MAX_CACHE_FILES = 400
+MAX_TEXT_CHARS = 360
+MAX_AUDIO_BYTES = 3 * 1024 * 1024
+MAX_CACHE_FILES = 600
 ALLOWED_AUDIO_HOST_SUFFIXES = (".vbee.vn", ".vbee.ai", ".amazonaws.com", ".googleapis.com")
 
 VOICE_PROFILES: Dict[str, Dict[str, Any]] = {
     "ngoc_huyen": {
         "id": "ngoc_huyen",
         "category": "Giải trí",
-        "name": "HN - Ngọc Huyền",
-        "subtitle": "Nữ Hà Nội • Tươi vui, dịu dàng (Cô Trang)",
+        "name": "HN - Ngọc Lan",
+        "vbee_name": "HN - Ngọc Huyền",
+        "subtitle": "Nữ Hà Nội • Tươi vui, ngọt ngào (Cô Trang)",
         "gender": "female",
         "region": "north",
+        "local_sid": 0,
+        "local_speed_mult": 1.0,
         "default_code": "hn_female_ngochuyen_full_48k-fhg",
         "match_keywords": ("ngochuyen", "ngọc huyền", "ngoc huyen"),
     },
     "minh_quan": {
         "id": "minh_quan",
         "category": "Bình luận",
-        "name": "HN - Minh Quân",
-        "subtitle": "Nam Hà Nội • Ấm áp, rõ ràng, truyền cảm",
+        "name": "HN - Quang Huy",
+        "vbee_name": "HN - Minh Quân",
+        "subtitle": "Nam Hà Nội • Ấm áp, rõ ràng, rành mạch",
         "gender": "male",
         "region": "north",
+        "local_sid": 2,
+        "local_speed_mult": 0.86,
         "default_code": "hn_male_minhquan_news_48k-fhg",
         "match_keywords": ("minhquan", "minh quân", "minh quan"),
     },
     "tuong_vy": {
         "id": "tuong_vy",
         "category": "Podcast",
-        "name": "SG - Tường Vy",
-        "subtitle": "Nữ Sài Gòn • Nhẹ nhàng, gần gũi, kể chuyện",
+        "name": "SG - Yến Nhi",
+        "vbee_name": "SG - Tường Vy",
+        "subtitle": "Nữ Sài Gòn • Nhẹ nhàng, êm ái, truyền cảm",
         "gender": "female",
         "region": "south",
+        "local_sid": 4,
+        "local_speed_mult": 1.0,
         "default_code": "sg_female_tuongvy_call_44k-fhg",
         "match_keywords": ("tuongvy", "tường vy", "tuong vy"),
     },
 }
+
+_VN_DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"]
+
+
+def _int_to_vn(n: int) -> str:
+    if n < 0:
+        return "âm " + _int_to_vn(-n)
+    if n < 10:
+        return _VN_DIGITS[n]
+    if n < 20:
+        u = n % 10
+        if u == 0:
+            return "mười"
+        if u == 5:
+            return "mười lăm"
+        return f"mười {_VN_DIGITS[u]}"
+    if n < 100:
+        t, u = divmod(n, 10)
+        if u == 0:
+            return f"{_VN_DIGITS[t]} mươi"
+        if u == 1:
+            return f"{_VN_DIGITS[t]} mươi mốt"
+        if u == 4:
+            return f"{_VN_DIGITS[t]} mươi tư"
+        if u == 5:
+            return f"{_VN_DIGITS[t]} mươi lăm"
+        return f"{_VN_DIGITS[t]} mươi {_VN_DIGITS[u]}"
+    if n < 1000:
+        h, rem = divmod(n, 100)
+        if rem == 0:
+            return f"{_VN_DIGITS[h]} trăm"
+        if rem < 10:
+            return f"{_VN_DIGITS[h]} trăm linh {_VN_DIGITS[rem]}"
+        return f"{_VN_DIGITS[h]} trăm {_int_to_vn(rem)}"
+    return str(n)
+
+
+def normalize_vietnamese_for_tts(text: str) -> str:
+    """Normalize Vietnamese math prompts, numbers, and symbols for natural VITS phonemization."""
+    s = str(text or "")
+    # Remove emoji / pictograph ranges and decorative arrows
+    s = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f]", " ", s)
+    s = s.replace("…", ", ").replace("—", ", ").replace("–", " đến ").replace("•", ", ")
+    # Math expressions common in preschool games
+    s = re.sub(r"(\d+)\s*[×xX]\s*(\d+)", lambda m: f"{_int_to_vn(int(m.group(1)))} nhân {_int_to_vn(int(m.group(2)))}", s)
+    s = re.sub(r"(\d+)\s*/\s*(\d+)", lambda m: f"{_int_to_vn(int(m.group(1)))} trên {_int_to_vn(int(m.group(2)))}", s)
+    s = re.sub(r"(\d+)\s*-\s*(\d+)", lambda m: f"{_int_to_vn(int(m.group(1)))} đến {_int_to_vn(int(m.group(2)))}", s)
+    s = re.sub(r"(\d+)\s*\+\s*(\d+)", lambda m: f"{_int_to_vn(int(m.group(1)))} cộng {_int_to_vn(int(m.group(2)))}", s)
+    s = re.sub(r"\b(\d{1,3})\b", lambda m: _int_to_vn(int(m.group(1))), s)
+    s = re.sub(r"[“”\"'()\[\]{}*_#@~^<>|]", " ", s)
+    s = re.sub(r"\s*([,;:.!?])\s*", r"\1 ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:MAX_TEXT_CHARS]
+
+
+def _samples_to_wav_bytes(samples: List[float], sample_rate: int) -> bytes:
+    """Peak-normalize float PCM samples to clean broadcast loudness and encode 16-bit mono WAV."""
+    if not samples:
+        return b""
+    peak = max(abs(x) for x in samples)
+    gain = (0.86 / peak) if peak > 0.01 else 1.0
+    gain = min(gain, 4.0)
+    pcm = array.array("h")
+    for s in samples:
+        val = s * gain
+        if val > 0.99:
+            val = 0.99
+        elif val < -0.99:
+            val = -0.99
+        pcm.append(int(val * 32767.0))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm.tobytes())
+    return buf.getvalue()
 
 
 def _is_safe_audio_url(url: str) -> bool:
@@ -84,6 +170,71 @@ def _is_safe_audio_url(url: str) -> bool:
     return any(host == s.lstrip(".") or host.endswith(s) for s in ALLOWED_AUDIO_HOST_SUFFIXES)
 
 
+class LocalNeuralVietnameseTTS:
+    """Runs CakeByVPBank MIT 5-speaker Vietnamese VITS ONNX locally via sherpa-onnx."""
+
+    def __init__(self, models_dir: Path):
+        self.models_dir = Path(models_dir)
+        self.model_path = self.models_dir / "vi_vn_5speakers_sherpa.onnx"
+        self.tokens_path = self.models_dir / "tokens.txt"
+        self.espeak_dir = self.models_dir / "espeak-ng-data"
+        self._lock = threading.Lock()
+        self._tts = None
+        self._init_error: Optional[str] = None
+
+    def is_available(self) -> bool:
+        if not (self.model_path.exists() and self.tokens_path.exists() and self.espeak_dir.exists()):
+            return False
+        try:
+            import sherpa_onnx  # noqa: F401
+            return True
+        except Exception:
+            return False
+
+    def _ensure_loaded(self):
+        if self._tts is not None:
+            return self._tts
+        with self._lock:
+            if self._tts is not None:
+                return self._tts
+            import sherpa_onnx
+
+            cfg = sherpa_onnx.OfflineTtsConfig(
+                model=sherpa_onnx.OfflineTtsModelConfig(
+                    vits=sherpa_onnx.OfflineTtsVitsModelConfig(
+                        model=str(self.model_path),
+                        tokens=str(self.tokens_path),
+                        data_dir=str(self.espeak_dir),
+                        noise_scale=0.667,
+                        noise_scale_w=0.8,
+                        length_scale=1.0,
+                    ),
+                    num_threads=4,
+                    debug=False,
+                )
+            )
+            self._tts = sherpa_onnx.OfflineTts(cfg)
+            return self._tts
+
+    def synthesize_wav(self, text: str, sid: int = 0, speed: float = 1.0) -> Tuple[Optional[bytes], Optional[str]]:
+        norm = normalize_vietnamese_for_tts(text)
+        if not norm:
+            return None, "Văn bản trống."
+        try:
+            tts = self._ensure_loaded()
+            clamped_sid = max(0, min(4, int(sid)))
+            clamped_speed = max(0.65, min(1.30, float(speed)))
+            with self._lock:
+                audio = tts.generate(norm, sid=clamped_sid, speed=clamped_speed)
+            if not audio.samples:
+                return None, "Không tạo được sóng âm."
+            wav_bytes = _samples_to_wav_bytes(audio.samples, int(audio.sample_rate))
+            return wav_bytes, None
+        except Exception as e:
+            self._init_error = str(e)
+            return None, f"Lỗi tạo giọng AI cục bộ: {e}"
+
+
 class VbeeTTSService:
     def __init__(self, data_dir: Path):
         self.data_dir = Path(data_dir)
@@ -92,6 +243,7 @@ class VbeeTTSService:
         self._lock = threading.Lock()
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.local_engine = LocalNeuralVietnameseTTS(self.data_dir / "tts_models")
 
     def _load_config(self) -> Dict[str, Any]:
         env_app = os.environ.get("VBEE_APP_ID", "").strip()
@@ -147,22 +299,27 @@ class VbeeTTSService:
 
     def get_status(self) -> Dict[str, Any]:
         cfg = self._load_config()
-        connected = bool(cfg["app_id"] and cfg["token"])
+        vbee_connected = bool(cfg["app_id"] and cfg["token"])
+        local_ready = self.local_engine.is_available()
+        engine = "vbee" if vbee_connected else ("local_neural" if local_ready else "browser")
         profiles = []
         for pid, meta in VOICE_PROFILES.items():
             resolved = cfg["voice_codes"].get(pid) or meta["default_code"]
             profiles.append({
                 "id": pid,
                 "category": meta["category"],
-                "name": meta["name"],
+                "name": meta["vbee_name"] if vbee_connected else meta["name"],
                 "subtitle": meta["subtitle"],
                 "gender": meta["gender"],
                 "region": meta["region"],
                 "voice_code": resolved,
             })
         return {
-            "connected": connected,
-            "source": cfg["source"],
+            "connected": vbee_connected or local_ready,
+            "vbee_connected": vbee_connected,
+            "local_neural_ready": local_ready,
+            "engine": engine,
+            "source": cfg["source"] if vbee_connected else ("local_mit" if local_ready else "none"),
             "app_id_masked": (cfg["app_id"][:6] + "…" + cfg["app_id"][-4:]) if len(cfg["app_id"]) > 12 else ("***" if cfg["app_id"] else ""),
             "profiles": profiles,
         }
@@ -201,7 +358,6 @@ class VbeeTTSService:
         if not token or len(token) < 20 or len(token) > 2000:
             return None, "Access Token Vbee không hợp lệ."
 
-        # Verify token & auto-discover exact official voice_codes for Ngọc Huyền, Minh Quân, Tường Vy
         try:
             voices_res = self._vbee_json_req("GET", "/public/v1/voices?language_code=vi-VN&limit=200", token, timeout=10.0)
         except RuntimeError as e:
@@ -217,7 +373,6 @@ class VbeeTTSService:
 
         resolved: Dict[str, str] = {}
         for pid, meta in VOICE_PROFILES.items():
-            # Allow optional explicit override if user copied a specific voice_code from Vbee Studio
             if custom_codes and isinstance(custom_codes.get(pid), str) and custom_codes[pid].strip():
                 resolved[pid] = custom_codes[pid].strip()[:120]
                 continue
@@ -230,7 +385,6 @@ class VbeeTTSService:
                 hay = f"{code.lower()} {name}"
                 if code and any(kw in hay for kw in meta["match_keywords"]):
                     matched_code = code
-                    # Prefer 48k / full / non-deprecated variants if multiple exist
                     if "48k" in code.lower() or "full" in code.lower():
                         break
             resolved[pid] = matched_code or meta["default_code"]
@@ -241,27 +395,64 @@ class VbeeTTSService:
 
     def _prune_cache_if_needed(self) -> None:
         try:
-            files = sorted(self.cache_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
+            files = sorted(
+                [p for p in self.cache_dir.iterdir() if p.suffix in (".mp3", ".wav")],
+                key=lambda p: p.stat().st_mtime,
+            )
             if len(files) > MAX_CACHE_FILES:
-                for old in files[: len(files) - MAX_CACHE_FILES + 40]:
+                for old in files[: len(files) - MAX_CACHE_FILES + 50]:
                     old.unlink(missing_ok=True)
         except Exception:
             pass
 
-    def synthesize(self, text: str, profile_id: str = "ngoc_huyen", speed_rate: float = 0.95) -> Tuple[Optional[bytes], Optional[str]]:
+    def synthesize(self, text: str, profile_id: str = "ngoc_huyen", speed_rate: float = 0.95) -> Tuple[Optional[bytes], str, Optional[str]]:
+        """Returns (audio_bytes, content_type, error_message)."""
         cfg = self._load_config()
-        if not cfg["app_id"] or not cfg["token"]:
-            return None, "Chưa kết nối tài khoản Vbee API."
+        pid = profile_id if profile_id in VOICE_PROFILES else "ngoc_huyen"
+        meta = VOICE_PROFILES[pid]
+        speed = max(0.75, min(1.15, round(float(speed_rate), 2)))
 
+        # 1. Optional Vbee cloud API if configured
+        if cfg["app_id"] and cfg["token"]:
+            mp3_bytes, err = self._synthesize_vbee(text, pid, speed, cfg)
+            if mp3_bytes:
+                return mp3_bytes, "audio/mpeg", None
+            # Fall through gracefully to local neural TTS if Vbee quota ran out
+            if not self.local_engine.is_available():
+                return None, "audio/mpeg", err
+
+        # 2. Free Local 5-Speaker Vietnamese Neural AI TTS (22.05kHz WAV, cached)
+        if self.local_engine.is_available():
+            norm = normalize_vietnamese_for_tts(text)
+            if not norm:
+                return None, "audio/wav", "Văn bản đọc không được để trống."
+            eff_speed = round(speed * meta["local_speed_mult"], 2)
+            cache_key = hashlib.sha256(f"local_v3|{meta['local_sid']}|{eff_speed:.2f}|{norm}".encode("utf-8")).hexdigest()
+            cache_file = self.cache_dir / f"{cache_key}.wav"
+            if cache_file.exists() and cache_file.stat().st_size > 256:
+                return cache_file.read_bytes(), "audio/wav", None
+
+            wav_bytes, err = self.local_engine.synthesize_wav(norm, sid=meta["local_sid"], speed=eff_speed)
+            if err or not wav_bytes:
+                return None, "audio/wav", err or "Không tạo được âm thanh AI."
+            try:
+                tmp = cache_file.with_suffix(".tmp")
+                tmp.write_bytes(wav_bytes)
+                os.replace(tmp, cache_file)
+                self._prune_cache_if_needed()
+            except Exception:
+                pass
+            return wav_bytes, "audio/wav", None
+
+        return None, "audio/wav", "Chưa có bộ tổng hợp giọng nói AI."
+
+    def _synthesize_vbee(self, text: str, pid: str, speed: float, cfg: Dict[str, Any]) -> Tuple[Optional[bytes], Optional[str]]:
         clean = " ".join(text.strip().split())[:MAX_TEXT_CHARS]
         if not clean:
             return None, "Văn bản đọc không được để trống."
 
-        pid = profile_id if profile_id in VOICE_PROFILES else "ngoc_huyen"
         voice_code = cfg["voice_codes"].get(pid) or VOICE_PROFILES[pid]["default_code"]
-        speed = max(0.75, min(1.15, round(float(speed_rate), 2)))
-
-        cache_key = hashlib.sha256(f"{voice_code}|{speed:.2f}|{clean}".encode("utf-8")).hexdigest()
+        cache_key = hashlib.sha256(f"vbee|{voice_code}|{speed:.2f}|{clean}".encode("utf-8")).hexdigest()
         cache_file = self.cache_dir / f"{cache_key}.mp3"
         if cache_file.exists() and cache_file.stat().st_size > 256:
             return cache_file.read_bytes(), None
@@ -285,7 +476,6 @@ class VbeeTTSService:
         audio_link = result.get("audio_link")
         req_id = result.get("request_id")
 
-        # Poll official GET /api/v1/tts/{request_id} briefly until audio_link is ready
         deadline = time.monotonic() + 7.5
         while not audio_link and req_id and time.monotonic() < deadline:
             time.sleep(0.35)
@@ -305,7 +495,7 @@ class VbeeTTSService:
             return None, "Hết thời gian chờ file âm thanh từ Vbee."
 
         try:
-            req = urllib.request.Request(audio_link, headers={"User-Agent": "VuonToanBeNgoan/3.0"})
+            req = urllib.request.Request(audio_link, headers={"User-Agent": "VuonToanBeNgoan/3.1"})
             with urllib.request.urlopen(req, timeout=10.0) as resp:
                 mp3_bytes = resp.read(MAX_AUDIO_BYTES + 1)
                 if len(mp3_bytes) > MAX_AUDIO_BYTES or len(mp3_bytes) < 256:

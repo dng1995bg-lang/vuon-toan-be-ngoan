@@ -25,41 +25,41 @@ export const VOICE_PERSONAS = [
   {
     id: 'ngoc_huyen',
     category: 'Giải trí',
-    name: 'HN - Ngọc Huyền',
+    name: 'HN - Ngọc Lan',
     subtitle: 'Nữ Hà Nội • Tươi vui, ngọt ngào (Cô Trang)',
     icon: '🌸',
     accentColor: '#FF5DA2',
     gender: 'female',
     region: 'north',
-    localRate: 0.95,
+    localRate: 0.96,
     localPitch: 1.07,
-    sampleLine: 'Chào bé yêu! Cô là Ngọc Huyền đây, hôm nay hai cô trò mình cùng khám phá Vườn Toán thật vui nhé!',
+    sampleLine: 'Chào bé yêu! Cô Trang đây, hôm nay hai cô trò mình cùng khám phá Vườn Toán thật vui nhé!',
   },
   {
     id: 'minh_quan',
     category: 'Bình luận',
-    name: 'HN - Minh Quân',
+    name: 'HN - Quang Huy',
     subtitle: 'Nam Hà Nội • Ấm áp, rõ ràng, rành mạch',
     icon: '🎙️',
     accentColor: '#2E9BFF',
     gender: 'male',
     region: 'north',
-    localRate: 0.92,
+    localRate: 0.96,
     localPitch: 0.84,
-    sampleLine: 'Xin chào bé ngoan! Chú Minh Quân sẽ đồng hành cùng con giải những câu đố toán học thật thú vị hôm nay.',
+    sampleLine: 'Xin chào bé ngoan! Chú Quang Huy sẽ đồng hành cùng con giải những câu đố toán học thật thú vị hôm nay.',
   },
   {
     id: 'tuong_vy',
     category: 'Podcast',
-    name: 'SG - Tường Vy',
+    name: 'SG - Yến Nhi',
     subtitle: 'Nữ Sài Gòn • Nhẹ nhàng, êm ái, truyền cảm',
     icon: '🎧',
     accentColor: '#8B5CF6',
     gender: 'female',
     region: 'south',
-    localRate: 0.87,
+    localRate: 0.95,
     localPitch: 0.99,
-    sampleLine: 'Chào con nha! Cô Tường Vy kể cho con nghe câu chuyện toán học nhỏ xinh này, con nghiêng đầu chọn đáp án nhé!',
+    sampleLine: 'Chào con nha! Cô Yến Nhi kể cho con nghe câu chuyện toán học nhỏ xinh này, con nghiêng đầu chọn đáp án nhé!',
   },
 ];
 
@@ -109,14 +109,14 @@ class SoundManager {
     this._activeSpeech = 0;
     this._keepAlive = null;
 
-    // Vbee AI TTS state & client-side Blob URL cache
-    this.vbeeStatus = { connected: false, can_configure: false, profiles: VOICE_PERSONAS };
+    // Neural AI TTS state (Local MIT 3-voice engine or optional Vbee API) & client Blob cache
+    this.vbeeStatus = { connected: false, local_neural_ready: false, engine: 'browser', can_configure: false, profiles: VOICE_PERSONAS };
     this._audioEl = null;
     this._abortCtrl = null;
     this._blobCache = new Map();
 
     this._initVoices();
-    this.refreshVbeeStatus();
+    this._statusPromise = this.refreshVbeeStatus();
   }
 
   getPersona() {
@@ -484,17 +484,22 @@ class SoundManager {
     const seq = this._speechSeq;
     const rate = this.getEffectiveRate(gentle);
 
-    // 1. Official Vbee Neural AI playback when connected
-    if (this.vbeeStatus?.connected && typeof Audio !== 'undefined') {
-      const joined = phrases.join(' ').slice(0, 320);
-      return this._trySpeakViaVbee(joined, rate, seq).then((played) => {
+    // 1. Wait briefly for initial /api/tts/status check, then play via Local Neural AI (or Vbee) when active
+    const run = async () => {
+      if (this._statusPromise) {
+        try {
+          await Promise.race([this._statusPromise, new Promise((r) => setTimeout(r, 800))]);
+        } catch {}
+      }
+      if (seq !== this._speechSeq) return;
+      if (this.vbeeStatus?.connected && typeof Audio !== 'undefined') {
+        const joined = phrases.join(' ').slice(0, 340);
+        const played = await this._trySpeakViaVbee(joined, rate, seq);
         if (played || seq !== this._speechSeq) return;
-        return this._speakViaWebSpeech(phrases, rate, gentle, seq);
-      });
-    }
-
-    // 2. Instant Local 3-Persona Web Speech fallback
-    return this._speakViaWebSpeech(phrases, rate, gentle, seq);
+      }
+      return this._speakViaWebSpeech(phrases, rate, gentle, seq);
+    };
+    return run();
   }
 
   _speakViaWebSpeech(phrases, rate, gentle, seq) {
