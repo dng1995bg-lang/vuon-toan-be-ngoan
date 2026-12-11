@@ -222,6 +222,18 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         except Exception:
             return None, (400, "Định dạng JSON không hợp lệ.")
 
+    def _is_hf_space(self) -> bool:
+        return os.environ.get("HF_SPACE", "0") == "1"
+
+    def _send_security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if self._is_hf_space():
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self' https://huggingface.co https://*.hf.space")
+            self.send_header("Permissions-Policy", 'camera=(self "https://huggingface.co")')
+        else:
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            self.send_header("Permissions-Policy", "camera=(self)")
+
     def _send_json(
         self,
         payload: Dict[str, Any],
@@ -234,25 +246,25 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "SAMEORIGIN")
-        self.send_header("Permissions-Policy", "camera=(self)")
-        secure_attr = "; Secure" if self._is_https() else ""
+        self._send_security_headers()
+        is_https = self._is_https()
+        samesite = "None" if (self._is_hf_space() and is_https) else "Lax"
+        secure_attr = "; Secure" if is_https else ""
         if set_cookie:
             cookie_val = (
-                f"{SESSION_COOKIE}={set_cookie}; Path=/; HttpOnly; SameSite=Lax; "
+                f"{SESSION_COOKIE}={set_cookie}; Path=/; HttpOnly; SameSite={samesite}; "
                 f"Max-Age={14 * 86400}{secure_attr}"
             )
             self.send_header("Set-Cookie", cookie_val)
         elif clear_cookie:
             self.send_header(
                 "Set-Cookie",
-                f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure_attr}",
+                f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite={samesite}; Max-Age=0{secure_attr}",
             )
         self.end_headers()
         self.wfile.write(body)
 
-    def _serve_static(self, rel_path: str) -> None:
+    def _serve_static(self, rel_path: str, head_only: bool = False) -> None:
         clean = urllib.parse.unquote(rel_path).lstrip("/")
         if not clean:
             clean = "index.html"
@@ -281,13 +293,27 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "SAMEORIGIN")
-        self.send_header("Permissions-Policy", "camera=(self)")
+        self._send_security_headers()
         self.end_headers()
-        self.wfile.write(data)
+        if not head_only:
+            self.wfile.write(data)
 
     # ---------- HTTP Verbs ----------
+
+    def do_HEAD(self) -> None:
+        parsed = urllib.parse.urlsplit(self.path)
+        path = parsed.path
+        if path == "/api/health":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self._send_security_headers()
+            self.end_headers()
+            return
+        if path.startswith("/api/"):
+            self.send_response(404)
+            self.end_headers()
+            return
+        self._serve_static(path, head_only=True)
 
     def do_GET(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
