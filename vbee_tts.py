@@ -43,9 +43,10 @@ VOICE_PROFILES: Dict[str, Dict[str, Any]] = {
         "category": "Giải trí",
         "name": "HN - Ngọc Lan",
         "vbee_name": "HN - Ngọc Huyền",
-        "subtitle": "Nữ Hà Nội • Tươi vui, ngọt ngào (Cô Trang)",
+        "subtitle": "Nữ Miền Bắc • Tươi vui, ngọt ngào (Cô Trang)",
         "gender": "female",
         "region": "north",
+        "local_model": "multi5",
         "local_sid": 0,
         "local_speed_mult": 1.0,
         "default_code": "hn_female_ngochuyen_full_48k-fhg",
@@ -56,9 +57,10 @@ VOICE_PROFILES: Dict[str, Dict[str, Any]] = {
         "category": "Bình luận",
         "name": "HN - Quang Huy",
         "vbee_name": "HN - Minh Quân",
-        "subtitle": "Nam Hà Nội • Ấm áp, rõ ràng, rành mạch",
+        "subtitle": "Nam Miền Bắc • Ấm áp, rõ ràng, rành mạch",
         "gender": "male",
         "region": "north",
+        "local_model": "multi5",
         "local_sid": 2,
         "local_speed_mult": 0.86,
         "default_code": "hn_male_minhquan_news_48k-fhg",
@@ -66,16 +68,59 @@ VOICE_PROFILES: Dict[str, Dict[str, Any]] = {
     },
     "tuong_vy": {
         "id": "tuong_vy",
-        "category": "Podcast",
+        "category": "Trò chuyện",
         "name": "SG - Yến Nhi",
         "vbee_name": "SG - Tường Vy",
-        "subtitle": "Nữ Sài Gòn • Nhẹ nhàng, êm ái, truyền cảm",
+        "subtitle": "Nữ Miền Nam • Trò chuyện nhẹ nhàng, gần gũi",
         "gender": "female",
         "region": "south",
+        "local_model": "multi5",
         "local_sid": 4,
         "local_speed_mult": 1.0,
         "default_code": "sg_female_tuongvy_call_44k-fhg",
         "match_keywords": ("tuongvy", "tường vy", "tuong vy"),
+    },
+    "minh_anh": {
+        "id": "minh_anh",
+        "category": "Nói chuyện",
+        "name": "HN - Minh Anh",
+        "vbee_name": "HN - Minh Anh",
+        "subtitle": "Nữ Miền Bắc • Nói chuyện tự nhiên, rõ từng chữ",
+        "gender": "female",
+        "region": "north",
+        "local_model": "multi5",
+        "local_sid": 1,
+        "local_speed_mult": 0.85,
+        "default_code": "hn_female_ngochuyen_full_48k-fhg",
+        "match_keywords": ("minhanh", "minh anh", "thuylinh", "thùy linh"),
+    },
+    "thu_ha": {
+        "id": "thu_ha",
+        "category": "Kể chuyện",
+        "name": "HN - Thu Hà",
+        "vbee_name": "HN - Thu Hà",
+        "subtitle": "Nữ Miền Bắc • Dịu dàng, ân cần như cô mầm non",
+        "gender": "female",
+        "region": "north",
+        "local_model": "multi5",
+        "local_sid": 3,
+        "local_speed_mult": 0.86,
+        "default_code": "hn_female_ngochuyen_full_48k-fhg",
+        "match_keywords": ("thuha", "thu hà", "kimphuong", "kim phượng"),
+    },
+    "thao_vy": {
+        "id": "thao_vy",
+        "category": "Kể chuyện êm",
+        "name": "VN - Thảo Vy",
+        "vbee_name": "VN - Thảo Vy",
+        "subtitle": "Nữ Miền Bắc • Kể chuyện truyền cảm, chậm rãi",
+        "gender": "female",
+        "region": "north",
+        "local_model": "vais1000",
+        "local_sid": 0,
+        "local_speed_mult": 0.96,
+        "default_code": "hn_female_ngochuyen_full_48k-fhg",
+        "match_keywords": ("thaovy", "thảo vy"),
     },
 }
 
@@ -171,19 +216,22 @@ def _is_safe_audio_url(url: str) -> bool:
 
 
 class LocalNeuralVietnameseTTS:
-    """Runs CakeByVPBank MIT 5-speaker Vietnamese VITS ONNX locally via sherpa-onnx."""
+    """Runs MIT 5-speaker Vietnamese VITS ONNX + rhasspy vais1000 storytelling model via sherpa-onnx."""
 
     def __init__(self, models_dir: Path):
         self.models_dir = Path(models_dir)
-        self.model_path = self.models_dir / "vi_vn_5speakers_sherpa.onnx"
-        self.tokens_path = self.models_dir / "tokens.txt"
+        self.model_specs = {
+            "multi5": (self.models_dir / "vi_vn_5speakers_sherpa.onnx", self.models_dir / "tokens.txt"),
+            "vais1000": (self.models_dir / "vi_vn_vais1000_sherpa.onnx", self.models_dir / "tokens_vais1000.txt"),
+        }
         self.espeak_dir = self.models_dir / "espeak-ng-data"
         self._lock = threading.Lock()
-        self._tts = None
+        self._engines: Dict[str, Any] = {}
         self._init_error: Optional[str] = None
 
-    def is_available(self) -> bool:
-        if not (self.model_path.exists() and self.tokens_path.exists() and self.espeak_dir.exists()):
+    def is_available(self, model_key: str = "multi5") -> bool:
+        mpath, tpath = self.model_specs.get(model_key, self.model_specs["multi5"])
+        if not (mpath.exists() and tpath.exists() and self.espeak_dir.exists()):
             return False
         try:
             import sherpa_onnx  # noqa: F401
@@ -191,19 +239,21 @@ class LocalNeuralVietnameseTTS:
         except Exception:
             return False
 
-    def _ensure_loaded(self):
-        if self._tts is not None:
-            return self._tts
+    def _ensure_loaded(self, model_key: str = "multi5"):
+        key = model_key if model_key in self.model_specs and self.is_available(model_key) else "multi5"
+        if key in self._engines:
+            return self._engines[key]
         with self._lock:
-            if self._tts is not None:
-                return self._tts
+            if key in self._engines:
+                return self._engines[key]
             import sherpa_onnx
 
+            mpath, tpath = self.model_specs[key]
             cfg = sherpa_onnx.OfflineTtsConfig(
                 model=sherpa_onnx.OfflineTtsModelConfig(
                     vits=sherpa_onnx.OfflineTtsVitsModelConfig(
-                        model=str(self.model_path),
-                        tokens=str(self.tokens_path),
+                        model=str(mpath),
+                        tokens=str(tpath),
                         data_dir=str(self.espeak_dir),
                         noise_scale=0.667,
                         noise_scale_w=0.8,
@@ -213,16 +263,17 @@ class LocalNeuralVietnameseTTS:
                     debug=False,
                 )
             )
-            self._tts = sherpa_onnx.OfflineTts(cfg)
-            return self._tts
+            self._engines[key] = sherpa_onnx.OfflineTts(cfg)
+            return self._engines[key]
 
-    def synthesize_wav(self, text: str, sid: int = 0, speed: float = 1.0) -> Tuple[Optional[bytes], Optional[str]]:
+    def synthesize_wav(self, text: str, sid: int = 0, speed: float = 1.0, model_key: str = "multi5") -> Tuple[Optional[bytes], Optional[str]]:
         norm = normalize_vietnamese_for_tts(text)
         if not norm:
             return None, "Văn bản trống."
         try:
-            tts = self._ensure_loaded()
-            clamped_sid = max(0, min(4, int(sid)))
+            tts = self._ensure_loaded(model_key)
+            max_sid = max(0, getattr(tts, "num_speakers", 1) - 1)
+            clamped_sid = max(0, min(max_sid, int(sid)))
             clamped_speed = max(0.65, min(1.30, float(speed)))
             with self._lock:
                 audio = tts.generate(norm, sid=clamped_sid, speed=clamped_speed)
@@ -421,18 +472,19 @@ class VbeeTTSService:
             if not self.local_engine.is_available():
                 return None, "audio/mpeg", err
 
-        # 2. Free Local 5-Speaker Vietnamese Neural AI TTS (22.05kHz WAV, cached)
-        if self.local_engine.is_available():
+        # 2. Free Local 6-Voice Vietnamese Neural AI TTS (22.05kHz WAV, cached)
+        model_key = meta.get("local_model", "multi5")
+        if self.local_engine.is_available(model_key) or self.local_engine.is_available("multi5"):
             norm = normalize_vietnamese_for_tts(text)
             if not norm:
                 return None, "audio/wav", "Văn bản đọc không được để trống."
             eff_speed = round(speed * meta["local_speed_mult"], 2)
-            cache_key = hashlib.sha256(f"local_v3|{meta['local_sid']}|{eff_speed:.2f}|{norm}".encode("utf-8")).hexdigest()
+            cache_key = hashlib.sha256(f"local_v4|{model_key}|{meta['local_sid']}|{eff_speed:.2f}|{norm}".encode("utf-8")).hexdigest()
             cache_file = self.cache_dir / f"{cache_key}.wav"
             if cache_file.exists() and cache_file.stat().st_size > 256:
                 return cache_file.read_bytes(), "audio/wav", None
 
-            wav_bytes, err = self.local_engine.synthesize_wav(norm, sid=meta["local_sid"], speed=eff_speed)
+            wav_bytes, err = self.local_engine.synthesize_wav(norm, sid=meta["local_sid"], speed=eff_speed, model_key=model_key)
             if err or not wav_bytes:
                 return None, "audio/wav", err or "Không tạo được âm thanh AI."
             try:

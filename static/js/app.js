@@ -968,14 +968,14 @@ async function openVoiceSettingsModal() {
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
           <div class="teacher-avatar">${renderTeacherSvg(52)}</div>
           <div>
-            <h2 style="font-size:1.42rem;">🎙️ 3 Giọng Đọc AI Phòng Thu (${TEACHER_NAME})</h2>
+            <h2 style="font-size:1.42rem;">🎙️ 6 Giọng Đọc AI Phòng Thu (${TEACHER_NAME})</h2>
             <p style="font-size:0.87rem;color:var(--ink-500);">
               ${
                 vbee.engine === 'local_neural'
-                  ? '✨ <strong style="color:#0E6B3E;">Đang bật 3 giọng AI phòng thu MIỄN PHÍ 100%</strong> — không cần VIP, không giới hạn, phản hồi tức thì!'
+                  ? '✨ <strong style="color:#0E6B3E;">Đang bật 6 giọng AI phòng thu MIỄN PHÍ 100%</strong> (5 giọng Nữ Trò chuyện / Kể chuyện + 1 giọng Nam) — không cần VIP!'
                   : vbee.vbee_connected
-                    ? '✨ <strong style="color:#0E6B3E;">Đã kết nối Vbee AIVoice</strong> — đang phát 3 giọng AI phòng thu.'
-                    : 'Chọn 1 trong 3 phong cách giọng đọc dưới đây cho bé.'
+                    ? '✨ <strong style="color:#0E6B3E;">Đã kết nối Vbee AIVoice</strong> — đang phát giọng AI phòng thu.'
+                    : 'Chọn 1 trong 6 phong cách giọng đọc dưới đây cho bé.'
               }
             </p>
           </div>

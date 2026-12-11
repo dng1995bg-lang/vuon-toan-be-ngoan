@@ -334,9 +334,12 @@ async function handleApiKv(request, env) {
       can_configure: false,
       source: env.VBEE_APP_ID && env.VBEE_TOKEN ? 'env' : 'none',
       profiles: [
-        { id: 'ngoc_huyen', category: 'Giải trí', name: 'HN - Ngọc Huyền', subtitle: 'Nữ Hà Nội • Tươi vui, dịu dàng (Cô Trang)', gender: 'female', region: 'north' },
-        { id: 'minh_quan', category: 'Bình luận', name: 'HN - Minh Quân', subtitle: 'Nam Hà Nội • Ấm áp, rõ ràng, truyền cảm', gender: 'male', region: 'north' },
-        { id: 'tuong_vy', category: 'Podcast', name: 'SG - Tường Vy', subtitle: 'Nữ Sài Gòn • Nhẹ nhàng, gần gũi, kể chuyện', gender: 'female', region: 'south' },
+        { id: 'ngoc_huyen', category: 'Giải trí', name: 'HN - Ngọc Lan', subtitle: 'Nữ Miền Bắc • Tươi vui, ngọt ngào (Cô Trang)', gender: 'female', region: 'north' },
+        { id: 'minh_quan', category: 'Bình luận', name: 'HN - Quang Huy', subtitle: 'Nam Miền Bắc • Ấm áp, rõ ràng, rành mạch', gender: 'male', region: 'north' },
+        { id: 'tuong_vy', category: 'Trò chuyện', name: 'SG - Yến Nhi', subtitle: 'Nữ Miền Nam • Trò chuyện nhẹ nhàng, gần gũi', gender: 'female', region: 'south' },
+        { id: 'minh_anh', category: 'Nói chuyện', name: 'HN - Minh Anh', subtitle: 'Nữ Miền Bắc • Nói chuyện tự nhiên, rõ từng chữ', gender: 'female', region: 'north' },
+        { id: 'thu_ha', category: 'Kể chuyện', name: 'HN - Thu Hà', subtitle: 'Nữ Miền Bắc • Dịu dàng, ân cần như cô mầm non', gender: 'female', region: 'north' },
+        { id: 'thao_vy', category: 'Kể chuyện êm', name: 'VN - Thảo Vy', subtitle: 'Nữ Miền Bắc • Kể chuyện truyền cảm, ấm áp', gender: 'female', region: 'north' },
       ],
     }, 200, request);
   }
@@ -820,9 +823,12 @@ async function handleApiD1(request, env) {
       can_configure: false,
       source: env.VBEE_APP_ID && env.VBEE_TOKEN ? 'env' : 'none',
       profiles: [
-        { id: 'ngoc_huyen', category: 'Giải trí', name: 'HN - Ngọc Huyền', subtitle: 'Nữ Hà Nội • Tươi vui, dịu dàng (Cô Trang)', gender: 'female', region: 'north' },
-        { id: 'minh_quan', category: 'Bình luận', name: 'HN - Minh Quân', subtitle: 'Nam Hà Nội • Ấm áp, rõ ràng, truyền cảm', gender: 'male', region: 'north' },
-        { id: 'tuong_vy', category: 'Podcast', name: 'SG - Tường Vy', subtitle: 'Nữ Sài Gòn • Nhẹ nhàng, gần gũi, kể chuyện', gender: 'female', region: 'south' },
+        { id: 'ngoc_huyen', category: 'Giải trí', name: 'HN - Ngọc Lan', subtitle: 'Nữ Miền Bắc • Tươi vui, ngọt ngào (Cô Trang)', gender: 'female', region: 'north' },
+        { id: 'minh_quan', category: 'Bình luận', name: 'HN - Quang Huy', subtitle: 'Nam Miền Bắc • Ấm áp, rõ ràng, rành mạch', gender: 'male', region: 'north' },
+        { id: 'tuong_vy', category: 'Trò chuyện', name: 'SG - Yến Nhi', subtitle: 'Nữ Miền Nam • Trò chuyện nhẹ nhàng, gần gũi', gender: 'female', region: 'south' },
+        { id: 'minh_anh', category: 'Nói chuyện', name: 'HN - Minh Anh', subtitle: 'Nữ Miền Bắc • Nói chuyện tự nhiên, rõ từng chữ', gender: 'female', region: 'north' },
+        { id: 'thu_ha', category: 'Kể chuyện', name: 'HN - Thu Hà', subtitle: 'Nữ Miền Bắc • Dịu dàng, ân cần như cô mầm non', gender: 'female', region: 'north' },
+        { id: 'thao_vy', category: 'Kể chuyện êm', name: 'VN - Thảo Vy', subtitle: 'Nữ Miền Bắc • Kể chuyện truyền cảm, ấm áp', gender: 'female', region: 'north' },
       ],
     }, 200, request);
   }
