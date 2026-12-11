@@ -10,11 +10,10 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  "d1_databases": [
+  "kv_namespaces": [
     {
-      "binding": "DB",
-      "database_name": "vuon-toan-be-ngoan-db",
-      "database_id": "REPLACE_AFTER_CREATE"
+      "binding": "KV",
+      "id": "6110493d02f744b8bebf94a81ca1e19f"
     }
   ],
   "observability": {
