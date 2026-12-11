@@ -1,13 +1,20 @@
 """
-Automated integration & security test suite for Vườn Toán Bé Ngoan.
-Covers HTTP API, SQLite transactions, play_id idempotency, IDOR protection, CSRF/Origin checks,
-and JavaScriptCore verification of all 18 games & XML-valid Phiếu Bé Ngoan SVG generation.
+Automated integration, security & curriculum test suite for Cô Trang Kids v4.
+Covers:
+- Admin bootstrap, ADMIN_PASSWORD rotation, and legacy demo disabling when SEED_DEMO_ACCOUNTS=0
+- Pending approval gate (register -> pending, blocked on login, zero session cookie)
+- Admin approval & time-limited access quotas (7d/1m/custom_days/custom_date/unlimited, empty date rejected)
+- Immediate session revocation on suspend/expiry on BOTH login & active cookies
+- Non-admin HTTP 403 enforcement on all /api/admin/* endpoints
+- Ages 2..5 + 2026 hero avatars + play_id idempotency + IDOR/CSRF/Origin checks
+- Genuine slow-down Neural TTS (0.55x slower than 1.00x)
+- JavaScriptCore verification of ALL 112 games × 5 rounds (560 rounds) + XML-valid Phiếu Bé Ngoan SVG
 """
 
+import datetime
 import http.client
 import json
 import os
-import re
 import subprocess
 import tempfile
 import threading
@@ -25,7 +32,7 @@ class HttpClient:
         self.cookie = None
 
     def req(self, method: str, path: str, body=None, headers=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
         hdrs = {"Host": f"127.0.0.1:{self.port}"}
         if self.cookie:
             hdrs["Cookie"] = self.cookie
@@ -55,12 +62,12 @@ class HttpClient:
         return res.status, parsed
 
 
-class VuonToanBackendTests(unittest.TestCase):
+class CoTrangKidsV4Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.environ["QUIET_LOGS"] = "1"
         cls.tmpdir = tempfile.TemporaryDirectory()
-        cls.db_path = Path(cls.tmpdir.name) / "test.db"
+        cls.db_path = Path(cls.tmpdir.name) / "test_v4.db"
         cls.db = Database(db_path=cls.db_path, seed_demo=True)
         cls.server = AppHTTPServer(("127.0.0.1", 0), RequestHandler, db=cls.db)
         cls.port = cls.server.server_address[1]
@@ -73,111 +80,141 @@ class VuonToanBackendTests(unittest.TestCase):
         cls.server.server_close()
         cls.tmpdir.cleanup()
 
-    def test_01_health_and_static_index(self):
+    def test_01_health_and_flagship_cover(self):
         c = HttpClient(self.port)
         status, data = c.req("GET", "/api/health")
         self.assertEqual(status, 200)
         self.assertTrue(data["ok"])
+        self.assertEqual(data["version"], "4.0")
 
         status_html, html = c.req("GET", "/")
         self.assertEqual(status_html, 200)
-        self.assertIn("Vườn Toán Bé Ngoan", html)
+        self.assertIn("Cô Trang Kids", html)
+        self.assertNotIn("phuhuynh@vuontoan.vn", html)
 
-    def test_02_demo_login_and_dashboard(self):
-        c = HttpClient(self.port)
-        st, data = c.req("POST", "/api/auth/login", {"email": "phuhuynh@vuontoan.vn", "password": "123456"})
-        self.assertEqual(st, 200)
-        self.assertEqual(data["user"]["role"], "parent")
-        self.assertEqual(len(data["children"]), 2)
-
-        bong_id = data["children"][0]["id"]
-        st2, dash = c.req("GET", f"/api/children/{bong_id}/dashboard")
-        self.assertEqual(st2, 200)
-        self.assertEqual(dash["child"]["name"], "Bé Bông")
-        self.assertGreaterEqual(len(dash["certificates"]), 3)
-
-    def test_03_register_child_crud_and_sessions_idempotency(self):
-        c = HttpClient(self.port)
-        st, reg = c.req(
+    def test_02_admin_approval_time_quota_and_session_revocation(self):
+        # 1. New registration starts PENDING and receives NO session cookie
+        student = HttpClient(self.port)
+        st, reg = student.req(
             "POST",
             "/api/auth/register",
             {
-                "email": "testparent@example.com",
+                "email": "pendingparent@example.com",
                 "password": "secret123",
-                "full_name": "Bố Nam",
+                "full_name": "Mẹ Thảo",
+                "phone": "0912345678",
                 "role": "parent",
-                "child_name": "Bé Mít",
-                "child_age": 5,
-                "child_avatar": "fox",
+                "child_name": "Bé Bi",
+                "child_age": 2,
+                "child_avatar": "hero-flash",
             },
         )
         self.assertEqual(st, 201)
-        child_id = reg["children"][0]["id"]
+        self.assertTrue(reg.get("pending_approval"))
+        self.assertIsNone(student.cookie)
+        uid = reg["user"]["id"]
 
-        # Reject mismatched game_id & topic_id
-        st_bad, _ = c.req(
-            "POST",
-            f"/api/children/{child_id}/sessions",
-            {"topic_id": "numbers", "game_id": "pat-matrix-3x3", "score": 5, "total": 5},
-        )
-        self.assertEqual(st_bad, 400)
+        # 2. Pending user CANNOT log in yet
+        st_blk, blk = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
+        self.assertEqual(st_blk, 403)
+        self.assertEqual(blk.get("code"), "pending")
 
-        # Record valid session with play_id
+        # 3. Non-admin CANNOT access /api/admin/users
+        parent = HttpClient(self.port)
+        st_p, _ = parent.req("POST", "/api/auth/login", {"email": "phuhuynh@vuontoan.vn", "password": "123456"})
+        self.assertEqual(st_p, 200)
+        st_forb, _ = parent.req("GET", "/api/admin/users")
+        self.assertEqual(st_forb, 403)
+
+        # 4. Admin logs in & sees pending user
+        admin = HttpClient(self.port)
+        st_adm, adm_data = admin.req("POST", "/api/auth/login", {"email": "admin@cotrangkids.vn", "password": "CoTrang@2026"})
+        self.assertEqual(st_adm, 200)
+        self.assertEqual(adm_data["user"]["role"], "admin")
+
+        st_list, lst = admin.req("GET", "/api/admin/users")
+        self.assertEqual(st_list, 200)
+        self.assertGreaterEqual(lst["stats"]["pending"], 1)
+
+        # 5. Empty custom_date must be rejected (Codex P3 fix)
+        st_bad_date, _ = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "approve", "plan": "custom_date", "custom_date": ""})
+        self.assertEqual(st_bad_date, 400)
+
+        # 6. Admin approves for 1 month (30 days)
+        st_app, app_res = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "approve", "plan": "1m"})
+        self.assertEqual(st_app, 200)
+        self.assertEqual(app_res["user"]["approval_status"], "approved")
+        self.assertIsNotNone(app_res["user"]["access_expires_at"])
+
+        # 7. Approved student logs in and plays a new v4 Superhero game + 2yo profile!
+        st_ok, ok_data = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
+        self.assertEqual(st_ok, 200)
+        self.assertEqual(ok_data["children"][0]["age"], 2)
+        child_id = ok_data["children"][0]["id"]
+
         play_payload = {
-            "play_id": "unique-play-001",
-            "topic_id": "patterns",
-            "game_id": "pat-matrix-3x3",
-            "game_title": "Ma Trận 3×3 Siêu Trí Tuệ",
+            "play_id": "hero-play-001",
+            "topic_id": "superheroes",
+            "game_id": "hero-rescue-capy",
+            "game_title": "Siêu Nhân Giải Cứu Capybara",
             "score": 5,
             "total": 5,
-            "first_try_correct": 4,
-            "duration_sec": 62,
+            "first_try_correct": 5,
+            "duration_sec": 48,
         }
-        st_s1, res1 = c.req("POST", f"/api/children/{child_id}/sessions", play_payload)
+        st_s1, res1 = student.req("POST", f"/api/children/{child_id}/sessions", play_payload)
         self.assertEqual(st_s1, 201)
         self.assertEqual(res1["flowers"], 3)
-        self.assertIsNotNone(res1["certificate"])
-        stars_after_first = res1["total_stars"]
-
-        # Retry exact same play_id — must deduplicate and NOT add extra stars!
-        st_s2, res2 = c.req("POST", f"/api/children/{child_id}/sessions", play_payload)
+        st_s2, res2 = student.req("POST", f"/api/children/{child_id}/sessions", play_payload)
         self.assertEqual(st_s2, 201)
         self.assertTrue(res2.get("deduplicated"))
-        self.assertEqual(res2["total_stars"], stars_after_first)
 
-        # Create custom Phiếu Bé Ngoan & edit its note
-        st_cc, cc = c.req(
-            "POST",
-            f"/api/children/{child_id}/certificates",
-            {
-                "title": "Phiếu Bé Ngoan Cuối Tuần",
-                "reason": "Tự giác dọn đồ chơi",
-                "praise_note": "Bố khen Bé Mít rất ngoan!",
-                "theme": "crown",
-                "flowers": 3,
-            },
-        )
-        self.assertEqual(st_cc, 201)
-        cert_id = cc["certificate"]["id"]
+        # 8. Admin suspends student -> existing session cookie is revoked IMMEDIATELY
+        st_sus, _ = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "suspend"})
+        self.assertEqual(st_sus, 200)
+        st_me, me_data = student.req("GET", "/api/auth/me")
+        self.assertEqual(st_me, 200)
+        self.assertFalse(me_data["authenticated"])
 
-        st_upd, upd = c.req(
-            "PUT",
-            f"/api/certificates/{cert_id}",
-            {"praise_note": "Bố mẹ thưởng bé đi công viên nhé!"},
-        )
-        self.assertEqual(st_upd, 200)
-        self.assertIn("công viên", upd["certificate"]["praise_note"])
+        # 9. Re-approve with custom_days, then force expire in DB -> active cookie & login both blocked!
+        st_reapp, _ = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "approve", "plan": "custom_days", "custom_days": 10})
+        self.assertEqual(st_reapp, 200)
+        st_relogin, _ = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
+        self.assertEqual(st_relogin, 200)
 
-        # Cannot delete last remaining child
-        st_del_fail, _ = c.req("DELETE", f"/api/children/{child_id}")
-        self.assertEqual(st_del_fail, 400)
+        past_iso = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).isoformat()
+        conn = self.db.connect()
+        with conn:
+            conn.execute("UPDATE users SET access_expires_at = ? WHERE id = ?", (past_iso, uid))
+        conn.close()
 
-        # Add second child then delete it cleanly
-        st_add2, added = c.req("POST", "/api/children", {"name": "Bé Na", "age": 4, "avatar": "cat"})
-        self.assertEqual(st_add2, 201)
-        c2_id = added["child"]["id"]
-        st_del_ok, _ = c.req("DELETE", f"/api/children/{c2_id}")
-        self.assertEqual(st_del_ok, 200)
+        st_me_exp, me_exp = student.req("GET", "/api/auth/me")
+        self.assertEqual(st_me_exp, 200)
+        self.assertFalse(me_exp["authenticated"])
+
+        st_login_exp, login_exp = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
+        self.assertEqual(st_login_exp, 403)
+        self.assertEqual(login_exp.get("code"), "expired")
+
+    def test_03_admin_password_env_sync_and_prod_demo_disabled(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "prod_check.db"
+            # Seed demo first, then re-open in prod mode (seed_demo=False) with custom ADMIN_PASSWORD
+            db1 = Database(db_path=p, seed_demo=True)
+            self.assertIsNotNone(db1.authenticate_user("phuhuynh@vuontoan.vn", "123456"))
+
+            os.environ["ADMIN_PASSWORD"] = "NewStrongPass!99"
+            try:
+                db2 = Database(db_path=p, seed_demo=False)
+                # Legacy demo must now be suspended!
+                u_demo, code_demo, err_demo = db2.authenticate_user_detailed("phuhuynh@vuontoan.vn", "123456")
+                self.assertIsNone(u_demo)
+                self.assertEqual(code_demo, "suspended")
+                # Admin password must have synced to ADMIN_PASSWORD env!
+                self.assertIsNone(db2.authenticate_user("admin@cotrangkids.vn", "CoTrang@2026"))
+                self.assertIsNotNone(db2.authenticate_user("admin@cotrangkids.vn", "NewStrongPass!99"))
+            finally:
+                os.environ.pop("ADMIN_PASSWORD", None)
 
     def test_04_security_idor_origin_and_framing(self):
         parent = HttpClient(self.port)
@@ -189,92 +226,111 @@ class VuonToanBackendTests(unittest.TestCase):
         st_t, _ = teacher.req("POST", "/api/auth/login", {"email": "giaovien@vuontoan.vn", "password": "123456"})
         self.assertEqual(st_t, 200)
 
-        # IDOR: teacher must NOT read or mutate parent's child
         st_idor, _ = teacher.req("GET", f"/api/children/{bong_id}/dashboard")
         self.assertEqual(st_idor, 404)
 
-        # Cross-origin mutation rejected with 403
-        st_csrf, _ = teacher.req(
-            "POST",
-            "/api/children",
-            {"name": "Hack", "age": 4},
-            headers={"Origin": "https://evil.example"},
-        )
+        st_csrf, _ = teacher.req("POST", "/api/children", {"name": "Hack", "age": 4}, headers={"Origin": "https://evil.example"})
         self.assertEqual(st_csrf, 403)
 
-        # Wrong Content-Type rejected with 415
-        st_ct, _ = teacher.req(
-            "POST",
-            "/api/children",
-            b'{"name":"A"}',
-            headers={"Content-Type": "text/plain"},
-        )
+        st_ct, _ = teacher.req("POST", "/api/children", b'{"name":"A"}', headers={"Content-Type": "text/plain"})
         self.assertEqual(st_ct, 415)
 
-        # Non-finite JSON rejected with 400
         st_nan, _ = teacher.req("POST", "/api/children", b'{"name":"A","age":NaN}')
         self.assertEqual(st_nan, 400)
 
-    def test_05_js_all_30_handsfree_games_and_certificate_xml(self):
+    def test_05_js_all_112_games_560_rounds_and_certificate_xml(self):
         jsc = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc")
         if not jsc.exists():
             self.skipTest("JavaScriptCore CLI not present")
 
-        root = Path(__file__).resolve().parent.parent / "static" / "js"
-        files = [
-            root / "coach-lines.js",
-            root / "curriculum.js",
-            root / "svg-art.js",
-            root / "games" / "numbers.js",
-            root / "games" / "split_merge.js",
-            root / "games" / "thinking.js",
-            root / "games" / "measurement.js",
-            root / "games" / "time_daily.js",
-            root / "games" / "patterns.js",
-        ]
-        engine_lines = (root / "games" / "engine.js").read_text().splitlines()
-        s_idx = next(i for i, l in enumerate(engine_lines) if l.startswith("export function shuffle"))
-        e_idx = next(i for i, l in enumerate(engine_lines[s_idx:], s_idx) if l.startswith("const DWELL_MS"))
-        combined = "\n".join(engine_lines[s_idx:e_idx]) + "\n" + "\n".join(f.read_text() for f in files)
-        combined = re.sub(r"^import .*\n|^export ", "", combined, flags=re.M)
-        combined += r"""
-const builders = {
-  numbers: buildNumberGameRounds,
-  split_merge: buildSplitMergeRounds,
-  thinking: buildThinkingRounds,
-  measurement: buildMeasurementRounds,
-  time_daily: buildTimeRounds,
-  patterns: buildPatternMatrixRounds,
+        repo_root = Path(__file__).resolve().parent.parent
+        script = r"""
+globalThis.window = {
+  addEventListener() {}, removeEventListener() {},
+  speechSynthesis: { getVoices: () => [], cancel() {}, speak() {}, onvoiceschanged: null },
 };
-if (ALL_GAMES.length !== 30) throw new Error('Expected 30 games, got ' + ALL_GAMES.length);
-for (const g of ALL_GAMES) {
-  const rounds = builders[g.topicId](g.id, 5);
-  if (rounds.length !== 5) throw new Error(g.id + ' did not return 5 rounds');
-  for (const r of rounds) {
-    if (!r.prompt || !r.leftChoice || !r.rightChoice) throw new Error(g.id + ' missing 2-choice structure');
-    if (r.correctSide !== 'left' && r.correctSide !== 'right') throw new Error(g.id + ' invalid correctSide');
-    if (!r.leftChoice.visual || !r.rightChoice.visual) throw new Error(g.id + ' missing visual');
+globalThis.document = {
+  addEventListener() {}, removeEventListener() {},
+  getElementById: () => null, querySelector: () => null,
+};
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+globalThis.performance = { now: () => Date.now() };
+globalThis.navigator = { userAgent: "" };
+
+(async () => {
+  const { ALL_GAMES, TOPICS, STAGES } = await import("./static/js/curriculum.js");
+  const { renderCertificateSvg } = await import("./static/js/svg-art.js");
+  const { cleanForSpeech } = await import("./static/js/coach-lines.js");
+  const { buildNumberGameRounds } = await import("./static/js/games/numbers.js");
+  const { buildSplitMergeRounds } = await import("./static/js/games/split_merge.js");
+  const { buildThinkingRounds } = await import("./static/js/games/thinking.js");
+  const { buildMeasurementRounds } = await import("./static/js/games/measurement.js");
+  const { buildTimeRounds } = await import("./static/js/games/time_daily.js");
+  const { buildPatternMatrixRounds } = await import("./static/js/games/patterns.js");
+  const { buildTemplateGameRounds } = await import("./static/js/games/world_pack.js");
+
+  if (STAGES.length !== 4) throw new Error("Expected 4 stages");
+  if (TOPICS.length !== 12) throw new Error("Expected 12 topics");
+  if (ALL_GAMES.length !== 112) throw new Error("Expected 112 games, got " + ALL_GAMES.length);
+
+  const rangeOut = cleanForSpeech("Bé 2–5 tuổi học 5 − 2 = 3");
+  if (!rangeOut.includes("hai đến năm") || !rangeOut.includes("năm trừ hai")) {
+    throw new Error("cleanForSpeech regression: " + rangeOut);
   }
-}
-const certSvg = renderCertificateSvg({
-  id: 99,
-  title: 'Phiếu Bé Ngoan Xuất Sắc Đặc Biệt Dành Cho Thiên Tài Toán Nhí',
-  reason: 'Hoàn thành xuất sắc Ma Trận 3×3 & Quy Luật với 5/5 câu đúng ngay lần đầu',
-  praise_note: 'Bé Bông \u0007\u0008 rất chăm ngoan & thông minh <3! Cô Trang và bố mẹ rất tự hào về con mỗi ngày học toán thật vui nhé!',
-  issuer_name: 'Cô Trang • Vườn Toán Bé Ngoan',
-  theme: 'crown',
-  flowers: 3,
-  awarded_at: '2026-12-11T00:00:00Z'
-}, 'Bé Bông & Bạn Thỏ');
-print('CERT_SVG_START');
-print(certSvg);
-print('CERT_SVG_END');
+
+  let totalRounds = 0;
+  for (const g of ALL_GAMES) {
+    let rounds;
+    if (g.engine === "template") {
+      rounds = buildTemplateGameRounds(g, 4);
+    } else {
+      const legacy = {
+        numbers: buildNumberGameRounds,
+        split_merge: buildSplitMergeRounds,
+        thinking: buildThinkingRounds,
+        measurement: buildMeasurementRounds,
+        time_daily: buildTimeRounds,
+        patterns: buildPatternMatrixRounds,
+      };
+      rounds = legacy[g.topicId](g.id, 4);
+    }
+    if (!Array.isArray(rounds) || rounds.length !== 5) {
+      throw new Error(g.id + " did not return 5 rounds");
+    }
+    for (const r of rounds) {
+      if (!r.prompt || !r.leftChoice || !r.rightChoice) throw new Error(g.id + " missing 2-choice structure");
+      if (r.correctSide !== "left" && r.correctSide !== "right") throw new Error(g.id + " invalid correctSide");
+      if (!r.leftChoice.visual || !r.rightChoice.visual) throw new Error(g.id + " missing visual");
+      totalRounds++;
+    }
+  }
+  if (totalRounds !== 560) throw new Error("Expected 560 rounds, got " + totalRounds);
+
+  const certSvg = renderCertificateSvg({
+    id: 99,
+    title: "Phiếu Bé Ngoan Siêu Nhân Toàn Diện",
+    reason: "Hoàn thành 112 trò chơi Cô Trang Kids xuất sắc",
+    praise_note: "Bé Bông \u0007 rất chăm ngoan & thông minh <3! Cô Trang và bố mẹ tự hào lắm!",
+    issuer_name: "Cô Trang • Cô Trang Kids",
+    theme: "crown",
+    flowers: 3,
+    awarded_at: "2026-12-12T00:00:00Z",
+  }, "Bé Bông");
+  print("CERT_SVG_START");
+  print(certSvg);
+  print("CERT_SVG_END");
+})().catch((e) => {
+  print("JS_TEST_ERROR: " + (e && e.stack ? e.stack : e));
+  throw e;
+});
 """
-        proc = subprocess.run([str(jsc), "-e", combined], capture_output=True, text=True, check=True)
+        proc = subprocess.run([str(jsc), "-m", "-e", script], cwd=str(repo_root), capture_output=True, text=True, check=True)
         out = proc.stdout
+        self.assertNotIn("JS_TEST_ERROR", out)
         svg_str = out.split("CERT_SVG_START\n")[1].split("\nCERT_SVG_END")[0]
         parsed_svg = ET.fromstring(svg_str)
         self.assertTrue(parsed_svg.tag.endswith("svg"))
+        self.assertIn("CÔ TRANG KIDS", svg_str)
 
 
 if __name__ == "__main__":

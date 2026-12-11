@@ -131,14 +131,14 @@ class Database:
     def __init__(self, db_path: Optional[Path] = None, seed_demo: Optional[bool] = None):
         self.db_path = Path(db_path) if db_path else DEFAULT_DB_PATH
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._init_schema()
-        self._ensure_admin_account()
-        should_seed = (
+        self.seed_demo = (
             seed_demo
             if seed_demo is not None
             else os.environ.get("SEED_DEMO_ACCOUNTS", "0") == "1"
         )
-        if should_seed:
+        self._init_schema()
+        self._ensure_admin_account()
+        if self.seed_demo:
             self._seed_demo_data()
 
     def connect(self, immediate: bool = False) -> sqlite3.Connection:
