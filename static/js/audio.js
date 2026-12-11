@@ -360,7 +360,7 @@ class SoundManager {
       this.bgmBus.gain.value = 0.22;
       this.bgmBus.connect(this.masterGain);
     }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state !== 'running') {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
@@ -396,7 +396,10 @@ class SoundManager {
     const stepMs = 280; // Cheerful gentle ~107 BPM kids music box
     const tick = () => {
       if (!this._bgmRunning || !this.bgmEnabled || !this.ctx || !this.bgmBus) return;
-      if (this.ctx.state !== 'running') return;
+      if (this.ctx.state !== 'running') {
+        this.ctx.resume().catch(() => {});
+        return;
+      }
       const now = this.ctx.currentTime;
       const idx = this._bgmStep % BGM_MELODY.length;
       const mel = BGM_MELODY[idx];
@@ -469,9 +472,9 @@ class SoundManager {
 
   /* ==================== SFX & Synthesized Kids Crowd Applause ==================== */
 
-  _tone(freq, startOffset, duration, type = 'sine', volume = 0.14) {
-    if (!this.sfxEnabled) return;
-    const ctx = this._ensureCtx();
+  _tone(freq, startOffset, duration, type = 'sine', volume = 0.14, forcePlay = false) {
+    if (!this.sfxEnabled && !forcePlay) return;
+    const ctx = this._ensureCtx(forcePlay);
     if (!ctx || !this.sfxBus) return;
     const now = ctx.currentTime + startOffset;
     const osc = ctx.createOscillator();
@@ -554,8 +557,8 @@ class SoundManager {
   }
 
   playPitchNote(high = true) {
-    this._tone(high ? 880 : 220, 0, 0.45, 'triangle', 0.22);
-    this._tone(high ? 1046.5 : 261.63, 0.18, 0.42, 'sine', 0.18);
+    this._tone(high ? 880 : 220, 0, 0.45, 'triangle', 0.22, true);
+    this._tone(high ? 1046.5 : 261.63, 0.18, 0.42, 'sine', 0.18, true);
   }
 
   playCorrect() {

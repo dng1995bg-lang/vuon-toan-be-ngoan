@@ -1076,7 +1076,8 @@ function buildMemoryEq(game) {
         speakPrompt: `Bé lắng tai nghe Robot đánh nốt nhạc rồi chọn nốt cao như chim hót hay nốt trầm như tiếng trống nhé!`,
         hint: `Bấm nút "Nghe lại nốt nhạc" nhé — âm thanh này là ${isHigh ? 'nốt cao lảnh lót' : 'nốt trầm ồm ấm'} đó!`,
         correctExplain: `Tai bé thính quá! Đây đúng là ${isHigh ? 'nốt CAO thanh thoát' : 'nốt TRẦM ấm áp'}!`,
-        renderQuestion: (stageEl) => {
+        renderQuestion: (stageEl, roundToken) => {
+          const tokenStr = String(roundToken ?? '');
           stageEl.innerHTML = `<div class="garden-arena" style="gap:14px;">
             ${renderIconSvg('robot', 62)}
             <button type="button" class="btn btn-sun btn-sm" id="replay-pitch-btn">🎵 Nghe lại nốt nhạc</button>
@@ -1085,7 +1086,7 @@ function buildMemoryEq(game) {
             if (typeof sound.playPitchNote === 'function') sound.playPitchNote(isHigh);
           };
           setTimeout(() => {
-            if (stageEl.isConnected) playNow();
+            if (stageEl.isConnected && (!tokenStr || stageEl.dataset.roundToken === tokenStr)) playNow();
           }, 650);
           const btn = stageEl.querySelector('#replay-pitch-btn');
           if (btn) btn.addEventListener('click', playNow);
@@ -1112,15 +1113,20 @@ function buildMemoryEq(game) {
         speakPrompt: `Bé nhìn thật nhanh hai bạn vừa xuất hiện rồi nhớ xem đó là cặp đôi nào nhé!`,
         hint: `Bé có thể bấm nút Xem Lại một chút để nhớ hai bạn nha!`,
         correctExplain: `Trí nhớ siêu phàm! Đúng là cặp đôi ${ITEM_NAMES[m1]} và ${ITEM_NAMES[m2]}!`,
-        renderQuestion: (stageEl) => {
+        unlockDelayMs: 3450,
+        renderQuestion: (stageEl, roundToken) => {
+          const tokenStr = String(roundToken ?? '');
+          let hideTimer = null;
+          const isAlive = () => stageEl.isConnected && (!tokenStr || stageEl.dataset.roundToken === tokenStr);
           const showOpen = () => {
-            if (!stageEl.isConnected) return;
+            if (!isAlive()) return;
+            if (hideTimer) clearTimeout(hideTimer);
             stageEl.innerHTML = `<div class="garden-arena" style="gap:12px;">
               ${renderIconSvg(m1, 68)}${renderIconSvg(m2, 68)}
               <span class="pill pill-sun">👀 Nhớ trong 3 giây...</span>
             </div>`;
-            setTimeout(() => {
-              if (!stageEl.isConnected) return;
+            hideTimer = setTimeout(() => {
+              if (!isAlive()) return;
               stageEl.innerHTML = `<div class="garden-arena" style="gap:12px;">
                 ${emojiBadge('🎩', '#F5F3FF', '#C4B5FD')}
                 <div>
@@ -1146,15 +1152,20 @@ function buildMemoryEq(game) {
         speakPrompt: `Ú òa! Bé nhìn thật kỹ bạn nhỏ đang xuất hiện rồi nhớ xem ai vừa trốn sau rèm nhé!`,
         hint: `Bé vừa thấy ${ITEM_NAMES[target]} đó, nghiêng đầu chọn bạn ấy nhé!`,
         correctExplain: `Ú òa! Chính xác là ${ITEM_NAMES[target]}! Bé nhớ siêu quá!`,
-        renderQuestion: (stageEl) => {
+        unlockDelayMs: 3250,
+        renderQuestion: (stageEl, roundToken) => {
+          const tokenStr = String(roundToken ?? '');
+          let hideTimer = null;
+          const isAlive = () => stageEl.isConnected && (!tokenStr || stageEl.dataset.roundToken === tokenStr);
           const showOpen = () => {
-            if (!stageEl.isConnected) return;
+            if (!isAlive()) return;
+            if (hideTimer) clearTimeout(hideTimer);
             stageEl.innerHTML = `<div class="garden-arena" style="gap:12px;">
               ${renderIconSvg(target, 78)}
               <span class="pill pill-pink">👀 Nhìn nhanh 3 giây!</span>
             </div>`;
-            setTimeout(() => {
-              if (!stageEl.isConnected) return;
+            hideTimer = setTimeout(() => {
+              if (!isAlive()) return;
               stageEl.innerHTML = `<div class="garden-arena" style="gap:12px;">
                 ${emojiBadge('✨', '#FFF1F2', '#FDA4AF')}
                 <div>

@@ -487,18 +487,19 @@ class VbeeTTSService:
                 return None, "audio/mpeg", err
 
         # 2. Free Local 6-Voice Vietnamese Neural AI TTS (22.05kHz WAV, cached)
-        model_key = meta.get("local_model", "multi5")
-        if self.local_engine.is_available(model_key) or self.local_engine.is_available("multi5"):
+        requested_model = meta.get("local_model", "multi5")
+        if self.local_engine.is_available(requested_model) or self.local_engine.is_available("multi5"):
+            effective_model = requested_model if self.local_engine.is_available(requested_model) else "multi5"
             norm = normalize_vietnamese_for_tts(text)
             if not norm:
                 return None, "audio/wav", "Văn bản đọc không được để trống."
             eff_speed = round(max(0.45, min(1.30, speed * meta["local_speed_mult"])), 2)
-            cache_key = hashlib.sha256(f"local_v5|{model_key}|{meta['local_sid']}|{eff_speed:.2f}|{norm}".encode("utf-8")).hexdigest()
+            cache_key = hashlib.sha256(f"local_v5|{effective_model}|{meta['local_sid']}|{eff_speed:.2f}|{norm}".encode("utf-8")).hexdigest()
             cache_file = self.cache_dir / f"{cache_key}.wav"
             if cache_file.exists() and cache_file.stat().st_size > 256:
                 return cache_file.read_bytes(), "audio/wav", None
 
-            wav_bytes, err = self.local_engine.synthesize_wav(norm, sid=meta["local_sid"], speed=eff_speed, model_key=model_key)
+            wav_bytes, err = self.local_engine.synthesize_wav(norm, sid=meta["local_sid"], speed=eff_speed, model_key=effective_model)
             if err or not wav_bytes:
                 return None, "audio/wav", err or "Không tạo được âm thanh AI."
             try:

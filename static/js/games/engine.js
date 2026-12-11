@@ -583,15 +583,17 @@ export class GameSessionRunner {
     this._updateHeaderProgress();
     this._setFeedback('', 'ok');
 
+    const myIntro = ++this.introSeq;
     // Render prompt & central visual stage
     const promptEl = this.container.querySelector('#game-prompt-text');
     const stageEl = this.container.querySelector('#tilt-question-stage');
     if (promptEl) promptEl.textContent = round.prompt;
     if (stageEl) {
+      stageEl.dataset.roundToken = String(myIntro);
       stageEl.innerHTML = '';
       if (typeof round.renderQuestion === 'function') {
         stageEl.style.display = 'flex';
-        round.renderQuestion(stageEl);
+        round.renderQuestion(stageEl, myIntro);
       } else if (round.questionHtml) {
         stageEl.style.display = 'flex';
         stageEl.innerHTML = round.questionHtml;
@@ -605,24 +607,27 @@ export class GameSessionRunner {
     const rCard = this.container.querySelector('#tilt-card-right');
     lCard.className = 'tilt-card left-side';
     rCard.className = 'tilt-card right-side';
-    lCard.disabled = false;
-    rCard.disabled = false;
+    const unlockDelay = Number(round.unlockDelayMs) > ROUND_UNLOCK_MS ? Number(round.unlockDelayMs) : ROUND_UNLOCK_MS;
+    const deferLock = unlockDelay > ROUND_UNLOCK_MS;
+    lCard.disabled = deferLock;
+    rCard.disabled = deferLock;
 
     this.container.querySelector('#tilt-left-visual').innerHTML = round.leftChoice.visual || '';
     this.container.querySelector('#tilt-left-label').textContent = round.leftChoice.label || '';
     this.container.querySelector('#tilt-right-visual').innerHTML = round.rightChoice.visual || '';
     this.container.querySelector('#tilt-right-label').textContent = round.rightChoice.label || '';
 
-    const myIntro = ++this.introSeq;
     // Cô Trang speaks asynchronously — DO NOT block head movement for 8 seconds while narrating!
     this._speakRoundPrompt(round, false);
 
     this._later(() => {
       if (this.destroyed || myIntro !== this.introSeq || this.phase !== 'intro') return;
+      lCard.disabled = false;
+      rCard.disabled = false;
       this.phase = 'listening';
       this.lastLeanTick = performance.now();
       this._armIdleReminders(round);
-    }, ROUND_UNLOCK_MS);
+    }, unlockDelay);
   }
 
   _speakRoundPrompt(round, force = false) {

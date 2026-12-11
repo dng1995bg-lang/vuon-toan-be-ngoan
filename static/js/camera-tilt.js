@@ -424,14 +424,18 @@ export class CameraTiltController {
 
   _mapTo43Overlay(rx, ry, vw, vh) {
     const srcAspect = vw / Math.max(1, vh);
+    const targetAspect =
+      this.videoEl && this.videoEl.clientWidth > 10 && this.videoEl.clientHeight > 10
+        ? this.videoEl.clientWidth / this.videoEl.clientHeight
+        : OVERLAY_ASPECT;
     const mx = this.flipLR ? rx : 1 - rx;
-    // Match object-fit: cover inside a 4:3 frame cleanly
-    if (srcAspect > OVERLAY_ASPECT + 0.02) {
-      const scaleX = srcAspect / OVERLAY_ASPECT;
+    // Match object-fit: cover inside actual rendered inner video box cleanly (desktop & iPhone)
+    if (srcAspect > targetAspect + 0.02) {
+      const scaleX = srcAspect / targetAspect;
       return { x: (mx - 0.5) * scaleX + 0.5, y: ry };
     }
-    if (srcAspect < OVERLAY_ASPECT - 0.02) {
-      const scaleY = OVERLAY_ASPECT / srcAspect;
+    if (srcAspect < targetAspect - 0.02) {
+      const scaleY = targetAspect / srcAspect;
       return { x: mx, y: (ry - 0.5) * scaleY + 0.5 };
     }
     return { x: mx, y: ry };
@@ -636,7 +640,9 @@ export class CameraTiltController {
     }
 
     const seeding = this.calibrating || !this.centroidBaselineReady;
-    let score = seeding ? 0 : (this.baseCentroidX - cxNorm) * 140;
+    // In tilt-only mode while MediaPipe loads/fallback, damp centroid shift to avoid accidental turns
+    const fallbackGain = this.aimMode === 'tilt' ? 98 : 140;
+    let score = seeding ? 0 : (this.baseCentroidX - cxNorm) * fallbackGain;
     if (this.flipLR) score = -score;
 
     const vw = this.videoEl.videoWidth || w;

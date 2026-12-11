@@ -262,79 +262,106 @@ class Database:
                 conn.execute(
                     "CREATE UNIQUE INDEX IF NOT EXISTS idx_history_child_play ON play_history(child_id, play_id) WHERE play_id IS NOT NULL"
                 )
-            # Safe schema upgrade for v3 -> v4 (users approval/admin role & children age 2..6 CHECK)
+            # Safe atomic schema upgrade for v3 -> v4 (users approval/admin role & children age 2..6 CHECK)
             u_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
             c_sql_row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='children'").fetchone()
             c_sql = (c_sql_row["sql"] if c_sql_row else "") or ""
             if "approval_status" not in u_cols or "IN (4, 5)" in c_sql:
                 conn.execute("PRAGMA foreign_keys = OFF")
                 try:
-                    with conn:
-                        if "approval_status" not in u_cols:
-                            conn.executescript(
-                                """
-                                CREATE TABLE users_v4 (
-                                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                                    email TEXT UNIQUE NOT NULL,
-                                    full_name TEXT NOT NULL,
-                                    phone TEXT NOT NULL DEFAULT '',
-                                    role TEXT NOT NULL DEFAULT 'parent' CHECK(role IN ('admin', 'parent', 'teacher')),
-                                    approval_status TEXT NOT NULL DEFAULT 'pending' CHECK(approval_status IN ('pending', 'approved', 'rejected', 'suspended')),
-                                    access_expires_at TEXT,
-                                    approved_by INTEGER,
-                                    approved_at TEXT,
-                                    admin_note TEXT NOT NULL DEFAULT '',
-                                    password_hash TEXT NOT NULL,
-                                    created_at TEXT NOT NULL
-                                );
-                                INSERT INTO users_v4 (id, email, full_name, phone, role, approval_status, password_hash, created_at)
-                                SELECT id, email, full_name, '', role, 'approved', password_hash, created_at FROM users;
-                                DROP TABLE users;
-                                ALTER TABLE users_v4 RENAME TO users;
-                                """
-                            )
-                        if "IN (4, 5)" in c_sql:
-                            conn.executescript(
-                                """
-                                CREATE TABLE children_v4 (
-                                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                                    name TEXT NOT NULL,
-                                    age INTEGER NOT NULL DEFAULT 4 CHECK(age BETWEEN 2 AND 6),
-                                    class_name TEXT NOT NULL DEFAULT 'Lớp Chồi (4-5 tuổi)',
-                                    avatar TEXT NOT NULL DEFAULT 'capybara',
-                                    stars INTEGER NOT NULL DEFAULT 0,
-                                    streak_days INTEGER NOT NULL DEFAULT 1,
-                                    last_played_date TEXT,
-                                    created_at TEXT NOT NULL
-                                );
-                                INSERT INTO children_v4 (id, user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
-                                SELECT id, user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at FROM children;
-                                DROP TABLE children;
-                                ALTER TABLE children_v4 RENAME TO children;
-                                CREATE INDEX IF NOT EXISTS idx_children_user ON children(user_id);
-                                """
-                            )
+                    conn.execute("BEGIN IMMEDIATE")
+                    if "approval_status" not in u_cols:
+                        conn.execute("DROP TABLE IF EXISTS users_v4")
+                        conn.execute(
+                            """CREATE TABLE users_v4 (
+                                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                email TEXT UNIQUE NOT NULL,
+                                full_name TEXT NOT NULL,
+                                phone TEXT NOT NULL DEFAULT '',
+                                role TEXT NOT NULL DEFAULT 'parent' CHECK(role IN ('admin', 'parent', 'teacher')),
+                                approval_status TEXT NOT NULL DEFAULT 'pending' CHECK(approval_status IN ('pending', 'approved', 'rejected', 'suspended')),
+                                access_expires_at TEXT,
+                                approved_by INTEGER,
+                                approved_at TEXT,
+                                admin_note TEXT NOT NULL DEFAULT '',
+                                password_hash TEXT NOT NULL,
+                                created_at TEXT NOT NULL
+                            )"""
+                        )
+                        conn.execute(
+                            """INSERT INTO users_v4 (id, email, full_name, phone, role, approval_status, password_hash, created_at)
+                               SELECT id, email, full_name, '', role, 'approved', password_hash, created_at FROM users"""
+                        )
+                        conn.execute("DROP TABLE users")
+                        conn.execute("ALTER TABLE users_v4 RENAME TO users")
+                    if "IN (4, 5)" in c_sql:
+                        conn.execute("DROP TABLE IF EXISTS children_v4")
+                        conn.execute(
+                            """CREATE TABLE children_v4 (
+                                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                                name TEXT NOT NULL,
+                                age INTEGER NOT NULL DEFAULT 4 CHECK(age BETWEEN 2 AND 6),
+                                class_name TEXT NOT NULL DEFAULT 'Lớp Chồi (4-5 tuổi)',
+                                avatar TEXT NOT NULL DEFAULT 'capybara',
+                                stars INTEGER NOT NULL DEFAULT 0,
+                                streak_days INTEGER NOT NULL DEFAULT 1,
+                                last_played_date TEXT,
+                                created_at TEXT NOT NULL
+                            )"""
+                        )
+                        conn.execute(
+                            """INSERT INTO children_v4 (id, user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
+                               SELECT id, user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at FROM children"""
+                        )
+                        conn.execute("DROP TABLE children")
+                        conn.execute("ALTER TABLE children_v4 RENAME TO children")
+                        conn.execute("CREATE INDEX IF NOT EXISTS idx_children_user ON children(user_id)")
+                    conn.execute("COMMIT")
+                except Exception:
+                    conn.execute("ROLLBACK")
+                    raise
                 finally:
                     conn.execute("PRAGMA foreign_keys = ON")
+
+            # Disable legacy seeded demo accounts in production when SEED_DEMO_ACCOUNTS is off
+            if not self.seed_demo:
+                with conn:
+                    demo_rows = conn.execute(
+                        "SELECT id FROM users WHERE email IN ('phuhuynh@vuontoan.vn', 'giaovien@vuontoan.vn') AND role != 'admin'"
+                    ).fetchall()
+                    for dr in demo_rows:
+                        conn.execute(
+                            "UPDATE users SET approval_status = 'suspended', admin_note = 'Legacy demo disabled' WHERE id = ?",
+                            (dr["id"],),
+                        )
+                        conn.execute("DELETE FROM sessions WHERE user_id = ?", (dr["id"],))
         finally:
             conn.close()
 
     def _ensure_admin_account(self) -> None:
-        """Always ensure the Cô Trang Kids admin account exists (password via ADMIN_PASSWORD env or default)."""
+        """Always ensure the Cô Trang Kids admin account exists and syncs ADMIN_PASSWORD env when configured."""
         admin_email = clean_str(os.environ.get("ADMIN_EMAIL", "admin@cotrangkids.vn"), 120).lower()
-        admin_pw = os.environ.get("ADMIN_PASSWORD", "CoTrang@2026")
+        env_pw = os.environ.get("ADMIN_PASSWORD")
+        admin_pw = env_pw if env_pw else "CoTrang@2026"
         admin_name = clean_str(os.environ.get("ADMIN_NAME", "Cô Trang (Quản trị)"), 80)
         now = utc_now_iso()
         conn = self.connect(immediate=True)
         try:
             conn.execute("BEGIN IMMEDIATE")
-            row = conn.execute("SELECT id, role FROM users WHERE email = ?", (admin_email,)).fetchone()
+            row = conn.execute("SELECT id, role, password_hash FROM users WHERE email = ?", (admin_email,)).fetchone()
             if row:
-                conn.execute(
-                    "UPDATE users SET role = 'admin', approval_status = 'approved', access_expires_at = NULL WHERE id = ?",
-                    (row["id"],),
-                )
+                if env_pw and not verify_password(env_pw, row["password_hash"]):
+                    conn.execute(
+                        "UPDATE users SET role = 'admin', approval_status = 'approved', access_expires_at = NULL, password_hash = ? WHERE id = ?",
+                        (hash_password(env_pw), row["id"]),
+                    )
+                    conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+                else:
+                    conn.execute(
+                        "UPDATE users SET role = 'admin', approval_status = 'approved', access_expires_at = NULL WHERE id = ?",
+                        (row["id"],),
+                    )
             else:
                 cur = conn.execute(
                     """INSERT INTO users (email, full_name, phone, role, approval_status, access_expires_at, approved_at, password_hash, created_at)
@@ -801,7 +828,10 @@ class Database:
                 new_exp: Optional[str] = None
                 if plan == "unlimited":
                     new_exp = None
-                elif plan == "custom_date" and custom_date:
+                elif plan == "custom_date":
+                    if not custom_date:
+                        conn.execute("ROLLBACK")
+                        return None, "Vui lòng chọn ngày hết hạn hợp lệ (YYYY-MM-DD)."
                     try:
                         d_obj = datetime.date.fromisoformat(clean_str(custom_date, 20)[:10])
                         exp_dt = datetime.datetime(d_obj.year, d_obj.month, d_obj.day, 23, 59, 59, tzinfo=datetime.timezone.utc)
@@ -812,7 +842,10 @@ class Database:
                     except Exception:
                         conn.execute("ROLLBACK")
                         return None, "Định dạng ngày hết hạn không hợp lệ (YYYY-MM-DD)."
-                elif plan == "custom_days" and custom_days is not None:
+                elif plan == "custom_days":
+                    if custom_days is None:
+                        conn.execute("ROLLBACK")
+                        return None, "Vui lòng nhập số ngày gia hạn hợp lệ (1–3650)."
                     days_n = int(custom_days)
                     if days_n < 1 or days_n > 3650:
                         conn.execute("ROLLBACK")

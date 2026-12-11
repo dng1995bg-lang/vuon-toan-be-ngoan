@@ -239,6 +239,16 @@ export async function renderAdminPortal(container, callbacks) {
         const plan = container.querySelector(`[data-plan-for="${uid}"]`)?.value || '1m';
         const daysVal = container.querySelector(`[data-days-for="${uid}"]`)?.value;
         const dateVal = container.querySelector(`[data-date-for="${uid}"]`)?.value;
+        if (action !== 'suspend') {
+          if (plan === 'custom_date' && !dateVal) {
+            callbacks.showToast('Vui lòng chọn ngày hết hạn trước khi duyệt!', 'error');
+            return;
+          }
+          if (plan === 'custom_days' && (!daysVal || Number(daysVal) < 1)) {
+            callbacks.showToast('Vui lòng nhập số ngày hợp lệ (>= 1)!', 'error');
+            return;
+          }
+        }
         btn.disabled = true;
         try {
           const payload = { action, plan };
