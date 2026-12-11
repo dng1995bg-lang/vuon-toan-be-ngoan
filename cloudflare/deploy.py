@@ -35,6 +35,7 @@ WRANGLER_CFG = CF_DIR / "wrangler.jsonc"
 API_BASE = "https://api.cloudflare.com/client/v4"
 WORKER_NAME = os.environ.get("CF_WORKER_NAME", "vuon-toan-be-ngoan")
 D1_NAME = os.environ.get("CF_D1_NAME", "vuon-toan-be-ngoan-db")
+KV_TITLE = os.environ.get("CF_KV_TITLE", "vuon-toan-be-ngoan-kv")
 DEFAULT_ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "5a64349add728c0184d857a31a93ca69")
 
 mimetypes.add_type("application/javascript", ".js")
@@ -240,14 +241,50 @@ def ensure_workers_subdomain(token: str, account_id: str) -> str:
     raise RuntimeError("Không thể tự tạo subdomain workers.dev. Vui lòng tạo 1 lần trên dash.cloudflare.com -> Workers & Pages.")
 
 
-def deploy_worker(token: str, account_id: str, db_id: str, assets_jwt: str) -> None:
+def ensure_kv_namespace(token: str, account_id: str) -> str:
+    _, listed = cf_request("GET", f"/accounts/{account_id}/storage/kv/namespaces?per_page=100", token)
+    for ns in listed.get("result") or []:
+        if ns.get("title") == KV_TITLE:
+            kv_id = ns["id"]
+            print(f"✅ Dùng lại Workers KV đã có: {KV_TITLE} ({kv_id})")
+            return kv_id
+    _, created = cf_request(
+        "POST",
+        f"/accounts/{account_id}/storage/kv/namespaces",
+        token,
+        json_body={"title": KV_TITLE},
+    )
+    kv_id = created["result"]["id"]
+    print(f"✅ Đã tạo mới Workers KV: {KV_TITLE} ({kv_id})")
+    return kv_id
+
+
+def provision_storage(token: str, account_id: str) -> Tuple[str, str]:
+    """Try D1 first; if token only has default Edit Cloudflare Workers template, auto-use Workers KV!"""
+    try:
+        db_id = ensure_d1_database(token, account_id)
+        apply_d1_schema(token, account_id, db_id)
+        update_wrangler_jsonc(db_id)
+        return "d1", db_id
+    except Exception:
+        print("ℹ️ Token dùng mẫu mặc định 'Edit Cloudflare Workers' -> Tự động kích hoạt Workers KV!")
+        kv_id = ensure_kv_namespace(token, account_id)
+        return "kv", kv_id
+
+
+def deploy_worker(token: str, account_id: str, storage_kind: str, storage_id: str, assets_jwt: str) -> None:
     worker_code = WORKER_JS.read_bytes()
+    storage_binding = (
+        {"type": "d1", "name": "DB", "id": storage_id}
+        if storage_kind == "d1"
+        else {"type": "kv_namespace", "name": "KV", "namespace_id": storage_id}
+    )
     metadata = {
         "main_module": "worker.js",
         "compatibility_date": "2026-12-10",
         "compatibility_flags": ["nodejs_compat"],
         "bindings": [
-            {"type": "d1", "name": "DB", "id": db_id},
+            storage_binding,
             {"type": "assets", "name": "ASSETS"},
         ],
         "assets": {
@@ -300,7 +337,7 @@ def main() -> int:
     if not token:
         print("🌸 TRIỂN KHAI VƯỜN TOÁN BÉ NGOAN LÊN CLOUDFLARE WORKERS 24/7")
         print("   Lấy API Token tại: https://dash.cloudflare.com/profile/api-tokens")
-        print("   (Chọn mẫu 'Edit Cloudflare Workers' + thêm quyền Account -> D1 -> Edit)\n")
+        print("   (Chỉ cần chọn mẫu mặc định 'Edit Cloudflare Workers' -> Continue -> Create Token!)\n")
         token = getpass.getpass("🔑 Dán Cloudflare API Token (ẩn khi nhập) rồi nhấn Enter: ").strip()
     if not token:
         print("❌ Bạn chưa nhập CLOUDFLARE_API_TOKEN.")
@@ -309,11 +346,9 @@ def main() -> int:
     try:
         account_id = resolve_account_id(token)
         subdomain = ensure_workers_subdomain(token, account_id)
-        db_id = ensure_d1_database(token, account_id)
-        apply_d1_schema(token, account_id, db_id)
+        storage_kind, storage_id = provision_storage(token, account_id)
         assets_jwt = upload_static_assets(token, account_id)
-        deploy_worker(token, account_id, db_id, assets_jwt)
-        update_wrangler_jsonc(db_id)
+        deploy_worker(token, account_id, storage_kind, storage_id, assets_jwt)
 
         live_url = f"https://{WORKER_NAME}.{subdomain}.workers.dev"
         print("\n🎉 ====================================================")
