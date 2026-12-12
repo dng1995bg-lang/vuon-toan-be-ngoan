@@ -15,7 +15,7 @@
  */
 
 import { sound } from '../audio.js';
-import { COACH_LINES, pickCoachLine } from '../coach-lines.js';
+import { COACH_LINES } from '../coach-lines.js';
 import { confetti } from '../confetti.js';
 import { escapeHtml } from '../curriculum.js';
 import { renderIconSvg, renderTeacherSvg } from '../svg-art.js';
@@ -562,14 +562,44 @@ const QWERTY_ROWS = [
   ['Z', 'X', 'C', 'V', 'B', 'N', 'M'],
 ];
 
+const PUZZLE_SCENES = { ocean: 'sea', space: 'space' };
+
+/** Prototype-safe lookup: only own string keys resolve, everything else falls back. */
+const own = (map, key, fallback) => (typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : fallback);
+
+/** Returns the element whose (padded) rect contains the point; nearest centre wins on overlap. */
+const hitTest = (els, x, y, pad = 8) => {
+  let best = null;
+  let bestDist = Infinity;
+  els.forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (x < r.left - pad || x > r.right + pad || y < r.top - pad || y > r.bottom + pad) return;
+    const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+    if (d < bestDist) {
+      best = el;
+      bestDist = d;
+    }
+  });
+  return best;
+};
+
+const segDist = (px, py, ax, ay, bx, by) => {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+};
+
 export class InteractiveProRunner {
   constructor(container, config) {
     this.container = container;
-    this.game = config.game;
+    this.game = config.game || {};
     this.topic = config.topic;
-    this.child = config.child;
-    this.onExit = config.onExit;
-    this.onComplete = config.onComplete;
+    this.child = config.child || { name: '' };
+    this.onExit = typeof config.onExit === 'function' ? config.onExit : () => {};
+    this.onComplete = typeof config.onComplete === 'function' ? config.onComplete : () => {};
+    this._anims = [];
 
     this.playId = makePlayId();
     this.startedAt = Date.now();
@@ -595,12 +625,103 @@ export class InteractiveProRunner {
     this._cleanups.push(() => el.removeEventListener(evt, fn, opts));
   }
 
+  /** Web Animations helper: tracked for cleanup, silently skipped when unsupported / reduced-motion. */
+  _anim(el, frames, opts) {
+    try {
+      if (!el || typeof el.animate !== 'function') return null;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+      const a = el.animate(frames, opts);
+      this._anims.push(a);
+      return a;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Safe pointer drag: primary pointer only, capture/release guarded, tap vs drag threshold,
+   * animated snap-back. Hooks: canStart(), onMove(e), onDrop(e), onTap(), onEnd().
+   */
+  _bindDrag(el, { canStart, onMove, onDrop, onTap, onEnd } = {}) {
+    let pid = null;
+    let sx = 0;
+    let sy = 0;
+    let lx = 0;
+    let ly = 0;
+    let moved = false;
+    el.style.touchAction = 'none';
+    el.style.userSelect = 'none';
+    el.style.webkitUserSelect = 'none';
+
+    this._on(el, 'pointerdown', (e) => {
+      if (pid !== null || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (canStart && !canStart()) return;
+      e.preventDefault();
+      sound.unlockFromGesture();
+      pid = e.pointerId;
+      sx = e.clientX;
+      sy = e.clientY;
+      lx = 0;
+      ly = 0;
+      moved = false;
+      try {
+        el.setPointerCapture(pid);
+      } catch {}
+      el.classList.add('is-dragging');
+      el.style.zIndex = '30';
+    });
+
+    this._on(el, 'pointermove', (e) => {
+      if (pid === null || e.pointerId !== pid) return;
+      e.preventDefault();
+      lx = e.clientX - sx;
+      ly = e.clientY - sy;
+      if (!moved && Math.hypot(lx, ly) > 10) moved = true;
+      if (!moved) return;
+      el.style.transform = `translate3d(${lx}px, ${ly}px, 0) scale(1.08)`;
+      if (onMove) onMove(e);
+    });
+
+    const finish = (e, cancelled) => {
+      if (pid === null || e.pointerId !== pid) return;
+      const id = pid;
+      pid = null;
+      try {
+        if (el.hasPointerCapture && el.hasPointerCapture(id)) el.releasePointerCapture(id);
+      } catch {}
+      el.classList.remove('is-dragging');
+      el.style.zIndex = '';
+      el.style.transform = '';
+      if (onEnd) onEnd();
+      if (!moved) {
+        if (!cancelled && onTap) onTap();
+        return;
+      }
+      if (!cancelled && onDrop) onDrop(e);
+      this._anim(
+        el,
+        [{ transform: `translate3d(${lx}px, ${ly}px, 0) scale(1.08)` }, { transform: 'translate3d(0,0,0) scale(1)' }],
+        { duration: 200, easing: 'cubic-bezier(.2,.9,.3,1.2)' }
+      );
+    };
+    this._on(el, 'pointerup', (e) => finish(e, false));
+    this._on(el, 'pointercancel', (e) => finish(e, true));
+    this._on(el, 'lostpointercapture', (e) => finish(e, true));
+  }
+
   destroy() {
+    if (this.destroyed) return;
     this.destroyed = true;
     if (this._rafId) {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
+    this._anims.forEach((a) => {
+      try {
+        a.cancel();
+      } catch {}
+    });
+    this._anims = [];
     this._timers.forEach((id) => clearTimeout(id));
     this._timers = [];
     this._cleanups.forEach((fn) => {
@@ -715,13 +836,15 @@ export class InteractiveProRunner {
   /* =====================================================================
      1. PUZZLE (2×2 & 3×2 Drag-Drop + 1-Tap Magnetic Jigsaw — Bimi Boo / Vkids)
      ===================================================================== */
-  _renderPuzzleMasterCanvas(theme, cols, rows) {
+  _renderPuzzleMasterCanvas(theme, cols, rows, scene = 'meadow') {
     const W = cols === 3 ? 480 : 360;
     const H = 320;
+    const S = 2; // render 2× so tiles stay crisp on Retina iPad / MacBook
     const cv = document.createElement('canvas');
-    cv.width = W;
-    cv.height = H;
+    cv.width = W * S;
+    cv.height = H * S;
     const ctx = cv.getContext('2d');
+    ctx.scale(S, S);
 
     const grad = ctx.createLinearGradient(0, 0, W, H);
     grad.addColorStop(0, theme.bg1);
@@ -729,23 +852,75 @@ export class InteractiveProRunner {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // Decorative bubbles / stars backdrop
-    ctx.save();
-    for (let i = 0; i < 14; i++) {
-      ctx.fillStyle = theme.dark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.45)';
+    const dot = (x, y, r, fill) => {
+      ctx.fillStyle = fill;
       ctx.beginPath();
-      const bx = ((i * 89) % (W - 40)) + 20;
-      const by = ((i * 57) % (H - 40)) + 20;
-      ctx.arc(bx, by, 10 + (i % 4) * 8, 0, Math.PI * 2);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+    };
+    const cloud = (x, y, s) => {
+      [[0, 0, 16], [16, -9, 20], [36, 0, 16], [18, 5, 18]].forEach(([dx, dy, r]) => dot(x + dx * s, y + dy * s, r * s, 'rgba(255,255,255,0.82)'));
+    };
+
+    ctx.save();
+    // Soft bubbles / bokeh backdrop
+    for (let i = 0; i < 12; i++) {
+      dot(((i * 89) % (W - 40)) + 20, ((i * 57) % (H - 40)) + 20, 8 + (i % 4) * 7, theme.dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.35)');
     }
-    // Soft rainbow ribbon across scene
-    ctx.strokeStyle = theme.accent;
-    ctx.globalAlpha = 0.25;
-    ctx.lineWidth = 28;
-    ctx.beginPath();
-    ctx.arc(W / 2, H + 40, W * 0.45, Math.PI, 0);
-    ctx.stroke();
+    // Soft rainbow ribbon (3 warm bands)
+    ctx.globalAlpha = 0.22;
+    ctx.lineCap = 'round';
+    ['#FF6B6B', '#FDBA3B', theme.accent].forEach((col, i) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.arc(W / 2, H + 50, W * 0.46 - i * 17, Math.PI, 0);
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+
+    if (scene === 'space') {
+      for (let i = 0; i < 28; i++) {
+        dot((i * 53) % W, (i * 37) % H, 1 + (i % 3) * 0.8, 'rgba(255,255,255,0.85)');
+      }
+      dot(W - 56, 52, 26, '#FDE68A');
+      dot(W - 46, 46, 22, theme.bg1);
+    } else if (scene === 'sea') {
+      cloud(40, 44, 0.9);
+      for (let k = 0; k < 3; k++) {
+        ctx.fillStyle = `rgba(14,165,233,${0.16 + k * 0.08})`;
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (let x = 0; x <= W; x += 10) ctx.lineTo(x, H - 34 - k * 22 + Math.sin(x / 26 + k * 1.7) * 8);
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else {
+      // Warm sun with rays
+      ctx.strokeStyle = 'rgba(253,186,59,0.65)';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(W - 50 + Math.cos(a) * 30, 46 + Math.sin(a) * 30);
+        ctx.lineTo(W - 50 + Math.cos(a) * 40, 46 + Math.sin(a) * 40);
+        ctx.stroke();
+      }
+      dot(W - 50, 46, 24, '#FDE047');
+      cloud(34, 40, 0.9);
+      cloud(W * 0.5, 26, 0.7);
+      // Rolling hills + tiny flowers
+      dot(W * 0.2, H + 46, W * 0.42, 'rgba(74,222,128,0.34)');
+      dot(W * 0.8, H + 58, W * 0.46, 'rgba(34,197,94,0.30)');
+      for (let i = 0; i < 9; i++) {
+        const fx = 18 + ((i * 71) % (W - 36));
+        const fy = H - 12 - ((i * 29) % 26);
+        dot(fx, fy, 5, ['#FB7185', '#FBBF24', '#F9A8D4'][i % 3]);
+        dot(fx, fy, 2, '#FFFFFF');
+      }
+    }
     ctx.restore();
 
     // Draw distinct icon in each cell so every piece is unmistakably recognizable for ages 2-5
@@ -768,6 +943,15 @@ export class InteractiveProRunner {
         ctx.textBaseline = 'middle';
         ctx.fillText(emoji, cx, cy + 4);
 
+        // Dashed per-tile outline so each piece has a clear, friendly edge cue
+        ctx.strokeStyle = theme.accent;
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([9, 7]);
+        ctx.strokeRect(c * cellW + 6, r * cellH + 6, cellW - 12, cellH - 12);
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+
         // Corner number guide badge (tiny, gentle)
         ctx.fillStyle = theme.accent;
         ctx.beginPath();
@@ -787,27 +971,28 @@ export class InteractiveProRunner {
     ctx.strokeRect(6, 6, W - 12, H - 12);
     ctx.restore();
 
-    return { cv, W, H, cellW, cellH };
+    return { cv, cellW, cellH, scale: S };
   }
 
   _mountPuzzle() {
     const params = this.game.params || {};
-    const pack = params.pack || 'animals';
+    const pack = typeof params.pack === 'string' ? params.pack : 'animals';
     const cols = params.grid === 3 ? 3 : 2;
     const rows = 2;
     const total = cols * rows;
-    const theme = PUZZLE_THEMES[pack] || PUZZLE_THEMES.animals;
+    const theme = own(PUZZLE_THEMES, pack, PUZZLE_THEMES.animals);
+    const scene = own(PUZZLE_SCENES, pack, 'meadow');
 
-    const { cv: master, W, H, cellW, cellH } = this._renderPuzzleMasterCanvas(theme, cols, rows);
+    const { cv: master, cellW, cellH, scale } = this._renderPuzzleMasterCanvas(theme, cols, rows, scene);
     const tileUrls = [];
     for (let i = 0; i < total; i++) {
       const c = i % cols;
       const r = Math.floor(i / cols);
       const tCv = document.createElement('canvas');
-      tCv.width = Math.round(cellW);
-      tCv.height = Math.round(cellH);
+      tCv.width = Math.round(cellW * scale);
+      tCv.height = Math.round(cellH * scale);
       const tCtx = tCv.getContext('2d');
-      tCtx.drawImage(master, c * cellW, r * cellH, cellW, cellH, 0, 0, tCv.width, tCv.height);
+      tCtx.drawImage(master, c * cellW * scale, r * cellH * scale, cellW * scale, cellH * scale, 0, 0, tCv.width, tCv.height);
       tileUrls.push(tCv.toDataURL('image/png'));
     }
 
@@ -882,6 +1067,16 @@ export class InteractiveProRunner {
         if (slotEl) {
           slotEl.classList.add('is-placed');
           slotEl.innerHTML = `<img src="${tileUrls[slotIdx]}" alt="Đã ghép" class="pro-puzzle-placed-img anim-pop" />`;
+          // Magnetic snap celebration: squish → bounce → soft glow ring
+          this._anim(
+            slotEl,
+            [
+              { transform: 'scale(0.86)', boxShadow: `0 0 0 0 ${theme.accent}` },
+              { transform: 'scale(1.08)', boxShadow: `0 0 0 12px ${theme.accent}33`, offset: 0.55 },
+              { transform: 'scale(1)', boxShadow: `0 0 0 0 ${theme.accent}00` },
+            ],
+            { duration: 560, easing: 'ease-out' }
+          );
         }
         if (pieceEl) pieceEl.remove();
         clearSelection();
@@ -896,6 +1091,11 @@ export class InteractiveProRunner {
       } else {
         mistakes += 1;
         sound.playRetry();
+        this._anim(
+          trayEl.querySelector(`[data-piece="${pieceIdx}"]`),
+          [{ translate: '0 0' }, { translate: '-6px 0' }, { translate: '6px 0' }, { translate: '0 0' }],
+          { duration: 320 }
+        );
         this._setFeedback('💡 Chưa khớp ô này rồi bé ơi! Con nhìn số nhỏ góc trái hoặc hình mờ để đặt đúng ô nhé!', 'retry');
       }
     };
@@ -917,75 +1117,32 @@ export class InteractiveProRunner {
     // Pointer drag-and-drop + 1-tap select for each piece
     trayEl.querySelectorAll('[data-piece]').forEach((pieceEl) => {
       const pieceIdx = Number(pieceEl.dataset.piece);
-      let dragging = false;
-      let moved = false;
-      let startX = 0;
-      let startY = 0;
+      const slotEls = Array.from(boardEl.querySelectorAll('[data-slot]'));
+      const clearHover = () => slotEls.forEach((s) => s.classList.remove('drop-hover'));
 
-      this._on(pieceEl, 'pointerdown', (e) => {
-        if (placed.has(pieceIdx)) return;
-        e.preventDefault();
-        sound.unlockFromGesture();
-        dragging = true;
-        moved = false;
-        startX = e.clientX;
-        startY = e.clientY;
-        try {
-          pieceEl.setPointerCapture(e.pointerId);
-        } catch {}
-        pieceEl.classList.add('is-dragging');
-      });
-
-      this._on(pieceEl, 'pointermove', (e) => {
-        if (!dragging) return;
-        e.preventDefault();
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if (Math.hypot(dx, dy) > 8) moved = true;
-        pieceEl.style.transform = `translate(${dx}px, ${dy}px) scale(1.08)`;
-        // Highlight hovered slot
-        boardEl.querySelectorAll('[data-slot]').forEach((s) => {
-          const r = s.getBoundingClientRect();
-          const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-          s.classList.toggle('drop-hover', inside && !placed.has(Number(s.dataset.slot)));
-        });
-      });
-
-      const finishPointer = (e, cancelled = false) => {
-        if (!dragging) return;
-        dragging = false;
-        pieceEl.classList.remove('is-dragging');
-        pieceEl.style.transform = '';
-        boardEl.querySelectorAll('.pro-puzzle-slot').forEach((s) => s.classList.remove('drop-hover'));
-        if (cancelled) return;
-
-        if (moved) {
-          let hitSlot = null;
-          boardEl.querySelectorAll('[data-slot]').forEach((s) => {
-            const r = s.getBoundingClientRect();
-            if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-              hitSlot = Number(s.dataset.slot);
-            }
-          });
-          if (hitSlot !== null) {
-            tryPlace(pieceIdx, hitSlot);
-            return;
+      this._bindDrag(pieceEl, {
+        canStart: () => !placed.has(pieceIdx),
+        onMove: (e) => {
+          const hit = hitTest(slotEls, e.clientX, e.clientY);
+          slotEls.forEach((s) => s.classList.toggle('drop-hover', s === hit && !placed.has(Number(s.dataset.slot))));
+        },
+        onEnd: clearHover,
+        onDrop: (e) => {
+          const hit = hitTest(slotEls, e.clientX, e.clientY);
+          if (hit) tryPlace(pieceIdx, Number(hit.dataset.slot));
+        },
+        onTap: () => {
+          sound.playTap();
+          if (selectedTile === pieceIdx) {
+            clearSelection();
+          } else {
+            clearSelection();
+            selectedTile = pieceIdx;
+            pieceEl.classList.add('selected');
+            this._setFeedback('✨ Giờ bé chạm vào ô phù hợp trên khung tranh nhé!', 'hint');
           }
-        }
-        // Treat as tap-to-select
-        sound.playTap();
-        if (selectedTile === pieceIdx) {
-          clearSelection();
-        } else {
-          clearSelection();
-          selectedTile = pieceIdx;
-          pieceEl.classList.add('selected');
-          this._setFeedback('✨ Giờ bé chạm vào ô phù hợp trên khung tranh nhé!', 'hint');
-        }
-      };
-
-      this._on(pieceEl, 'pointerup', (e) => finishPointer(e, false));
-      this._on(pieceEl, 'pointercancel', (e) => finishPointer(e, true));
+        },
+      });
     });
   }
 
@@ -994,9 +1151,8 @@ export class InteractiveProRunner {
      ===================================================================== */
   _mountMatch() {
     const params = this.game.params || {};
-    const pack = params.pack || 'animals';
     const pairCount = Math.min(6, Math.max(4, Number(params.pairs) || 4));
-    const source = MATCH_PACKS[pack] || MATCH_PACKS.animals;
+    const source = own(MATCH_PACKS, params.pack, MATCH_PACKS.animals);
     const chosen = shuffle(source).slice(0, pairCount);
 
     const deck = shuffle(
@@ -1098,15 +1254,15 @@ export class InteractiveProRunner {
      ===================================================================== */
   _mountPhonics() {
     const params = this.game.params || {};
-    const pack = params.pack || 'abc_am';
-    const lang = params.lang || 'en';
+    const pack = typeof params.pack === 'string' ? params.pack : 'abc_am';
+    const lang = params.lang === 'vi' ? 'vi' : 'en';
 
     // Builder packs: spell3, syllables, missing_letter
     if (pack === 'spell3' || pack === 'syllables' || pack === 'missing_letter') {
       return this._mountPhonicsBuilder(pack, lang);
     }
 
-    const pool = PHONICS_PACKS[pack] || PHONICS_PACKS.abc_am;
+    const pool = own(PHONICS_PACKS, pack, PHONICS_PACKS.abc_am);
     const rounds = shuffle(pool).slice(0, Math.min(5, pool.length));
     let roundIdx = 0;
     let firstTry = 0;
@@ -1205,7 +1361,7 @@ export class InteractiveProRunner {
   }
 
   _mountPhonicsBuilder(pack, lang) {
-    const items = shuffle(SPELL_PACKS[pack] || SPELL_PACKS.spell3).slice(0, 5);
+    const items = shuffle(own(SPELL_PACKS, pack, SPELL_PACKS.spell3)).slice(0, 5);
     let roundIdx = 0;
     let firstTry = 0;
     let triedWrong = false;
@@ -1229,7 +1385,7 @@ export class InteractiveProRunner {
         this._setPrompt(`${item.emoji} Điền chữ cái còn thiếu: ${item.prefix}_${item.suffix}`, item.speak);
         stage.innerHTML = `
           <div class="pro-phonics-hero anim-pop">
-            <div style="font-size:3.2rem;line-height:1.1;">${item.emoji}</div>
+            <div style="font-size:3.2rem;line-height:1.1;">${escapeHtml(item.emoji)}</div>
             <div class="pro-spell-word">${escapeHtml(item.prefix)}<span class="pro-spell-blank" id="miss-slot">?</span>${escapeHtml(item.suffix)}</div>
           </div>
           <div class="pro-phonics-options">
@@ -1280,7 +1436,7 @@ export class InteractiveProRunner {
       this._setPrompt(`${item.emoji} Ghép chữ tạo từ "${item.target}" (${item.hint})`, item.speak);
       stage.innerHTML = `
         <div class="pro-phonics-hero anim-pop">
-          <div style="font-size:3.2rem;line-height:1.1;">${item.emoji}</div>
+          <div style="font-size:3.2rem;line-height:1.1;">${escapeHtml(item.emoji)}</div>
           <div style="font-weight:800;color:var(--ink-600);margin-bottom:6px;">${escapeHtml(item.hint)}</div>
           <div class="pro-spell-slots" id="spell-slots">
             ${letters.map((_, i) => `<span class="pro-spell-blank" data-s="${i}">_</span>`).join('')}
@@ -1340,8 +1496,8 @@ export class InteractiveProRunner {
      ===================================================================== */
   _mountMouse() {
     const params = this.game.params || {};
-    const mode = params.mode || 'click_targets';
-    const theme = params.theme || 'stars';
+    const mode = typeof params.mode === 'string' ? params.mode : 'click_targets';
+    const theme = typeof params.theme === 'string' ? params.theme : 'stars';
 
     if (mode === 'hover_reveal') return this._mountMouseHoverReveal();
     if (mode === 'drag_drop') return this._mountMouseDragDrop(theme);
@@ -1375,16 +1531,40 @@ export class InteractiveProRunner {
     const arena = this.container.querySelector('#mouse-click-arena');
     const btn = this.container.querySelector('#mouse-target-btn');
 
+    let prev = null;
+    let lastHitAt = 0;
+    btn.style.touchAction = 'manipulation';
+    btn.style.transition = 'left 0.38s cubic-bezier(.2,.9,.3,1.1), top 0.38s cubic-bezier(.2,.9,.3,1.1)';
+
+    // Gentle float (+ butterfly wing-wobble) via individual transform props, so it never fights layout transforms
+    this._anim(btn, [{ translate: '0 0' }, { translate: '0 -8px' }, { translate: '0 0' }], { duration: 2000, iterations: Infinity, easing: 'ease-in-out' });
+    if (theme === 'butterflies') {
+      this._anim(btn, [{ rotate: '-8deg' }, { rotate: '8deg' }, { rotate: '-8deg' }], { duration: 900, iterations: Infinity, easing: 'ease-in-out' });
+    } else {
+      this._anim(btn, [{ scale: '1' }, { scale: '1.12' }, { scale: '1' }], { duration: 1300, iterations: Infinity, easing: 'ease-in-out' });
+    }
+
     const moveTarget = () => {
-      const left = 12 + Math.random() * 72;
-      const top = 14 + Math.random() * 68;
+      let left = 12;
+      let top = 14;
+      // Never respawn on (or right next to) the previous spot
+      for (let tries = 0; tries < 12; tries++) {
+        left = 12 + Math.random() * 72;
+        top = 14 + Math.random() * 68;
+        if (!prev || Math.hypot(left - prev.left, top - prev.top) >= 24) break;
+      }
+      prev = { left, top };
       btn.style.left = `${left}%`;
       btn.style.top = `${top}%`;
     };
     moveTarget();
 
     this._on(btn, 'pointerdown', (e) => {
+      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
       e.preventDefault();
+      const now = performance.now();
+      if (now - lastHitAt < 160) return; // ignore bounce / double-fire
+      lastHitAt = now;
       sound.unlockFromGesture();
       hits += 1;
       sound.playCorrect();
@@ -1451,33 +1631,55 @@ export class InteractiveProRunner {
     let clearedCount = 0;
     let done = false;
 
+    let last = null;
+    cv.style.touchAction = 'none';
+
     const eraseAt = (clientX, clientY) => {
       if (done) return;
       const r = cv.getBoundingClientRect();
-      const x = clientX - r.left;
-      const y = clientY - r.top;
-      if (x < 0 || y < 0 || x > W || y > H) return;
+      if (!r.width || !r.height) return;
+      // Map CSS pixels → canvas logical pixels (safe when the canvas is CSS-scaled)
+      const x = ((clientX - r.left) / r.width) * W;
+      const y = ((clientY - r.top) / r.height) * H;
+      if (x < 0 || y < 0 || x > W || y > H) {
+        last = null;
+        return;
+      }
 
+      // Smooth continuous stroke from the previous point so fast swipes leave no gaps
       ctx.save();
       ctx.globalCompositeOperation = 'destination-out';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 84;
+      ctx.beginPath();
+      ctx.moveTo(last ? last.x : x, last ? last.y : y);
+      ctx.lineTo(x, y);
+      ctx.stroke();
       ctx.beginPath();
       ctx.arc(x, y, 42, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      const c0 = Math.max(0, Math.floor(((x - 36) / W) * cols));
-      const c1 = Math.min(cols - 1, Math.floor(((x + 36) / W) * cols));
-      const r0 = Math.max(0, Math.floor(((y - 36) / H) * rows));
-      const r1 = Math.min(rows - 1, Math.floor(((y + 36) / H) * rows));
-      for (let rr = r0; rr <= r1; rr++) {
-        for (let cc = c0; cc <= c1; cc++) {
-          const idx = rr * cols + cc;
-          if (!cleared[idx]) {
-            cleared[idx] = 1;
-            clearedCount += 1;
+      const markAt = (px, py) => {
+        const c0 = Math.max(0, Math.floor(((px - 36) / W) * cols));
+        const c1 = Math.min(cols - 1, Math.floor(((px + 36) / W) * cols));
+        const r0 = Math.max(0, Math.floor(((py - 36) / H) * rows));
+        const r1 = Math.min(rows - 1, Math.floor(((py + 36) / H) * rows));
+        for (let rr = r0; rr <= r1; rr++) {
+          for (let cc = c0; cc <= c1; cc++) {
+            const idx = rr * cols + cc;
+            if (!cleared[idx]) {
+              cleared[idx] = 1;
+              clearedCount += 1;
+            }
           }
         }
+      };
+      const steps = last ? Math.max(1, Math.ceil(Math.hypot(x - last.x, y - last.y) / 24)) : 1;
+      for (let s = 1; s <= steps; s++) {
+        markAt(last ? last.x + ((x - last.x) * s) / steps : x, last ? last.y + ((y - last.y) * s) / steps : y);
       }
+      last = { x, y };
       const pct = Math.min(100, Math.round((clearedCount / (cols * rows)) * 100));
       this._setScore(pct, 100);
       if (pctEl) pctEl.textContent = `☁️ Đã xóa mây: ${pct}% (Mục tiêu: 65%)`;
@@ -1499,8 +1701,15 @@ export class InteractiveProRunner {
     this._on(cv, 'pointerdown', (e) => {
       e.preventDefault();
       sound.unlockFromGesture();
+      last = null;
       eraseAt(e.clientX, e.clientY);
     });
+    const resetStroke = () => {
+      last = null;
+    };
+    this._on(cv, 'pointerup', resetStroke);
+    this._on(cv, 'pointercancel', resetStroke);
+    this._on(cv, 'pointerleave', resetStroke);
     this._on(cv, 'touchmove', (e) => e.preventDefault(), { passive: false });
   }
 
@@ -1548,7 +1757,7 @@ export class InteractiveProRunner {
         ],
       },
     };
-    const cfg = configs[theme] || configs.apples;
+    const cfg = own(configs, theme, configs.apples);
     const total = cfg.items.length;
     let placed = 0;
     let mistakes = 0;
@@ -1561,8 +1770,8 @@ export class InteractiveProRunner {
           ${cfg.items
             .map(
               (it) => `
-            <button type="button" class="pro-drag-token" data-id="${it.id}" data-target="${it.target}">
-              <span style="font-size:2.4rem;">${it.emoji}</span>
+            <button type="button" class="pro-drag-token" data-id="${escapeHtml(it.id)}" data-target="${escapeHtml(it.target)}">
+              <span style="font-size:2.4rem;">${escapeHtml(it.emoji)}</span>
               <small>${escapeHtml(it.label)}</small>
             </button>
           `
@@ -1574,10 +1783,10 @@ export class InteractiveProRunner {
           ${cfg.zones
             .map(
               (z) => `
-            <button type="button" class="pro-drag-zone" data-zone="${z.id}" style="background:${z.color};">
-              <div style="font-size:2.6rem;">${z.emoji}</div>
+            <button type="button" class="pro-drag-zone" data-zone="${escapeHtml(z.id)}" style="background:${escapeHtml(z.color)};">
+              <div style="font-size:2.6rem;">${escapeHtml(z.emoji)}</div>
               <strong>${escapeHtml(z.label)}</strong>
-              <div class="pro-zone-items" data-zone-list="${z.id}"></div>
+              <div class="pro-zone-items" data-zone-list="${escapeHtml(z.id)}"></div>
             </button>
           `
             )
@@ -1603,7 +1812,8 @@ export class InteractiveProRunner {
         confetti.burst(30);
         const emoji = tokenEl.querySelector('span')?.textContent || '⭐';
         const zList = zonesEl.querySelector(`[data-zone-list="${zoneId}"]`);
-        if (zList) zList.innerHTML += `<span class="anim-pop" style="font-size:1.8rem;">${emoji}</span>`;
+        if (zList) zList.insertAdjacentHTML('beforeend', `<span class="anim-pop" style="font-size:1.8rem;">${escapeHtml(emoji)}</span>`);
+        this._anim(zonesEl.querySelector(`[data-zone="${zoneId}"]`), [{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], { duration: 360, easing: 'ease-out' });
         tokenEl.remove();
         selectedId = null;
         this._setScore(placed, total);
@@ -1627,57 +1837,27 @@ export class InteractiveProRunner {
     });
 
     itemsEl.querySelectorAll('[data-id]').forEach((tok) => {
-      let dragging = false;
-      let moved = false;
-      let sx = 0;
-      let sy = 0;
-      this._on(tok, 'pointerdown', (e) => {
-        e.preventDefault();
-        sound.unlockFromGesture();
-        dragging = true;
-        moved = false;
-        sx = e.clientX;
-        sy = e.clientY;
-        try {
-          tok.setPointerCapture(e.pointerId);
-        } catch {}
-        tok.classList.add('is-dragging');
+      const zoneEls = Array.from(zonesEl.querySelectorAll('[data-zone]'));
+      const clearHover = () => zoneEls.forEach((z) => z.classList.remove('drop-hover'));
+      this._bindDrag(tok, {
+        canStart: () => tok.dataset.done !== '1',
+        onMove: (e) => {
+          const hit = hitTest(zoneEls, e.clientX, e.clientY);
+          zoneEls.forEach((z) => z.classList.toggle('drop-hover', z === hit));
+        },
+        onEnd: clearHover,
+        onDrop: (e) => {
+          const hit = hitTest(zoneEls, e.clientX, e.clientY);
+          if (hit) tryDrop(tok, hit.dataset.zone);
+        },
+        onTap: () => {
+          sound.playTap();
+          itemsEl.querySelectorAll('[data-id]').forEach((t) => t.classList.remove('selected'));
+          selectedId = tok.dataset.id;
+          tok.classList.add('selected');
+          this._setFeedback('✨ Giờ bé chạm vào ô đích bên dưới để thả vào nhé!', 'hint');
+        },
       });
-      this._on(tok, 'pointermove', (e) => {
-        if (!dragging) return;
-        e.preventDefault();
-        const dx = e.clientX - sx;
-        const dy = e.clientY - sy;
-        if (Math.hypot(dx, dy) > 8) moved = true;
-        tok.style.transform = `translate(${dx}px, ${dy}px) scale(1.08)`;
-      });
-      const onEnd = (e, cancelled = false) => {
-        if (!dragging) return;
-        dragging = false;
-        tok.classList.remove('is-dragging');
-        tok.style.transform = '';
-        if (cancelled) return;
-        if (moved) {
-          let hitZone = null;
-          zonesEl.querySelectorAll('[data-zone]').forEach((z) => {
-            const r = z.getBoundingClientRect();
-            if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-              hitZone = z.dataset.zone;
-            }
-          });
-          if (hitZone) {
-            tryDrop(tok, hitZone);
-            return;
-          }
-        }
-        sound.playTap();
-        itemsEl.querySelectorAll('[data-id]').forEach((t) => t.classList.remove('selected'));
-        selectedId = tok.dataset.id;
-        tok.classList.add('selected');
-        this._setFeedback('✨ Giờ bé chạm vào ô đích bên dưới để thả vào nhé!', 'hint');
-      };
-      this._on(tok, 'pointerup', (e) => onEnd(e, false));
-      this._on(tok, 'pointercancel', (e) => onEnd(e, true));
     });
   }
 
@@ -1707,8 +1887,13 @@ export class InteractiveProRunner {
       pts.push({ x, y, hit: i === 0 });
     }
     let nextIdx = 1;
-    let bee = { x: pts[0].x, y: pts[0].y };
+    let bee = { x: pts[0].x, y: pts[0].y }; // raw pointer-driven target
+    const beeVis = { x: pts[0].x, y: pts[0].y }; // eased on-screen position
+    let snapUntil = 0;
+    let snapPt = null;
+    const rings = [];
     let dragging = false;
+    cv.style.touchAction = 'none';
 
     this._setScore(0, totalPts - 1);
     this._setPrompt(
@@ -1750,25 +1935,94 @@ export class InteractiveProRunner {
         ctx.restore();
       });
 
+      const now = performance.now();
+
+      // Pulsing guidance ring + bobbing arrow pointing along the path toward the next checkpoint
+      const nxt = pts[nextIdx];
+      if (nxt) {
+        const from = pts[nextIdx - 1];
+        const pulse = (Math.sin(now / 240) + 1) / 2;
+        ctx.save();
+        ctx.strokeStyle = `rgba(245,158,11,${0.35 + pulse * 0.45})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(nxt.x, nxt.y, 22 + pulse * 8, 0, Math.PI * 2);
+        ctx.stroke();
+        const ang = Math.atan2(nxt.y - from.y, nxt.x - from.x);
+        const back = 40 + pulse * 8;
+        ctx.translate(nxt.x - Math.cos(ang) * back, nxt.y - Math.sin(ang) * back);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#F59E0B';
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.lineTo(-4, -12);
+        ctx.lineTo(-4, -5);
+        ctx.lineTo(-14, -5);
+        ctx.lineTo(-14, 5);
+        ctx.lineTo(-4, 5);
+        ctx.lineTo(-4, 12);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Expanding sparkle rings where checkpoints just lit up
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const age = (now - rings[i].t0) / 520;
+        if (age >= 1) {
+          rings.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.strokeStyle = `rgba(34,197,94,${1 - age})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(rings[i].x, rings[i].y, 14 + age * 34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Bee glides toward the pointer, and gently snaps onto a checkpoint as it lights up
+      const goal = snapPt && now < snapUntil ? snapPt : bee;
+      beeVis.x += (goal.x - beeVis.x) * 0.35;
+      beeVis.y += (goal.y - beeVis.y) * 0.35;
+
       // Goal honey pot
       ctx.font = '36px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('🍯', pts[totalPts - 1].x, pts[totalPts - 1].y - 34);
-      ctx.fillText('🐝', bee.x, bee.y);
+      ctx.fillText('🐝', beeVis.x, beeVis.y + Math.sin(now / 160) * 2);
     };
-    draw();
 
-    const handleMove = (clientX, clientY) => {
+    const loop = () => {
+      if (this.destroyed) return;
+      draw();
+      this._rafId = requestAnimationFrame(loop);
+    };
+    loop();
+
+    const handleMove = (clientX, clientY, fresh = false) => {
       const r = cv.getBoundingClientRect();
-      const x = clientX - r.left;
-      const y = clientY - r.top;
-      bee = { x: Math.max(20, Math.min(W - 20, x)), y: Math.max(20, Math.min(H - 20, y)) };
+      if (!r.width || !r.height) return;
+      const x = ((clientX - r.left) / r.width) * W;
+      const y = ((clientY - r.top) / r.height) * H;
+      const nextPos = { x: Math.max(20, Math.min(W - 20, x)), y: Math.max(20, Math.min(H - 20, y)) };
+      const prevPos = fresh ? nextPos : bee; // a fresh touch never "sweeps" from the old spot
+      bee = nextPos;
 
-      const target = pts[nextIdx];
-      if (target && Math.hypot(bee.x - target.x, bee.y - target.y) <= 36) {
+      // Test the whole swept segment so fast swipes never skip a checkpoint (in order)
+      while (nextIdx < totalPts) {
+        const target = pts[nextIdx];
+        if (segDist(target.x, target.y, prevPos.x, prevPos.y, bee.x, bee.y) > 36) break;
         target.hit = true;
         sound.playTap();
+        rings.push({ x: target.x, y: target.y, t0: performance.now() });
+        snapPt = { x: target.x, y: target.y };
+        snapUntil = performance.now() + 170;
         nextIdx += 1;
         this._setScore(nextIdx - 1, totalPts - 1);
         if (nextIdx >= totalPts) {
@@ -1777,29 +2031,36 @@ export class InteractiveProRunner {
           this._finishGame(totalPts - 1, totalPts - 1, totalPts - 1);
         }
       }
-      draw();
     };
 
+    let activePid = null;
+    const endDrag = (e) => {
+      if (activePid === null || e.pointerId !== activePid) return;
+      try {
+        if (cv.hasPointerCapture && cv.hasPointerCapture(activePid)) cv.releasePointerCapture(activePid);
+      } catch {}
+      activePid = null;
+      dragging = false;
+    };
     this._on(cv, 'pointerdown', (e) => {
+      if (activePid !== null || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
       e.preventDefault();
       sound.unlockFromGesture();
+      activePid = e.pointerId;
       dragging = true;
       try {
         cv.setPointerCapture(e.pointerId);
       } catch {}
-      handleMove(e.clientX, e.clientY);
+      handleMove(e.clientX, e.clientY, true);
     });
     this._on(cv, 'pointermove', (e) => {
-      if (!dragging) return;
+      if (!dragging || e.pointerId !== activePid) return;
       e.preventDefault();
       handleMove(e.clientX, e.clientY);
     });
-    this._on(cv, 'pointerup', () => {
-      dragging = false;
-    });
-    this._on(cv, 'pointercancel', () => {
-      dragging = false;
-    });
+    this._on(cv, 'pointerup', endDrag);
+    this._on(cv, 'pointercancel', endDrag);
+    this._on(cv, 'lostpointercapture', endDrag);
     this._on(cv, 'touchmove', (e) => e.preventDefault(), { passive: false });
   }
 
@@ -1836,13 +2097,20 @@ export class InteractiveProRunner {
 
     const lastTap = new Map();
     this.container.querySelectorAll('[data-chest]').forEach((btn) => {
+      // Prevent iPad double-tap zoom & PC text selection from hijacking the double-click
+      btn.style.touchAction = 'manipulation';
+      btn.style.userSelect = 'none';
+      btn.style.webkitUserSelect = 'none';
+      this._on(btn, 'dblclick', (e) => e.preventDefault());
       this._on(btn, 'click', () => {
         if (btn.classList.contains('is-opened')) return;
         sound.unlockFromGesture();
         const idx = Number(btn.dataset.chest);
-        const now = Date.now();
-        const prev = lastTap.get(idx) || 0;
-        if (now - prev <= 520) {
+        const now = performance.now();
+        const prev = lastTap.get(idx) || -Infinity;
+        if (now - prev < 60) return; // ignore contact bounce / duplicate synthetic click
+        if (now - prev <= 500) {
+          lastTap.delete(idx);
           btn.classList.add('is-opened');
           btn.querySelector('.pro-chest-icon').textContent = treasures[idx];
           btn.querySelector('.pro-chest-hint').textContent = '✨ Đã mở khóa!';
@@ -1868,23 +2136,34 @@ export class InteractiveProRunner {
      ===================================================================== */
   _mountTyping() {
     const params = this.game.params || {};
-    const mode = params.mode || 'keys';
-    const isWords = mode === 'words';
+    const isWords = params.mode === 'words';
+    // Sanitize configured words / keys: only A–Z / 0–9 can ever be typed on the on-screen keyboard
+    const cleanWords = (Array.isArray(params.words) ? params.words : [])
+      .map((w) => String(w).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))
+      .filter(Boolean);
+    const cleanKeys = (Array.isArray(params.keys) ? params.keys : []).map((k) => String(k).toUpperCase()).filter((k) => /^[A-Z0-9]$/.test(k));
     const queue = isWords
-      ? shuffle(params.words || ['CAT', 'DOG', 'SUN', 'BEE', 'CAR']).slice(0, 5)
+      ? shuffle(cleanWords.length ? cleanWords : ['CAT', 'DOG', 'SUN', 'BEE', 'CAR']).slice(0, 5)
       : Array.from({ length: 8 }, () => {
-          const pool = params.keys || ['A', 'S', 'D', 'F', 'J', 'K', 'L'];
+          const pool = cleanKeys.length ? cleanKeys : ['A', 'S', 'D', 'F', 'J', 'K', 'L'];
           return pool[Math.floor(Math.random() * pool.length)];
         });
+    const totalChars = queue.reduce((sum, w) => sum + String(w).length, 0);
 
     let roundIdx = 0;
     let charIdx = 0;
+    let typedChars = 0;
     let mistakes = 0;
     let locked = false;
 
     this._renderShell(
       `
       <div class="pro-typing-wrap">
+        <div class="pro-typing-progress" id="typing-progress" aria-hidden="true" style="position:relative;height:26px;max-width:440px;margin:4px auto 14px;border-radius:999px;background:rgba(255,255,255,0.75);box-shadow:inset 0 0 0 2px rgba(124,58,237,0.18);">
+          <div id="typing-progress-fill" style="height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#FDE68A,#FB923C);transition:width 0.3s ease;"></div>
+          <span id="typing-rocket" style="position:absolute;top:50%;left:0%;font-size:1.5rem;line-height:1;transform:translate(-20%,-52%);transition:left 0.3s ease;">🚀</span>
+          <span style="position:absolute;right:6px;top:50%;font-size:1.2rem;line-height:1;transform:translateY(-50%);">⭐</span>
+        </div>
         <div class="pro-typing-display anim-pop" id="typing-display"></div>
         <div class="pro-keyboard" id="pro-keyboard">
           ${QWERTY_ROWS.map(
@@ -1902,6 +2181,14 @@ export class InteractiveProRunner {
 
     const displayEl = this.container.querySelector('#typing-display');
     const kbEl = this.container.querySelector('#pro-keyboard');
+    const fillEl = this.container.querySelector('#typing-progress-fill');
+    const rocketEl = this.container.querySelector('#typing-rocket');
+
+    const updateProgress = () => {
+      const pct = totalChars ? Math.min(100, Math.round((typedChars / totalChars) * 100)) : 0;
+      if (fillEl) fillEl.style.width = `${pct}%`;
+      if (rocketEl) rocketEl.style.left = `calc(${pct}% - ${Math.round((pct / 100) * 22)}px)`;
+    };
 
     const updateView = (announce = true) => {
       const targetStr = String(queue[roundIdx] || 'A');
@@ -1942,14 +2229,22 @@ export class InteractiveProRunner {
       const targetStr = String(queue[roundIdx] || '');
       const expected = targetStr[charIdx];
       const keyBtn = kbEl.querySelector(`[data-key="${key}"]`);
+      const right = key === expected;
       if (keyBtn) {
-        keyBtn.classList.add('is-pressed');
-        this._later(() => keyBtn.classList.remove('is-pressed'), 180);
+        const cls = right ? 'is-pressed' : 'is-wrong';
+        keyBtn.classList.add(cls);
+        if (!right) keyBtn.style.background = '#FF8A80'; // coral flash even if CSS lacks .is-wrong
+        this._later(() => {
+          keyBtn.classList.remove(cls);
+          if (!right) keyBtn.style.background = '';
+        }, right ? 180 : 360);
       }
 
-      if (key === expected) {
+      if (right) {
         sound.playTap();
         charIdx += 1;
+        typedChars += 1;
+        updateProgress();
         if (charIdx >= targetStr.length) {
           locked = true;
           sound.playCorrect();
@@ -1977,21 +2272,26 @@ export class InteractiveProRunner {
     };
 
     kbEl.querySelectorAll('[data-key]').forEach((btn) => {
+      btn.style.touchAction = 'manipulation';
       this._on(btn, 'pointerdown', (e) => {
+        if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
         e.preventDefault();
         handleKeyInput(btn.dataset.key);
       });
     });
 
     this._on(window, 'keydown', (e) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-      if (/^[a-zA-Z0-9]$/.test(e.key)) {
+      if (this.destroyed || e.repeat || e.isComposing || e.keyCode === 229) return; // IME composition / key auto-repeat
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // shortcuts & modifier combos
+      const t = e.target;
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      if (typeof e.key === 'string' && /^[a-zA-Z0-9]$/.test(e.key)) {
         e.preventDefault();
         handleKeyInput(e.key);
       }
     });
 
+    updateProgress();
     updateView(true);
   }
 
@@ -1999,8 +2299,7 @@ export class InteractiveProRunner {
      6. INTERACTIVE STORIES & GOOD HABITS (10 3-Step MOET Social Stories)
      ===================================================================== */
   _mountStory() {
-    const storyId = (this.game.params || {}).storyId || 'morning';
-    const story = STORIES[storyId] || STORIES.morning;
+    const story = own(STORIES, (this.game.params || {}).storyId, STORIES.morning);
     let stepIdx = 0;
     let firstTry = 0;
     let triedWrong = false;
@@ -2025,7 +2324,7 @@ export class InteractiveProRunner {
       stage.innerHTML = `
         <div class="pro-story-card anim-pop">
           <div class="pro-story-step-badge">📖 Trang ${stepIdx + 1} / ${story.steps.length} • ${escapeHtml(story.title)}</div>
-          <div class="pro-story-scene">${st.scene}</div>
+          <div class="pro-story-scene">${escapeHtml(st.scene)}</div>
           <p class="pro-story-text">${escapeHtml(st.prompt)}</p>
         </div>
         <div class="pro-story-choices">
@@ -2033,7 +2332,7 @@ export class InteractiveProRunner {
             .map(
               (c, i) => `
             <button type="button" class="pro-story-choice-btn" data-choice="${i}">
-              <span class="pro-story-choice-emoji">${c.emoji}</span>
+              <span class="pro-story-choice-emoji">${escapeHtml(c.emoji)}</span>
               <span class="pro-story-choice-label">${escapeHtml(c.label)}</span>
             </button>
           `
