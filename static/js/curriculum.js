@@ -108,10 +108,13 @@ export const STICKERS = [
 const WORLD_VISUAL_META = {
   superheroes: { svgIcon: 'hero-flash', mascot: 'capybara', border: '#FFB3C2', shortTitle: 'Siêu Nhân 2026' },
   touch_arcade: { svgIcon: 'car', mascot: 'cloud-bunny', border: '#FFC19E', shortTitle: 'Vẽ, Lái Xe & iPad' },
+  touch_puzzle_memory: { svgIcon: 'diamond', mascot: 'capybara', border: '#7DD3FC', shortTitle: 'Ghép Hình & Trí Nhớ' },
+  mouse_typing: { svgIcon: 'rocket', mascot: 'robot', border: '#C4B5FD', shortTitle: 'Chuột & Bàn Phím' },
+  story_habits: { svgIcon: 'heart', mascot: 'cloud-bunny', border: '#F9A8D4', shortTitle: 'Truyện & Thói Quen' },
   numbers: { svgIcon: 'apple', mascot: 'bear', border: '#FFC4C4', shortTitle: 'Số & Lượng 1–10' },
   split_merge: { svgIcon: 'cupcake', mascot: 'bunny', border: '#FFD89B', shortTitle: 'Tách Gộp & Cộng Trừ' },
-  english_babilala: { svgIcon: 'unicorn', mascot: 'astro-cat', border: '#99DDFF', shortTitle: 'Tiếng Anh Babilala' },
-  colors_world: { svgIcon: 'rainbow', mascot: 'cloud-bunny', border: '#FCD98A', shortTitle: 'Màu Sắc & Thế Giới' },
+  english_babilala: { svgIcon: 'unicorn', mascot: 'astro-cat', border: '#99DDFF', shortTitle: 'Tiếng Anh Song Ngữ' },
+  colors_world: { svgIcon: 'rainbow', mascot: 'cloud-bunny', border: '#FCD98A', shortTitle: 'Vẽ Crayola & Âm Nhạc' },
   animals_nature: { svgIcon: 'dino', mascot: 'duck', border: '#9BE5C4', shortTitle: 'Động Vật & Thiên Nhiên' },
   vietnamese_abc: { svgIcon: 'book', mascot: 'owl', border: '#F9B4D4', shortTitle: 'Chữ Cái Tiếng Việt' },
   thinking: { svgIcon: 'owl', mascot: 'robot', border: '#D5C6FF', shortTitle: 'Toán Tư Duy & Logic' },
@@ -120,6 +123,73 @@ const WORLD_VISUAL_META = {
   patterns: { svgIcon: 'train', mascot: 'fox', border: '#FFC0DC', shortTitle: 'Quy Luật & Ma Trận' },
   eq_memory: { svgIcon: 'heart', mascot: 'cloud-bunny', border: '#C7D2FE', shortTitle: 'Cảm Xúc EQ & Trí Nhớ' },
 };
+
+export const MOET_DOMAINS = [
+  {
+    id: 'moet_cognitive',
+    icon: '🧮',
+    shortLabel: 'Nhận Thức & Toán',
+    label: '1. Phát triển Nhận thức (Toán, Ghép hình, Tư duy)',
+    color: '#0284C7',
+    bg: '#E0F2FE',
+    desc: 'Số lượng 1–10, tách gộp, ghép hình Bimi Boo/Vkids, quy luật ma trận KidsUP.',
+  },
+  {
+    id: 'moet_language',
+    icon: '📚',
+    shortLabel: 'Ngôn Ngữ Việt–Anh',
+    label: '2. Phát triển Ngôn ngữ (Tiếng Việt & Song ngữ Anh–Việt)',
+    color: '#DB2777',
+    bg: '#FCE7F3',
+    desc: 'Chữ cái Tiếng Việt, đánh vần, ABC Phonics kiểu Monkey Junior, Duolingo ABC & Lingokids.',
+  },
+  {
+    id: 'moet_aesthetic',
+    icon: '🎨',
+    shortLabel: 'Thẩm Mỹ & Vẽ',
+    label: '3. Phát triển Thẩm mỹ (Vẽ Crayola & Âm nhạc)',
+    color: '#D97706',
+    bg: '#FEF3C7',
+    desc: 'Xưởng vẽ cọ kim tuyến & con dấu Crayola, màu sắc & đàn cầu vồng sáng tạo.',
+  },
+  {
+    id: 'moet_physical',
+    icon: '🖱️',
+    shortLabel: 'Vận Động & Chuột/Phím',
+    label: '4. Phát triển Thể chất & Thao tác (iPad, Chuột PC/Mac, Phím)',
+    color: '#7C3AED',
+    bg: '#EDE9FE',
+    desc: 'Vận động tinh iPad, Lái xe, Basic Mouse Skills, Typing Fingers & Siêu Nhân Camera.',
+  },
+  {
+    id: 'moet_social',
+    icon: '❤️',
+    shortLabel: 'Tình Cảm & Kỹ Năng',
+    label: '5. Phát triển Tình cảm & Kỹ năng xã hội (EQ & Thói quen tốt)',
+    color: '#059669',
+    bg: '#D1FAE5',
+    desc: 'Truyện tương tác Khan Kids/ICANKid, lễ phép, tự lập, cảm xúc & an toàn cho bé.',
+  },
+];
+
+export const GOAL_FILTERS = [
+  { id: 'all', label: '🌟 Mọi mục tiêu' },
+  { id: 'vi', label: '🗣️ Tiếng Việt' },
+  { id: 'en', label: '🌍 Tiếng Anh' },
+  { id: 'math', label: '🧮 Toán tư duy' },
+  { id: 'art', label: '🎨 Vẽ & Nhạc' },
+  { id: 'mouse', label: '🖱️ Chuột & Phím' },
+  { id: 'skill', label: '❤️ Kỹ năng sống' },
+];
+
+export function detectDeviceProfile() {
+  if (typeof navigator === 'undefined') return 'all';
+  const ua = navigator.userAgent || '';
+  const touchPts = typeof navigator.maxTouchPoints === 'number' ? navigator.maxTouchPoints : 0;
+  if (/iPhone|iPod|Android.*Mobile/i.test(ua)) return 'phone';
+  if (/iPad|Android|Tablet/i.test(ua) || (/Macintosh/i.test(ua) && touchPts > 1)) return 'tablet';
+  return 'pc';
+}
 
 const GAME_BG_PALETTE = [
   '#FFEBEB', '#FFF4DE', '#E8F7FF', '#F2EEFF', '#E9FBF2', '#FFF0F7',
@@ -186,6 +256,57 @@ export function getGameById(gameId) {
 
 export function getStageById(stageId) {
   return STAGES.find((s) => s.id === Number(stageId)) || null;
+}
+
+export function getMoetDomainById(domainId) {
+  return MOET_DOMAINS.find((d) => d.id === domainId) || null;
+}
+
+export function filterGames(opts = {}, games = ALL_GAMES) {
+  const {
+    domain = 'all',
+    device = 'all',
+    goal = 'all',
+    age = 'all',
+    stage = 'all',
+    difficulty = 'all',
+  } = opts;
+  return games.filter((g) => {
+    if (domain !== 'all' && g.domain !== domain) return false;
+    if (device === 'touch' && g.input !== 'touch') return false;
+    if (device === 'phone' && !(g.devices || []).includes('phone')) return false;
+    if (device === 'tablet' && !(g.devices || []).includes('tablet')) return false;
+    if (device === 'pc' && !(g.devices || []).includes('pc')) return false;
+    if (goal !== 'all' && g.goal !== goal) return false;
+    if (age !== 'all') {
+      const a = Number(age);
+      if (a < (g.minAge || 2) || a > (g.maxAge || 5)) return false;
+    }
+    if (stage === 'touch' && g.input !== 'touch') return false;
+    if (stage !== 'all' && stage !== 'touch' && g.stage !== Number(stage)) return false;
+    if (difficulty !== 'all' && g.difficultyKey !== difficulty) return false;
+    return true;
+  });
+}
+
+export function pickRecommendedTodayGames(childAge = 4, progressMap = new Map(), limit = 4) {
+  const a = Math.max(2, Math.min(5, Number(childAge || 4)));
+  const daySeed = Math.floor(Date.now() / 86400000);
+  const picks = [];
+  for (let i = 0; i < MOET_DOMAINS.length && picks.length < limit; i++) {
+    const dom = MOET_DOMAINS[(daySeed + i) % MOET_DOMAINS.length];
+    const pool = ALL_GAMES.filter(
+      (g) => g.domain === dom.id && g.input === 'touch' && a >= (g.minAge || 2) && a <= (g.maxAge || 5)
+    );
+    const fallbackPool = pool.length
+      ? pool
+      : ALL_GAMES.filter((g) => g.domain === dom.id && a >= (g.minAge || 2) && a <= (g.maxAge || 5));
+    if (!fallbackPool.length) continue;
+    const unplayed = fallbackPool.filter((g) => !progressMap.has(g.id));
+    const list = unplayed.length ? unplayed : fallbackPool;
+    picks.push(list[(daySeed + i * 3) % list.length]);
+  }
+  return picks;
 }
 
 export function getStickerById(stickerId) {

@@ -56,7 +56,8 @@
       "icon": "🦸",
       "theme": "crown",
       "featured": true,
-      "desc": "Phiêu lưu cùng 4 Siêu Nhân, Capybara Cam, Thỏ Mây Bông, Mèo Vũ Trụ, Khủng Long & Robot Thông Minh!"
+      "desc": "Phiêu lưu cùng 4 Siêu Nhân, Capybara Cam, Thỏ Mây Bông, Mèo Vũ Trụ, Khủng Long & Robot Thông Minh!",
+      "domain": "moet_physical"
     },
     {
       "id": "touch_arcade",
@@ -69,7 +70,50 @@
       "theme": "star",
       "featured": true,
       "touchWorld": true,
-      "desc": "16 trò chơi cảm ứng mượt mà cho iPad & điện thoại (cảm hứng Khan Kids, Monkey Junior, Babilala, Bé Học Chữ): Vẽ tự do, Tập tô nét, Chọn xe & Lái xe, Đập bong bóng, Kéo thả phân loại và Đàn cầu vồng!"
+      "desc": "16 trò chơi cảm ứng mượt mà cho iPad & điện thoại (cảm hứng Khan Kids, Monkey Junior, Babilala, Bé Học Chữ): Vẽ tự do, Tập tô nét, Chọn xe & Lái xe, Đập bong bóng, Kéo thả phân loại và Đàn cầu vồng!",
+      "domain": "moet_physical"
+    },
+    {
+      "id": "touch_puzzle_memory",
+      "title": "Ghép Hình, Lật Thẻ & Trí Nhớ (Bimi Boo / Vkids)",
+      "subtitle": "18 trò ghép hình 4–6 mảnh kéo thả & lật thẻ trí nhớ song ngữ mượt trên iPad/PC",
+      "ageTag": "2–5 tuổi",
+      "color": "#0EA5E9",
+      "bg": "#E8F6FF",
+      "icon": "🧩",
+      "theme": "star",
+      "featured": true,
+      "touchWorld": true,
+      "domain": "moet_cognitive",
+      "desc": "18 trò chơi cảm ứng & kéo thả kiểu Bimi Boo, Vkids, Timpy & KidsUP: Ghép tranh nam châm 4–6 mảnh và Lật thẻ ghép cặp song ngữ Anh–Việt, số lượng, hình học & động vật!"
+    },
+    {
+      "id": "mouse_typing",
+      "title": "Luyện Chuột, Bàn Phím & Lái Xe (PC / Mac / iPad)",
+      "subtitle": "19 trò Basic Mouse Skills, Typing Fingers & Đua xe bàn phím cho bé 3–5 tuổi",
+      "ageTag": "3–5 tuổi",
+      "color": "#7C3AED",
+      "bg": "#F3EEFF",
+      "icon": "🖱️",
+      "theme": "crown",
+      "featured": true,
+      "touchWorld": true,
+      "domain": "moet_physical",
+      "desc": "19 trò luyện thao tác tinh chuẩn trên Windows, MacBook & iPad (kiểu Basic Mouse Skills & Typing Fingers): Di chuột bắt sao, kéo thả chính xác, gõ phím A–Z / 0–9 phát sáng và lái siêu xe!"
+    },
+    {
+      "id": "story_habits",
+      "title": "Kể Chuyện Tương Tác & Thói Quen Tốt (Khan / ICANKid)",
+      "subtitle": "10 câu chuyện 3 bước tương tác rèn EQ, lễ phép, tự lập & an toàn cho bé",
+      "ageTag": "2–5 tuổi",
+      "color": "#EC4899",
+      "bg": "#FFF0F7",
+      "icon": "📖",
+      "theme": "rose",
+      "featured": true,
+      "touchWorld": true,
+      "domain": "moet_social",
+      "desc": "10 câu chuyện tương tác cảm ứng chuẩn lĩnh vực Tình cảm – Kỹ năng xã hội Bộ GD&ĐT (cảm hứng Khan Academy Kids & ICANKid): Bé tự sắp xếp trình tự, chọn hành vi ngoan và giúp bạn bè!"
     },
     {
       "id": "numbers",
@@ -80,7 +124,8 @@
       "bg": "#FFF0EE",
       "icon": "🔢",
       "theme": "rose",
-      "desc": "Làm quen số đếm từ 1–3 cho bé 2 tuổi đến thành thạo số lượng 1–10 cho bé 5 tuổi."
+      "desc": "Làm quen số đếm từ 1–3 cho bé 2 tuổi đến thành thạo số lượng 1–10 cho bé 5 tuổi.",
+      "domain": "moet_cognitive"
     },
     {
       "id": "split_merge",
@@ -91,7 +136,8 @@
       "bg": "#FFF6E5",
       "icon": "🧩",
       "theme": "star",
-      "desc": "Hiểu bản chất tách một nhóm làm hai, gộp lại, thêm 1 bớt 1 và nạp đủ 10 viên năng lượng."
+      "desc": "Hiểu bản chất tách một nhóm làm hai, gộp lại, thêm 1 bớt 1 và nạp đủ 10 viên năng lượng.",
+      "domain": "moet_cognitive"
     },
     {
       "id": "english_babilala",
@@ -103,7 +149,8 @@
       "icon": "🇬🇧",
       "theme": "star",
       "featured": true,
-      "desc": "Lộ trình song ngữ Việt–Anh sinh động theo phương pháp Chơi mà Học F.E.S cho bé 2–5 tuổi."
+      "desc": "Lộ trình song ngữ Việt–Anh sinh động theo phương pháp Chơi mà Học F.E.S cho bé 2–5 tuổi.",
+      "domain": "moet_language"
     },
     {
       "id": "colors_world",
@@ -114,7 +161,8 @@
       "bg": "#FFFBEB",
       "icon": "🌈",
       "theme": "garden",
-      "desc": "Khám phá màu sắc diệu kỳ, hoa quả, xe cộ, thời tiết và các nghề nghiệp mơ ước."
+      "desc": "Khám phá màu sắc diệu kỳ, hoa quả, xe cộ, thời tiết và các nghề nghiệp mơ ước.",
+      "domain": "moet_aesthetic"
     },
     {
       "id": "animals_nature",
@@ -125,7 +173,8 @@
       "bg": "#ECFDF5",
       "icon": "🐾",
       "theme": "garden",
-      "desc": "Nhận biết tiếng kêu, tìm thức ăn, phân loại thú rừng – nông trại – đại dương và khủng long."
+      "desc": "Nhận biết tiếng kêu, tìm thức ăn, phân loại thú rừng – nông trại – đại dương và khủng long.",
+      "domain": "moet_cognitive"
     },
     {
       "id": "vietnamese_abc",
@@ -136,7 +185,8 @@
       "bg": "#FDF2F8",
       "icon": "🔤",
       "theme": "rose",
-      "desc": "Hành trang tiền tiểu học nhẹ nhàng: làm quen 29 chữ cái, dấu thanh và ghép vần 2 chữ."
+      "desc": "Hành trang tiền tiểu học nhẹ nhàng: làm quen 29 chữ cái, dấu thanh và ghép vần 2 chữ.",
+      "domain": "moet_language"
     },
     {
       "id": "thinking",
@@ -147,7 +197,8 @@
       "bg": "#F4EEFF",
       "icon": "🧠",
       "theme": "crown",
-      "desc": "Phát triển tư duy phản biện, tìm quy luật ẩn, nguyên nhân – kết quả và giải đố thám tử."
+      "desc": "Phát triển tư duy phản biện, tìm quy luật ẩn, nguyên nhân – kết quả và giải đố thám tử.",
+      "domain": "moet_cognitive"
     },
     {
       "id": "measurement",
@@ -158,7 +209,8 @@
       "bg": "#E9FBF2",
       "icon": "📏",
       "theme": "garden",
-      "desc": "Phân biệt to–nhỏ, cao–thấp, nặng–nhẹ, đầy–vơi, hình khối 2D và đo độ dài bằng khối chuẩn."
+      "desc": "Phân biệt to–nhỏ, cao–thấp, nặng–nhẹ, đầy–vơi, hình khối 2D và đo độ dài bằng khối chuẩn.",
+      "domain": "moet_cognitive"
     },
     {
       "id": "time_daily",
@@ -169,7 +221,8 @@
       "bg": "#EAF5FF",
       "icon": "⏰",
       "theme": "star",
-      "desc": "Nhận biết buổi trong ngày, 4 mùa, giờ đúng trên đồng hồ và kỹ năng lễ phép, an toàn cho bé."
+      "desc": "Nhận biết buổi trong ngày, 4 mùa, giờ đúng trên đồng hồ và kỹ năng lễ phép, an toàn cho bé.",
+      "domain": "moet_cognitive"
     },
     {
       "id": "patterns",
@@ -180,7 +233,8 @@
       "bg": "#FFF0F6",
       "icon": "🚂",
       "theme": "crown",
-      "desc": "Bí quyết luyện IQ đỉnh cao: đoàn tàu quy luật, ma trận hàng-cột, Sudoku siêu nhân & soi gương."
+      "desc": "Bí quyết luyện IQ đỉnh cao: đoàn tàu quy luật, ma trận hàng-cột, Sudoku siêu nhân & soi gương.",
+      "domain": "moet_cognitive"
     },
     {
       "id": "eq_memory",
@@ -191,7 +245,8 @@
       "bg": "#EEF2FF",
       "icon": "💖",
       "theme": "rose",
-      "desc": "Nuôi dưỡng trí tuệ cảm xúc EQ, luyện trí nhớ hình ảnh siêu tốc và thói quen tốt mỗi ngày."
+      "desc": "Nuôi dưỡng trí tuệ cảm xúc EQ, luyện trí nhớ hình ảnh siêu tốc và thói quen tốt mỗi ngày.",
+      "domain": "moet_social"
     }
   ],
   "games": [
@@ -218,7 +273,13 @@
           "apple",
           "star"
         ]
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "num-recognize-1-5",
@@ -237,7 +298,13 @@
         "mode": "recognize",
         "min": 1,
         "max": 5
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "num-count-garden",
@@ -252,7 +319,13 @@
       "hero": "bunny",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "num-fill-jar",
@@ -267,7 +340,13 @@
       "hero": "bear",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "num-compare",
@@ -282,7 +361,13 @@
       "hero": "duck",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "num-find-group",
@@ -297,7 +382,13 @@
       "hero": "fox",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "num-more-less-one",
@@ -312,7 +403,13 @@
       "hero": "cat",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "num-before-after",
@@ -331,7 +428,13 @@
         "mode": "neighbor",
         "min": 2,
         "max": 9
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "num-missing-train",
@@ -350,7 +453,13 @@
         "mode": "missing",
         "min": 1,
         "max": 10
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "num-hero-fingers",
@@ -369,7 +478,13 @@
         "min": 1,
         "max": 10,
         "useFingers": true
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "sm-share-cakes",
@@ -384,7 +499,13 @@
       "hero": "bunny",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "sm-magic-merge",
@@ -399,7 +520,13 @@
       "hero": "bear",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "sm-number-house",
@@ -414,7 +541,13 @@
       "hero": "owl",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "sm-five-fingers",
@@ -429,7 +562,13 @@
       "hero": "cat",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "sm-hidden-box",
@@ -444,7 +583,13 @@
       "hero": "fox",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "sm-plus-one-fast",
@@ -462,7 +607,13 @@
       "params": {
         "op": "add_small",
         "maxSum": 8
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "sm-minus-capybara",
@@ -480,7 +631,13 @@
       "params": {
         "op": "sub_small",
         "maxStart": 8
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "sm-balance-baskets",
@@ -498,7 +655,13 @@
       "params": {
         "op": "balance",
         "maxVal": 8
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "sm-make-ten-hero",
@@ -515,7 +678,13 @@
       "template": "math_op",
       "params": {
         "op": "make_ten"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "think-odd-one",
@@ -530,7 +699,13 @@
       "hero": "owl",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "think-sort-baskets",
@@ -545,7 +720,13 @@
       "hero": "bear",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "think-clue-detective",
@@ -560,7 +741,13 @@
       "hero": "fox",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "think-shadow-match",
@@ -575,7 +762,13 @@
       "hero": "cat",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "think-logic-pair",
@@ -590,7 +783,13 @@
       "hero": "bunny",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "think-missing-half",
@@ -607,7 +806,13 @@
       "template": "shape_logic",
       "params": {
         "mode": "half_match"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "think-count-by-color",
@@ -624,7 +829,13 @@
       "template": "shape_logic",
       "params": {
         "mode": "count_color"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "think-who-tallest",
@@ -641,7 +852,13 @@
       "template": "compare_scale",
       "params": {
         "mode": "transitive"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "think-cause-effect",
@@ -658,7 +875,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "cause_effect"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "think-robot-maze",
@@ -675,7 +898,13 @@
       "template": "pattern_sudoku",
       "params": {
         "mode": "mini_maze"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "meas-compare",
@@ -690,7 +919,13 @@
       "hero": "dino",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "meas-order",
@@ -705,7 +940,13 @@
       "hero": "bear",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "meas-blocks",
@@ -720,7 +961,13 @@
       "hero": "robot",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "meas-heavy-light",
@@ -735,7 +982,13 @@
       "hero": "capybara",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "meas-full-empty",
@@ -750,7 +1003,13 @@
       "hero": "duck",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "meas-basic-shapes",
@@ -767,7 +1026,13 @@
       "template": "shape_logic",
       "params": {
         "mode": "identify_shape"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "meas-real-shapes",
@@ -784,7 +1049,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "real_shapes"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "meas-roll-or-stack",
@@ -801,7 +1072,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "roll_stack"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "meas-tower-tall",
@@ -818,7 +1095,13 @@
       "template": "compare_scale",
       "params": {
         "mode": "block_tower"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "time-day-parts",
@@ -833,7 +1116,13 @@
       "hero": "sun",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "time-sequence",
@@ -848,7 +1137,13 @@
       "hero": "bunny",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "time-clock-week",
@@ -863,7 +1158,13 @@
       "hero": "owl",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "time-day-night",
@@ -878,7 +1179,13 @@
       "hero": "star",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "time-week-seasons",
@@ -893,7 +1200,13 @@
       "hero": "capybara",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "time-traffic-safe",
@@ -910,7 +1223,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "traffic_safety"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "time-season-clothes",
@@ -927,7 +1246,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "season_clothes"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "time-good-habits",
@@ -944,7 +1269,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "good_habits"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "time-clock-half",
@@ -961,7 +1292,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "daily_clock"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "pat-train",
@@ -976,7 +1313,13 @@
       "hero": "train",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "pat-color-chain",
@@ -991,7 +1334,13 @@
       "hero": "unicorn",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "pat-matrix-2x2",
@@ -1006,7 +1355,13 @@
       "hero": "owl",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "pat-matrix-3x3",
@@ -1021,7 +1376,13 @@
       "hero": "robot",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "pat-symmetry",
@@ -1036,7 +1397,13 @@
       "hero": "hero-ice",
       "engine": "legacy",
       "template": null,
-      "params": {}
+      "params": {},
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "pat-aabb-bunny",
@@ -1053,7 +1420,13 @@
       "template": "pattern_sudoku",
       "params": {
         "mode": "aabb"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "pat-size-wave",
@@ -1070,7 +1443,13 @@
       "template": "pattern_sudoku",
       "params": {
         "mode": "size_wave"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "pat-sudoku-2x2",
@@ -1087,7 +1466,13 @@
       "template": "pattern_sudoku",
       "params": {
         "mode": "sudoku_2x2"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "pat-rotate-match",
@@ -1104,7 +1489,13 @@
       "template": "shape_logic",
       "params": {
         "mode": "rotation"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "hero-rescue-capy",
@@ -1127,7 +1518,13 @@
           "orange",
           "shield"
         ]
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "hero-match-cape",
@@ -1144,7 +1541,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "hero_capes"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "hero-power-match",
@@ -1161,7 +1564,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "hero_powers"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "hero-shield-shape",
@@ -1178,7 +1587,13 @@
       "template": "shape_logic",
       "params": {
         "mode": "hero_shield"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "hero-space-stars",
@@ -1201,7 +1616,13 @@
           "rocket",
           "astro-cat"
         ]
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "hero-find-twin-bunny",
@@ -1218,7 +1639,13 @@
       "template": "shape_logic",
       "params": {
         "mode": "twin_buddy"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "hero-fast-slow",
@@ -1235,7 +1662,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "fast_slow"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "hero-energy-charge",
@@ -1253,7 +1686,13 @@
       "params": {
         "op": "hero_energy",
         "maxSum": 9
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "hero-height-lineup",
@@ -1270,7 +1709,13 @@
       "template": "compare_scale",
       "params": {
         "mode": "hero_height"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "hero-treasure-code",
@@ -1287,7 +1732,13 @@
       "template": "pattern_sudoku",
       "params": {
         "mode": "hero_code"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "col-basic-colors",
@@ -1304,7 +1755,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "basic_colors"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "col-mix-magic",
@@ -1321,7 +1778,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "color_mixing"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "col-fruits-veggies",
@@ -1338,7 +1801,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "fruits_veggies"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "col-vehicles",
@@ -1355,7 +1824,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "vehicles"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "col-home-objects",
@@ -1372,7 +1847,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "home_objects"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "col-weather-sky",
@@ -1389,7 +1870,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "weather"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "col-instruments",
@@ -1406,7 +1893,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "instruments"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "col-dream-jobs",
@@ -1423,7 +1916,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "jobs"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "col-land-water",
@@ -1440,7 +1939,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "land_water"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "ani-sounds",
@@ -1457,7 +1962,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "animal_sounds"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "ani-food-match",
@@ -1474,7 +1985,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "animal_food"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "ani-fly-swim",
@@ -1491,7 +2008,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "fly_swim"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "ani-find-mom",
@@ -1508,7 +2031,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "animal_families"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "ani-count-legs",
@@ -1525,7 +2054,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "animal_legs"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "ani-farm-jungle",
@@ -1542,7 +2077,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "farm_jungle"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "ani-big-small",
@@ -1559,7 +2100,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "animal_size"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "ani-homes",
@@ -1576,7 +2123,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "animal_homes"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "ani-dino-world",
@@ -1599,7 +2152,13 @@
           "star",
           "apple"
         ]
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "vi-vowels-a",
@@ -1617,7 +2176,13 @@
       "params": {
         "mode": "group",
         "group": "a"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "vi-vowels-o",
@@ -1635,7 +2200,13 @@
       "params": {
         "mode": "group",
         "group": "o"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "vi-vowels-eu",
@@ -1653,7 +2224,13 @@
       "params": {
         "mode": "group",
         "group": "eu"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "vi-first-letter",
@@ -1670,7 +2247,13 @@
       "template": "viet_abc",
       "params": {
         "mode": "first_letter"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "vi-upper-lower",
@@ -1687,7 +2270,13 @@
       "template": "viet_abc",
       "params": {
         "mode": "upper_lower"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "vi-easy-syllables",
@@ -1704,7 +2293,13 @@
       "template": "viet_abc",
       "params": {
         "mode": "syllables"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "vi-tones",
@@ -1721,7 +2316,13 @@
       "template": "viet_abc",
       "params": {
         "mode": "tones"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "vi-word-picture",
@@ -1738,7 +2339,13 @@
       "template": "viet_abc",
       "params": {
         "mode": "word_pic"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "vi-consonants",
@@ -1756,7 +2363,13 @@
       "params": {
         "mode": "group",
         "group": "cons"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "en-colors",
@@ -1773,7 +2386,13 @@
       "template": "babilala_en",
       "params": {
         "pack": "colors"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "en-numbers",
@@ -1790,7 +2409,13 @@
       "template": "babilala_en",
       "params": {
         "pack": "numbers"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "en-animals",
@@ -1807,7 +2432,13 @@
       "template": "babilala_en",
       "params": {
         "pack": "animals"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "en-fruits",
@@ -1824,7 +2455,13 @@
       "template": "babilala_en",
       "params": {
         "pack": "fruits"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "en-body",
@@ -1841,7 +2478,13 @@
       "template": "babilala_en",
       "params": {
         "pack": "body"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "en-family",
@@ -1858,7 +2501,13 @@
       "template": "babilala_en",
       "params": {
         "pack": "family"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "en-shapes",
@@ -1875,7 +2524,13 @@
       "template": "babilala_en",
       "params": {
         "pack": "shapes"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "en-weather",
@@ -1892,7 +2547,13 @@
       "template": "babilala_en",
       "params": {
         "pack": "weather"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "en-actions",
@@ -1909,7 +2570,13 @@
       "template": "babilala_en",
       "params": {
         "pack": "actions"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "en-greetings",
@@ -1926,7 +2593,13 @@
       "template": "babilala_en",
       "params": {
         "pack": "greetings"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "eq-emotions",
@@ -1943,7 +2616,13 @@
       "template": "memory_eq",
       "params": {
         "mode": "emotions"
-      }
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "eq-quick-memory",
@@ -1960,7 +2639,13 @@
       "template": "memory_eq",
       "params": {
         "mode": "flash_memory"
-      }
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "eq-polite-words",
@@ -1977,7 +2662,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "polite_words"
-      }
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "eq-healthy-food",
@@ -1994,7 +2685,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "healthy_food"
-      }
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "eq-share-gift",
@@ -2011,7 +2708,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "friend_gifts"
-      }
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "eq-two-item-memory",
@@ -2028,7 +2731,13 @@
       "template": "memory_eq",
       "params": {
         "mode": "pair_memory"
-      }
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "eq-music-pitch",
@@ -2045,7 +2754,13 @@
       "template": "memory_eq",
       "params": {
         "mode": "music_pitch"
-      }
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "eq-tidy-room",
@@ -2062,7 +2777,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "tidy_room"
-      }
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "eq-safety-home",
@@ -2079,7 +2800,13 @@
       "template": "visual_quiz",
       "params": {
         "pack": "home_safety"
-      }
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "pc"
+      ]
     },
     {
       "id": "touch-paint-heroes",
@@ -2097,7 +2824,14 @@
       "kind": "paint",
       "params": {
         "pack": "heroes"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-paint-shapes",
@@ -2115,7 +2849,14 @@
       "kind": "paint",
       "params": {
         "pack": "shapes"
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-trace-abc",
@@ -2133,7 +2874,14 @@
       "kind": "trace",
       "params": {
         "pack": "abc"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-trace-123",
@@ -2151,7 +2899,14 @@
       "kind": "trace",
       "params": {
         "pack": "123"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-trace-shapes",
@@ -2169,7 +2924,14 @@
       "kind": "trace",
       "params": {
         "pack": "shapes"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-drive-numbers",
@@ -2187,7 +2949,14 @@
       "kind": "drive",
       "params": {
         "mode": "numbers"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-drive-colors",
@@ -2205,7 +2974,14 @@
       "kind": "drive",
       "params": {
         "mode": "colors"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-drive-abc",
@@ -2223,7 +2999,14 @@
       "kind": "drive",
       "params": {
         "mode": "abc"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-drive-fruits",
@@ -2241,7 +3024,14 @@
       "kind": "drive",
       "params": {
         "mode": "fruits"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-bubble-monkey-en",
@@ -2259,7 +3049,14 @@
       "kind": "bubble",
       "params": {
         "pack": "en_monkey"
-      }
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-bubble-viet-abc",
@@ -2277,7 +3074,14 @@
       "kind": "bubble",
       "params": {
         "pack": "vi_abc"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-bubble-numbers",
@@ -2295,7 +3099,14 @@
       "kind": "bubble",
       "params": {
         "pack": "numbers"
-      }
+      },
+      "domain": "moet_physical",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-sort-vehicles",
@@ -2313,7 +3124,14 @@
       "kind": "sort",
       "params": {
         "pack": "vehicles"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-sort-animals",
@@ -2331,7 +3149,14 @@
       "kind": "sort",
       "params": {
         "pack": "animals"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-sort-colors",
@@ -2349,7 +3174,14 @@
       "kind": "sort",
       "params": {
         "pack": "colors"
-      }
+      },
+      "domain": "moet_cognitive",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
     },
     {
       "id": "touch-xylo-studio",
@@ -2371,7 +3203,2054 @@
           "buom",
           "sao"
         ]
-      }
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ]
+    },
+    {
+      "id": "pro-puz-animals-4",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Hình Bạn Động Vật (4 mảnh)",
+      "shortDesc": "Kéo thả 4 mảnh ghép tạo bức tranh Capybara, Thỏ, Cún & Sư Tử kiểu Bimi Boo!",
+      "skillTag": "Ghép hình 2×2",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "capybara",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "puzzle",
+      "params": {
+        "pack": "animals",
+        "grid": 2
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Bimi Boo"
+    },
+    {
+      "id": "pro-puz-fruits-4",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Hình Hoa Quả Ngọt Ngào",
+      "shortDesc": "Ghép hoàn chỉnh quả táo, dâu tây, cam chín mọng giúp bé nhận biết hình khối!",
+      "skillTag": "Ghép hình hoa quả",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "apple",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "puzzle",
+      "params": {
+        "pack": "fruits",
+        "grid": 2
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Vkids"
+    },
+    {
+      "id": "pro-puz-vehicles-4",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Hình Xe Cứu Hỏa & Ô Tô",
+      "shortDesc": "Lắp ghép các mảnh xe ô tô, xe buýt, tên lửa, tàu hỏa siêu vui trên iPad!",
+      "skillTag": "Ghép hình xe cộ",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "car",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "puzzle",
+      "params": {
+        "pack": "vehicles",
+        "grid": 2
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Timpy"
+    },
+    {
+      "id": "pro-puz-heroes-4",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Hình Biệt Đội Siêu Nhân",
+      "shortDesc": "Ghép bức tranh Siêu Nhân Chớp, Siêu Nhân Băng & Mèo Vũ Trụ 2026!",
+      "skillTag": "Ghép hình siêu nhân",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "hero-flash",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "puzzle",
+      "params": {
+        "pack": "heroes",
+        "grid": 2
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Vkids"
+    },
+    {
+      "id": "pro-puz-shapes-4",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Hình Khối Cầu Vồng",
+      "shortDesc": "Khớp 4 góc màu sắc để hoàn thiện hình tròn, vuông, tam giác, ngôi sao!",
+      "skillTag": "Hình học trực quan",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 4,
+      "difficulty": "medium",
+      "hero": "star_gold",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "puzzle",
+      "params": {
+        "pack": "shapes",
+        "grid": 2
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Bimi Boo"
+    },
+    {
+      "id": "pro-puz-nature-6",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Tranh Thiên Nhiên 6 Mảnh",
+      "shortDesc": "Thử thách ghép 6 mảnh bức tranh Mặt Trời, Cầu Vồng & Khu Rừng Xanh!",
+      "skillTag": "Ghép hình 3×2",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "rainbow",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "puzzle",
+      "params": {
+        "pack": "nature",
+        "grid": 3
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "KidsUP"
+    },
+    {
+      "id": "pro-puz-ocean-6",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Tranh Đại Dương Cá Voi",
+      "shortDesc": "Kéo thả 6 mảnh ghép khám phá cá voi xanh, bạch tuộc và rặng san hô!",
+      "skillTag": "Ghép tranh đại dương",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "whale",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "puzzle",
+      "params": {
+        "pack": "ocean",
+        "grid": 3
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Bimi Boo"
+    },
+    {
+      "id": "pro-puz-dino-6",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Tranh Công Viên Khủng Long",
+      "shortDesc": "Ghép hoàn thiện bức tranh Khủng Long Nhí vui đùa cùng bạn bè!",
+      "skillTag": "Tư duy không gian",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "dino",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "puzzle",
+      "params": {
+        "pack": "dino",
+        "grid": 3
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Vkids"
+    },
+    {
+      "id": "pro-puz-space-6",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Tranh Tên Lửa Vũ Trụ",
+      "shortDesc": "Thử thách ghép tranh 6 mảnh Mèo Vũ Trụ du hành các hành tinh!",
+      "skillTag": "Ghép hình nâng cao",
+      "stage": 4,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "astro-cat",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "puzzle",
+      "params": {
+        "pack": "space",
+        "grid": 3
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "KidsUP"
+    },
+    {
+      "id": "pro-puz-castle-6",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Tranh Lâu Đài Kỳ Lân",
+      "shortDesc": "Chinh phục bức tranh ghép 6 mảnh Lâu Đài Cổ Tích & Kỳ Lân Cầu Vồng!",
+      "skillTag": "Hoàn thiện bức tranh",
+      "stage": 4,
+      "minAge": 5,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "unicorn",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "puzzle",
+      "params": {
+        "pack": "castle",
+        "grid": 3
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Khan Kids"
+    },
+    {
+      "id": "pro-match-animals",
+      "topicId": "touch_puzzle_memory",
+      "title": "Lật Thẻ Tìm Đôi Con Vật",
+      "shortDesc": "Ghi nhớ vị trí và lật mở các cặp đôi Gấu, Thỏ, Mèo, Vịt dễ thương!",
+      "skillTag": "Trí nhớ hình ảnh",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "bunny",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "match",
+      "params": {
+        "pack": "animals",
+        "pairs": 4
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Bimi Boo"
+    },
+    {
+      "id": "pro-match-colors",
+      "topicId": "touch_puzzle_memory",
+      "title": "Lật Thẻ Ghép Cặp Màu Sắc",
+      "shortDesc": "Luyện phản xạ mắt nhanh ghép đúng đôi màu đỏ, vàng, xanh, tím rực rỡ!",
+      "skillTag": "Nhận biết màu sắc",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "rainbow",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "match",
+      "params": {
+        "pack": "colors",
+        "pairs": 4
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Timpy"
+    },
+    {
+      "id": "pro-match-numbers",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Cặp Số & Số Lượng 1–6",
+      "shortDesc": "Ghép thẻ chữ số 1–6 với thẻ hình đúng số quả táo/ngôi sao kiểu KidsUP!",
+      "skillTag": "Số & Lượng",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "apple",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "match",
+      "params": {
+        "pack": "num_qty",
+        "pairs": 4
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "KidsUP"
+    },
+    {
+      "id": "pro-match-shapes",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Đôi Hình Học Quanh Bé",
+      "shortDesc": "Tìm cặp hình vuông, tròn, tam giác, trái tim với đồ vật cùng hình dạng!",
+      "skillTag": "Hình học tư duy",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "star_gold",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "match",
+      "params": {
+        "pack": "shapes",
+        "pairs": 4
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Bimi Boo"
+    },
+    {
+      "id": "pro-match-bilingual",
+      "topicId": "touch_puzzle_memory",
+      "title": "Lật Thẻ Song Ngữ Anh – Việt",
+      "shortDesc": "Ghép thẻ hình động vật với từ tiếng Anh (Cat, Dog, Sun, Star) kiểu Lingokids!",
+      "skillTag": "Từ vựng song ngữ",
+      "stage": 3,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "astro-cat",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "match",
+      "params": {
+        "pack": "bilingual",
+        "pairs": 6
+      },
+      "domain": "moet_cognitive",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Lingokids"
+    },
+    {
+      "id": "pro-match-heroes",
+      "topicId": "touch_puzzle_memory",
+      "title": "Trí Nhớ Siêu Nhân 2026 (12 Thẻ)",
+      "shortDesc": "Lật mở tìm đủ 6 cặp Siêu Nhân, Capybara & Robot Thông Minh!",
+      "skillTag": "Trí nhớ siêu tốc",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "hero-astro",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "match",
+      "params": {
+        "pack": "heroes",
+        "pairs": 6
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Vkids"
+    },
+    {
+      "id": "pro-match-opposites",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Cặp Từ Trái Nghĩa Vui",
+      "shortDesc": "Ghép cặp Ngày–Đêm, Nóng–Lạnh, To–Nhỏ, Vui–Buồn phát triển tư duy phản biện!",
+      "skillTag": "Tư duy đối lập",
+      "stage": 4,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "owl",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "match",
+      "params": {
+        "pack": "opposites",
+        "pairs": 6
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "KidsUP"
+    },
+    {
+      "id": "pro-match-math5",
+      "topicId": "touch_puzzle_memory",
+      "title": "Ghép Phép Cộng Phạm Vi 5",
+      "shortDesc": "Nối thẻ phép tính (2+1, 3+2, 1+4...) với thẻ kết quả đúng siêu thông minh!",
+      "skillTag": "Cộng nhanh phạm vi 5",
+      "stage": 4,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "robot",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "match",
+      "params": {
+        "pack": "math5",
+        "pairs": 6
+      },
+      "domain": "moet_cognitive",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "KidsUP"
+    },
+    {
+      "id": "pro-ph-en-abc1",
+      "topicId": "english_babilala",
+      "title": "Nghe & Chọn Chữ ABC (A–M)",
+      "shortDesc": "Chạm nghe phát âm chuẩn và chọn đúng chữ cái A–M kiểu Duolingo ABC!",
+      "skillTag": "ABC Phonics A–M",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "unicorn",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "en",
+        "pack": "abc_am"
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Duolingo ABC"
+    },
+    {
+      "id": "pro-ph-en-abc2",
+      "topicId": "english_babilala",
+      "title": "Nghe & Chọn Chữ ABC (N–Z)",
+      "shortDesc": "Tiếp tục chinh phục các chữ cái N–Z kèm hình minh họa sinh động!",
+      "skillTag": "ABC Phonics N–Z",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "astro-cat",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "en",
+        "pack": "abc_nz"
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "ABC Kids"
+    },
+    {
+      "id": "pro-ph-en-animals",
+      "topicId": "english_babilala",
+      "title": "Từ Vựng Tiếng Anh: Động Vật",
+      "shortDesc": "Nghe Monkey Junior & chọn đúng bạn Cat, Dog, Duck, Frog, Lion, Bear!",
+      "skillTag": "English Animals",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "lion",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "en",
+        "pack": "animals"
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Monkey Junior"
+    },
+    {
+      "id": "pro-ph-en-colors",
+      "topicId": "english_babilala",
+      "title": "Từ Vựng Tiếng Anh: Màu & Quả",
+      "shortDesc": "Học phát âm Red, Blue, Yellow, Apple, Banana qua trò chạm tương tác!",
+      "skillTag": "English Colors & Fruit",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "apple",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "en",
+        "pack": "colors_fruit"
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Lingokids"
+    },
+    {
+      "id": "pro-ph-en-family",
+      "topicId": "english_babilala",
+      "title": "Song Ngữ Gia Đình & Cảm Xúc",
+      "shortDesc": "Làm quen từ Mom, Dad, Happy, Love, Friend chuẩn giáo trình ICANKid!",
+      "skillTag": "English Family",
+      "stage": 3,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "heart",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "en",
+        "pack": "family"
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "ICANKid"
+    },
+    {
+      "id": "pro-ph-en-firstletter",
+      "topicId": "english_babilala",
+      "title": "Tìm Chữ Cái Đầu Từ (A for Apple)",
+      "shortDesc": "Nghe từ tiếng Anh và chạm đúng chữ cái bắt đầu (A–Apple, B–Bear, C–Cat)!",
+      "skillTag": "Beginning Sounds",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "bee",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "en",
+        "pack": "first_letter"
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Duolingo ABC"
+    },
+    {
+      "id": "pro-ph-en-spell3",
+      "topicId": "english_babilala",
+      "title": "Ghép Từ Tiếng Anh 3 Chữ (CAT / DOG)",
+      "shortDesc": "Chạm xếp 3 chữ cái để tạo từ tiếng Anh đơn giản kiểu Monkey Junior!",
+      "skillTag": "Early Spelling EN",
+      "stage": 4,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "dog",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "en",
+        "pack": "spell3"
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Monkey Junior"
+    },
+    {
+      "id": "pro-ph-vi-vowels",
+      "topicId": "vietnamese_abc",
+      "title": "Làm Quen Nguyên Âm (A Ă Â E Ê O Ô Ơ)",
+      "shortDesc": "Nghe Cô Trang phát âm rõ ràng và chạm đúng chữ cái có dấu tiếng Việt!",
+      "skillTag": "Nguyên âm Tiếng Việt",
+      "stage": 1,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "book",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "vi",
+        "pack": "vowels"
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Bé Học Chữ"
+    },
+    {
+      "id": "pro-ph-vi-consonants",
+      "topicId": "vietnamese_abc",
+      "title": "Khám Phá Phụ Âm (B C D Đ G H K L M)",
+      "shortDesc": "Chạm thẻ nghe giọng đọc dịu dàng và nhận diện nhanh mặt chữ cái!",
+      "skillTag": "Phụ âm cơ bản",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "owl",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "vi",
+        "pack": "consonants"
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Vkids"
+    },
+    {
+      "id": "pro-ph-vi-tones",
+      "topicId": "vietnamese_abc",
+      "title": "Phân Biệt 5 Dấu Thanh Diệu Kỳ",
+      "shortDesc": "Nghe và phân biệt dấu Sắc, Huyền, Hỏi, Ngã, Nặng qua từ quen thuộc (cá, cà, cỏ)!",
+      "skillTag": "Dấu thanh Tiếng Việt",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "bird",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "vi",
+        "pack": "tones"
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Monkey Junior"
+    },
+    {
+      "id": "pro-ph-vi-firstsound",
+      "topicId": "vietnamese_abc",
+      "title": "Tìm Tiếng Bắt Đầu Bằng Chữ...",
+      "shortDesc": "Chọn hình ảnh có tên bắt đầu bằng âm B (bóng), C (cá), G (gà), M (mèo)!",
+      "skillTag": "Âm đầu Tiếng Việt",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "cat",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "vi",
+        "pack": "first_sound"
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "KidsUP"
+    },
+    {
+      "id": "pro-ph-vi-rhymes",
+      "topicId": "vietnamese_abc",
+      "title": "Đánh Vần Tiếng Đơn (BA, CÁ, MẸ, BÉ)",
+      "shortDesc": "Ghép âm đầu với nguyên âm tạo tiếng có nghĩa — chuẩn tiền tiểu học lớp Lá!",
+      "skillTag": "Đánh vần sớm",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "rose",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "vi",
+        "pack": "syllables"
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Bé Học Chữ"
+    },
+    {
+      "id": "pro-ph-vi-wordmatch",
+      "topicId": "vietnamese_abc",
+      "title": "Đọc Từ & Chọn Tranh Đúng",
+      "shortDesc": "Tập đọc nhanh từ ngắn (con mèo, bông hoa, mặt trời, quả táo) kiểu Duolingo ABC!",
+      "skillTag": "Đọc hiểu sớm",
+      "stage": 4,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "sun",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "vi",
+        "pack": "word_picture"
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Monkey Junior"
+    },
+    {
+      "id": "pro-ph-vi-missing",
+      "topicId": "vietnamese_abc",
+      "title": "Điền Chữ Cái Còn Thiếu Trong Từ",
+      "shortDesc": "Hoàn thiện từ bị khuyết 1 chữ cái (QUẢ T_O, CON G_U, BÔNG H_A)!",
+      "skillTag": "Ghép từ hoàn chỉnh",
+      "stage": 4,
+      "minAge": 5,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "trophy",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "phonics",
+      "params": {
+        "lang": "vi",
+        "pack": "missing_letter"
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "KidsUP"
+    },
+    {
+      "id": "pro-trace-vn-full",
+      "topicId": "vietnamese_abc",
+      "title": "Tập Tô Chữ Có Dấu (Ă Â Đ Ê Ô Ơ Ư)",
+      "shortDesc": "Tập tô nét đứt phát sáng các chữ cái đặc trưng của Tiếng Việt trên iPad!",
+      "skillTag": "Tô chữ Tiếng Việt",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "book",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "trace",
+      "params": {
+        "mode": "vn_diacritics"
+      },
+      "domain": "moet_language",
+      "goal": "vi",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Bé Học Chữ"
+    },
+    {
+      "id": "pro-trace-abc-full",
+      "topicId": "vietnamese_abc",
+      "title": "Tập Tô Bảng Chữ Cái ABC (A–Z)",
+      "shortDesc": "Tô theo ngôi sao dẫn đường luyện viết đẹp bảng chữ cái tiếng Anh ABC Kids!",
+      "skillTag": "Tô chữ ABC",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "unicorn",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "trace",
+      "params": {
+        "mode": "abc_extended"
+      },
+      "domain": "moet_language",
+      "goal": "en",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "ABC Kids"
+    },
+    {
+      "id": "pro-trace-num-09",
+      "topicId": "vietnamese_abc",
+      "title": "Tập Tô Chữ Số Chuẩn (0 đến 9)",
+      "shortDesc": "Viết chuẩn nét chữ số từ 0 đến 9 sẵn sàng vào lớp 1!",
+      "skillTag": "Tô số 0–9",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "star_gold",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "trace",
+      "params": {
+        "mode": "numbers_09"
+      },
+      "domain": "moet_language",
+      "goal": "math",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Duolingo ABC"
+    },
+    {
+      "id": "pro-mouse-catch-stars",
+      "topicId": "mouse_typing",
+      "title": "Rê Chuột / Chạm Bắt Sao Băng",
+      "shortDesc": "Chạm hoặc click thật nhanh các ngôi sao lấp lánh giúp bé làm quen chuột & màn hình!",
+      "skillTag": "Click chính xác",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "star_gold",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "mouse",
+      "params": {
+        "mode": "click_targets",
+        "theme": "stars"
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Basic Mouse Skills"
+    },
+    {
+      "id": "pro-mouse-pop-butterflies",
+      "topicId": "mouse_typing",
+      "title": "Bắt Bướm Xinh Trong Vườn Hoa",
+      "shortDesc": "Di chuột / chạm nhẹ theo cánh bướm bay lượn rèn phản xạ mắt – tay!",
+      "skillTag": "Di chuyển theo mục tiêu",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "butterfly",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "mouse",
+      "params": {
+        "mode": "click_targets",
+        "theme": "butterflies"
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Basic Mouse Skills"
+    },
+    {
+      "id": "pro-mouse-hover-magic",
+      "topicId": "mouse_typing",
+      "title": "Đũa Thần Di Chuột Xóa Sương Mù",
+      "shortDesc": "Rê chuột hoặc lướt ngón tay qua các đám mây để làm hiện ra bạn Capybara & Siêu Nhân!",
+      "skillTag": "Rê chuột mượt (Hover)",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "capybara",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "mouse",
+      "params": {
+        "mode": "hover_reveal",
+        "theme": "magic"
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Basic Mouse Skills"
+    },
+    {
+      "id": "pro-mouse-drag-apples",
+      "topicId": "mouse_typing",
+      "title": "Kéo Thả Quả Táo Vào Giỏ",
+      "shortDesc": "Giữ chuột hoặc ngón tay kéo từng quả táo chín thả chuẩn vào giỏ mây!",
+      "skillTag": "Kéo & Thả (Drag-Drop)",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "apple",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "mouse",
+      "params": {
+        "mode": "drag_drop",
+        "theme": "apples"
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Basic Mouse Skills"
+    },
+    {
+      "id": "pro-mouse-drag-garage",
+      "topicId": "mouse_typing",
+      "title": "Đưa Xe Vào Đúng Gara Màu",
+      "shortDesc": "Kéo thả xe cứu hỏa, xe cảnh sát, xe buýt đỗ đúng gara cùng màu sắc!",
+      "skillTag": "Kéo thả phân loại",
+      "stage": 3,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "car",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "mouse",
+      "params": {
+        "mode": "drag_drop",
+        "theme": "cars"
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Timpy"
+    },
+    {
+      "id": "pro-mouse-path-rainbow",
+      "topicId": "mouse_typing",
+      "title": "Lái Ong Vàng Theo Đường Cầu Vồng",
+      "shortDesc": "Giữ và kéo bạn Ong Vàng bay dọc theo đường cong cầu vồng không chạm viền!",
+      "skillTag": "Điểu khiển đường cong",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "bee",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "mouse",
+      "params": {
+        "mode": "follow_path",
+        "theme": "rainbow"
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Basic Mouse Skills"
+    },
+    {
+      "id": "pro-mouse-double-chest",
+      "topicId": "mouse_typing",
+      "title": "Click Đúp Mở Rương Kho Báu",
+      "shortDesc": "Nhấn 2 lần liên tiếp (Double-Click / Chạm đúp) để mở khóa rương kim cương!",
+      "skillTag": "Click đúp chuẩn xác",
+      "stage": 4,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "diamond",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "mouse",
+      "params": {
+        "mode": "double_click",
+        "theme": "treasure"
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Basic Mouse Skills"
+    },
+    {
+      "id": "pro-mouse-precision-rocket",
+      "topicId": "mouse_typing",
+      "title": "Sửa Tàu Vũ Trụ Siêu Chính Xác",
+      "shortDesc": "Kéo lắp đúng 5 linh kiện tên lửa vào vị trí phát sáng để phóng lên mặt trăng!",
+      "skillTag": "Thao tác tinh nâng cao",
+      "stage": 4,
+      "minAge": 5,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "rocket",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "mouse",
+      "params": {
+        "mode": "drag_drop",
+        "theme": "rocket"
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Basic Mouse Skills"
+    },
+    {
+      "id": "pro-type-home-keys",
+      "topicId": "mouse_typing",
+      "title": "Làm Quen Phím Chữ A S D F",
+      "shortDesc": "Gõ phím thật trên PC/Mac hoặc chạm phím phát sáng trên iPad kiểu Typing Fingers!",
+      "skillTag": "Gõ phím cơ bản",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "robot",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "typing",
+      "params": {
+        "mode": "keys",
+        "keys": [
+          "A",
+          "S",
+          "D",
+          "F",
+          "J",
+          "K",
+          "L"
+        ]
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Typing Fingers"
+    },
+    {
+      "id": "pro-type-abc-part1",
+      "topicId": "mouse_typing",
+      "title": "Gõ Phím Chữ Cái A đến M",
+      "shortDesc": "Tìm và gõ nhanh chữ cái phát sáng từ A đến M giúp tên lửa bay lên!",
+      "skillTag": "Bàn phím A–M",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "rocket",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "typing",
+      "params": {
+        "mode": "keys",
+        "keys": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+          "G",
+          "H",
+          "I",
+          "J",
+          "K",
+          "L",
+          "M"
+        ]
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Typing Fingers"
+    },
+    {
+      "id": "pro-type-abc-part2",
+      "topicId": "mouse_typing",
+      "title": "Gõ Phím Chữ Cái N đến Z",
+      "shortDesc": "Chinh phục nửa sau bàn phím N–Z với âm thanh phím đàn cực vui!",
+      "skillTag": "Bàn phím N–Z",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "astro-cat",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "typing",
+      "params": {
+        "mode": "keys",
+        "keys": [
+          "N",
+          "O",
+          "P",
+          "Q",
+          "R",
+          "S",
+          "T",
+          "U",
+          "V",
+          "W",
+          "X",
+          "Y",
+          "Z"
+        ]
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Typing Fingers"
+    },
+    {
+      "id": "pro-type-numbers",
+      "topicId": "mouse_typing",
+      "title": "Gõ Phím Hàng Số 1 đến 9",
+      "shortDesc": "Gõ đúng chữ số đang rơi xuống để bảo vệ hành tinh Siêu Nhân!",
+      "skillTag": "Hàng phím số 0–9",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "hero-ice",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "typing",
+      "params": {
+        "mode": "keys",
+        "keys": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "0"
+        ]
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Typing Fingers"
+    },
+    {
+      "id": "pro-type-vowels",
+      "topicId": "mouse_typing",
+      "title": "Gõ Nhanh Các Nguyên Âm A E I O U",
+      "shortDesc": "Phản xạ nhanh gõ đúng 5 phím nguyên âm phát sáng rực rỡ!",
+      "skillTag": "Nguyên âm trên bàn phím",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "star_gold",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "typing",
+      "params": {
+        "mode": "keys",
+        "keys": [
+          "A",
+          "E",
+          "I",
+          "O",
+          "U"
+        ]
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Typing Fingers"
+    },
+    {
+      "id": "pro-type-animals-en",
+      "topicId": "mouse_typing",
+      "title": "Gõ Từ Ngắn Con Vật (CAT, DOG, BEE)",
+      "shortDesc": "Gõ từng chữ cái theo đèn dẫn hướng để gọi các bạn động vật xuất hiện!",
+      "skillTag": "Gõ từ tiếng Anh",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "cat",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "typing",
+      "params": {
+        "mode": "words",
+        "words": [
+          "CAT",
+          "DOG",
+          "BEE",
+          "FOX",
+          "OWL"
+        ]
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Typing Fingers"
+    },
+    {
+      "id": "pro-type-colors-en",
+      "topicId": "mouse_typing",
+      "title": "Gõ Từ Màu Sắc (RED, BLUE, PINK)",
+      "shortDesc": "Tập đánh máy các từ màu sắc ngắn kèm hiệu ứng pháo hoa rực rỡ!",
+      "skillTag": "Đánh máy song ngữ",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "rainbow",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "typing",
+      "params": {
+        "mode": "words",
+        "words": [
+          "RED",
+          "SUN",
+          "SKY",
+          "PINK",
+          "BLUE"
+        ]
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Typing Fingers"
+    },
+    {
+      "id": "pro-type-vi-words",
+      "topicId": "mouse_typing",
+      "title": "Gõ Từ Tiếng Việt Không Dấu (BA, ME, BE, CA)",
+      "shortDesc": "Làm quen đánh máy từ ngắn quen thuộc (BA, ME, BE, CA, HOA) cho bé lớp Lá!",
+      "skillTag": "Gõ từ Tiếng Việt",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "heart",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "typing",
+      "params": {
+        "mode": "words",
+        "words": [
+          "BA",
+          "ME",
+          "BE",
+          "CA",
+          "HOA"
+        ]
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Typing Fingers"
+    },
+    {
+      "id": "pro-type-hero-codes",
+      "topicId": "mouse_typing",
+      "title": "Giải Mật Mã Siêu Nhân (2–3 Ký Tự)",
+      "shortDesc": "Gõ đúng chuỗi chữ-số mật mã (A1, B2, S5, HI, GO) mở cánh cổng vũ trụ!",
+      "skillTag": "Mật mã phím nhanh",
+      "stage": 4,
+      "minAge": 5,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "hero-flash",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "typing",
+      "params": {
+        "mode": "words",
+        "words": [
+          "A1",
+          "B2",
+          "C3",
+          "GO",
+          "WIN"
+        ]
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Typing Fingers"
+    },
+    {
+      "id": "pro-type-speed-rain",
+      "topicId": "mouse_typing",
+      "title": "Cơn Mưa Chữ Cái Siêu Tốc",
+      "shortDesc": "Gõ thật nhanh các chữ cái & số hỗn hợp để trở thành Kiện Tướng Bàn Phím Nhí!",
+      "skillTag": "Tốc độ gõ phím",
+      "stage": 4,
+      "minAge": 5,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "trophy",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "typing",
+      "params": {
+        "mode": "keys",
+        "keys": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+          "G",
+          "H",
+          "I",
+          "K",
+          "L",
+          "M",
+          "N",
+          "O",
+          "P",
+          "R",
+          "S",
+          "T",
+          "U",
+          "V",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ]
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Typing Fingers"
+    },
+    {
+      "id": "pro-drive-keyboard-abc",
+      "topicId": "mouse_typing",
+      "title": "Đua Xe Phím Mũi Tên & Cảm Ứng Săn ABC",
+      "shortDesc": "Dùng phím mũi tên Trái/Phải trên PC/Mac hoặc chạm làn trên iPad để lái siêu xe thu thập chữ cái ABC!",
+      "skillTag": "Lái xe PC & iPad",
+      "stage": 3,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "car",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "drive",
+      "params": {
+        "mode": "abc",
+        "allowKeyboard": true
+      },
+      "domain": "moet_physical",
+      "goal": "mouse",
+      "devices": [
+        "pc",
+        "tablet",
+        "phone"
+      ],
+      "appRef": "Timpy"
+    },
+    {
+      "id": "pro-story-morning",
+      "topicId": "story_habits",
+      "title": "Buổi Sáng Tự Lập Của Bé Bông",
+      "shortDesc": "Cùng Bé Bông thực hiện 3 bước buổi sáng: thức dậy, đánh răng sạch, mặc quần áo gọn gàng!",
+      "skillTag": "Tự phục vụ buổi sáng",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "sun",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "story",
+      "params": {
+        "storyId": "morning"
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Khan Kids"
+    },
+    {
+      "id": "pro-story-handwash",
+      "topicId": "story_habits",
+      "title": "6 Bước Rửa Tay Diệt Vi Khuẩn",
+      "shortDesc": "Giúp bạn Thỏ Mây rửa tay bằng xà phòng sạch bóng trước khi ăn cơm!",
+      "skillTag": "Vệ sinh cá nhân",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "water",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "story",
+      "params": {
+        "storyId": "handwash"
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "ICANKid"
+    },
+    {
+      "id": "pro-story-sharing",
+      "topicId": "story_habits",
+      "title": "Chia Sẻ Đồ Chơi Với Bạn Thân",
+      "shortDesc": "Câu chuyện ấm áp giúp bé học cách chia sẻ, chờ đến lượt và nói cảm ơn!",
+      "skillTag": "Chia sẻ & Hòa đồng",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "heart",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "story",
+      "params": {
+        "storyId": "sharing"
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Khan Kids"
+    },
+    {
+      "id": "pro-story-polite",
+      "topicId": "story_habits",
+      "title": "Lời Nói Kỳ Diệu: Xin Chào & Cảm Ơn",
+      "shortDesc": "Chọn câu chào lễ phép khi gặp ông bà, cô giáo và khi nhận quà từ bạn bè!",
+      "skillTag": "Lễ phép ứng xử",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "rose",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "story",
+      "params": {
+        "storyId": "polite"
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "ICANKid"
+    },
+    {
+      "id": "pro-story-emotions",
+      "topicId": "story_habits",
+      "title": "Nhận Biết & Làm Dịu Cảm Xúc",
+      "shortDesc": "Khi bạn buồn hay giận, bé sẽ làm gì để an ủi và giúp bạn vui trở lại?",
+      "skillTag": "Trí tuệ cảm xúc EQ",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "cloud-bunny",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "story",
+      "params": {
+        "storyId": "emotions"
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Khan Kids"
+    },
+    {
+      "id": "pro-story-tidyroom",
+      "topicId": "story_habits",
+      "title": "Dọn Góc Đồ Chơi Gọn Gàng",
+      "shortDesc": "Cùng Robot Thông Minh cất sách lên kệ, xếp gấu bông và bỏ rác đúng thùng!",
+      "skillTag": "Ngăn nắp tự lập",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "robot",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "story",
+      "params": {
+        "storyId": "tidy"
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "KidsUP"
+    },
+    {
+      "id": "pro-story-traffic",
+      "topicId": "story_habits",
+      "title": "Bé Đi Qua Đường An Toàn",
+      "shortDesc": "Học đèn xanh – đèn đỏ – đèn vàng và đội mũ bảo hiểm khi ngồi xe cùng bố mẹ!",
+      "skillTag": "An toàn giao thông",
+      "stage": 3,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "car",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "story",
+      "params": {
+        "storyId": "traffic"
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "ICANKid"
+    },
+    {
+      "id": "pro-story-healthyfood",
+      "topicId": "story_habits",
+      "title": "Bữa Ăn Đủ Chất Siêu Khỏe Mạnh",
+      "shortDesc": "Chọn rau xanh, trái cây, sữa tươi và uống đủ nước để bé cao lớn mỗi ngày!",
+      "skillTag": "Dinh dưỡng lành mạnh",
+      "stage": 3,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "apple",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "story",
+      "params": {
+        "storyId": "healthy"
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Khan Kids"
+    },
+    {
+      "id": "pro-story-eco",
+      "topicId": "story_habits",
+      "title": "Siêu Nhân Xanh Bảo Vệ Trái Đất",
+      "shortDesc": "Tắt điện khi ra khỏi phòng, tiết kiệm nước và phân loại rác tái chế bảo vệ thiên nhiên!",
+      "skillTag": "Yêu thiên nhiên",
+      "stage": 4,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "leaf",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "story",
+      "params": {
+        "storyId": "eco"
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "ICANKid"
+    },
+    {
+      "id": "pro-story-safety",
+      "topicId": "story_habits",
+      "title": "Kỹ Năng An Toàn Khi Ở Nhà & Đi Chơi",
+      "shortDesc": "Nhận biết đồ nguy hiểm (ổ điện, dao kéo), không đi theo người lạ và nhớ số bố mẹ!",
+      "skillTag": "Phòng tránh nguy hiểm",
+      "stage": 4,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "hard",
+      "hero": "hero-eco",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "story",
+      "params": {
+        "storyId": "safety"
+      },
+      "domain": "moet_social",
+      "goal": "skill",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "KidsUP"
+    },
+    {
+      "id": "pro-paint-crayola-glitter",
+      "topicId": "colors_world",
+      "title": "Xưởng Vẽ Kim Tuyến & Con Dấu Crayola",
+      "shortDesc": "Tô màu cọ kim tuyến lấp lánh, đóng dấu ngôi sao/hoa/bướm & đổi màu nền thần kỳ!",
+      "skillTag": "Vẽ sáng tạo Crayola",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "rainbow",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "paint",
+      "params": {
+        "pack": "glitter",
+        "glitter": true,
+        "stamps": true
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Crayola Art Studio"
+    },
+    {
+      "id": "pro-paint-animals-zoo",
+      "topicId": "colors_world",
+      "title": "Tô Màu Vườn Thú Kỳ Diệu",
+      "shortDesc": "Tô màu bạn Voi, Sư Tử, Hươu Cao Cổ, Cá Voi cùng con dấu sticker ngộ nghĩnh!",
+      "skillTag": "Tô màu động vật",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "elephant",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "paint",
+      "params": {
+        "pack": "animals",
+        "glitter": true,
+        "stamps": true
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Crayola Art Studio"
+    },
+    {
+      "id": "pro-paint-princess-castle",
+      "topicId": "colors_world",
+      "title": "Vẽ Lâu Đài Cổ Tích & Kỳ Lân",
+      "shortDesc": "Sáng tạo bức tranh lâu đài cầu vồng lung linh với cọ màu pastel & kim tuyến!",
+      "skillTag": "Sáng tạo thẩm mỹ",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "unicorn",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "paint",
+      "params": {
+        "pack": "castle",
+        "glitter": true,
+        "stamps": true
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Crayola Art Studio"
+    },
+    {
+      "id": "pro-paint-vehicles-city",
+      "topicId": "colors_world",
+      "title": "Tô Màu Thành Phố Xe Cộ",
+      "shortDesc": "Tô màu xe cứu hỏa, tàu hỏa, máy bay, tên lửa và đóng dấu mặt trời đám mây!",
+      "skillTag": "Tô màu phương tiện",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "train",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "paint",
+      "params": {
+        "pack": "vehicles",
+        "glitter": true,
+        "stamps": true
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Crayola Art Studio"
+    },
+    {
+      "id": "pro-paint-seasons",
+      "topicId": "colors_world",
+      "title": "Vẽ Bức Tranh 4 Mùa Xuân Hạ Thu Đông",
+      "shortDesc": "Sáng tạo cảnh hoa đào mùa xuân, nắng biển mùa hè, lá vàng mùa thu & người tuyết!",
+      "skillTag": "Cảm thụ thiên nhiên",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "sun",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "paint",
+      "params": {
+        "pack": "seasons",
+        "glitter": true,
+        "stamps": true
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Khan Kids"
+    },
+    {
+      "id": "pro-paint-festival",
+      "topicId": "colors_world",
+      "title": "Tô Màu Đèn Lồng Trung Thu & Lễ Hội",
+      "shortDesc": "Vẽ và trang trí đèn ông sao, cây thông Noel, bánh sinh nhật gửi tặng Cô Trang!",
+      "skillTag": "Nghệ thuật lễ hội",
+      "stage": 3,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "gift",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "paint",
+      "params": {
+        "pack": "festival",
+        "glitter": true,
+        "stamps": true
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Crayola Art Studio"
+    },
+    {
+      "id": "pro-xylo-melody-stars",
+      "topicId": "colors_world",
+      "title": "Gõ Đàn Cầu Vồng: Bé Học Nhịp Điệu",
+      "shortDesc": "Chạm 8 phím đàn cầu vồng phát sáng chơi trọn bài Kìa Con Bướm Vàng & Chúc Mừng Sinh Nhật!",
+      "skillTag": "Cảm thụ âm nhạc",
+      "stage": 2,
+      "minAge": 2,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "butterfly",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "xylo",
+      "params": {
+        "mode": "guided",
+        "songPack": "classic"
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Khan Kids"
+    },
+    {
+      "id": "pro-xylo-free-concert",
+      "topicId": "colors_world",
+      "title": "Sân Khấu Nhạc Công Nhí Sáng Tác",
+      "shortDesc": "Tự do sáng tác giai điệu trên đàn cầu vồng phát sáng kèm hiệu ứng nốt nhạc bay!",
+      "skillTag": "Sáng tác âm nhạc",
+      "stage": 3,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "unicorn",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "xylo",
+      "params": {
+        "mode": "free",
+        "songPack": "concert"
+      },
+      "domain": "moet_aesthetic",
+      "goal": "art",
+      "devices": [
+        "tablet",
+        "phone",
+        "pc"
+      ],
+      "appRef": "Bimi Boo"
     }
   ]
 }
