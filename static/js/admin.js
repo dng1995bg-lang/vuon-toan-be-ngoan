@@ -1,18 +1,20 @@
 /**
- * Self-Serve Pro Admin Studio — Cô Trang Kids v6 (6 Tabs):
- *  1. 👥 Học Viên, Điểm & Ảnh Riêng (Trial, Access Quotas, Per-Account Bg/Avatar, Child Photo & ±Points)
- *  2. 💳 Đơn Hàng, Giá Gói & Dùng Thử (Live Editable Prices 99k/399k/999k, Trial Days, VietQR Orders)
- *  3. 🏦 Ngân Hàng, Zalo & Tự Động (Live Bank/BIN/Account/Zalo Editor + Live QR + Instant24h + Webhook)
- *  4. 🎨 Trang Bìa, Màu Sắc & Giao Diện (5 Theme Presets, Cover Copy, 2 Cô Trang Cover Photos, Site Bg)
- *  5. 🏅 Phiếu Bé Ngoan & Điểm Thưởng (Live Certificate Config + Preview + Cert Frame Upload + Points Rules)
- *  6. 📅 Sự Kiện, Thông Báo & Ảnh 13 Thế Giới (Events CRUD + Image Upload + RSVP Stats + 13 World Cards)
+ * Self-Serve Pro Admin Studio — Cô Trang Kids v7 (7 Tabs):
+ *  1. 👥 Học Viên, Điểm & Ảnh Riêng
+ *  2. 💳 Đơn Hàng, Bảng Giá Live (Đồng Bộ Trong/Ngoài), Quyền Lợi & Khuyến Mãi
+ *  3. 🏦 Ngân Hàng, Zalo & Tự Động
+ *  4. 🎨 Trang Bìa, Màu Sắc & Giao Diện
+ *  5. 🏅 Phiếu Bé Ngoan & Điểm Thưởng
+ *  6. 📅 Sự Kiện, Thông Báo & Ảnh 16 Thế Giới
+ *  7. ⚙️ Hiển Thị, Thời Gian Học An Toàn & Sao Lưu / Hoàn Tác JSON
  */
 
 import { api } from './api.js';
 import { sound } from './audio.js';
-import { TOPICS, escapeHtml, formatDateVN } from './curriculum.js';
+import { ALL_GAMES, TOPICS, escapeHtml, formatDateVN } from './curriculum.js';
 import { EVENT_CATEGORIES, renderChildAvatarHtml } from './events.js';
 import { THEME_PRESETS, compressImageFile, siteConfig, siteMedia } from './media.js';
+import { formatVndClient, renderPricingSectionHtml } from './payments.js';
 import { renderCertificateSvg, renderIconSvg } from './svg-art.js';
 
 const BANK_PRESETS = [
@@ -82,7 +84,7 @@ export async function renderAdminPortal(container, callbacks) {
   let eventsList = [];
 
   const loadAll = async () => {
-    container.innerHTML = `<div class="container"><div class="panel-card" style="text-align:center;padding:38px;">⏳ Đang mở Studio Quản Trị Chuyên Sâu Cô Trang Kids v6...</div></div>`;
+    container.innerHTML = `<div class="container"><div class="panel-card" style="text-align:center;padding:38px;">⏳ Đang mở Studio Quản Trị Chuyên Sâu Cô Trang Kids v7...</div></div>`;
     try {
       const [uRes, pRes, cfgRes, evRes] = await Promise.all([
         api.adminListUsers(),
@@ -94,7 +96,7 @@ export async function renderAdminPortal(container, callbacks) {
       userData = uRes;
       payData = pRes;
       fullConfig = cfgRes.config || fullConfig;
-      if (cfgRes.public_config) siteConfig.setConfig(cfgRes.public_config);
+      if (cfgRes.public_config) siteConfig.setConfig(cfgRes.public_config, { broadcast: false });
       eventsList = evRes.events || [];
       if (callbacks.onStatsUpdated) {
         callbacks.onStatsUpdated({
@@ -113,15 +115,50 @@ export async function renderAdminPortal(container, callbacks) {
     try {
       const res = await api.adminSaveSiteConfig(patch);
       fullConfig = res.config || fullConfig;
-      if (res.public_config) siteConfig.setConfig(res.public_config);
+      if (res.public_config) siteConfig.setConfig(res.public_config, { broadcast: true });
       siteMedia.applyGlobalBackground();
       if (callbacks.onSiteUpdated) callbacks.onSiteUpdated();
       sound.playCorrect();
-      callbacks.showToast(successMsg || '✨ Đã lưu cài đặt thành công!', 'success');
+      callbacks.showToast(successMsg || '✨ Đã lưu & đồng bộ ngay ra Trang Bìa Ngoài!', 'success');
       paint();
     } catch (err) {
       callbacks.showToast(err.message, 'error');
     }
+  };
+
+  const openCoverPreviewModal = () => {
+    const root = document.getElementById('modal-root');
+    if (!root) return;
+    const br = siteConfig.brand;
+    const trial = siteConfig.trial;
+    root.innerHTML = `
+      <div class="modal-backdrop" id="cover-preview-bg">
+        <div class="modal-box" role="dialog" aria-modal="true" style="max-width:960px;max-height:90vh;overflow:auto;">
+          <button type="button" class="modal-close" id="cover-preview-close" aria-label="Đóng">×</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <span class="pill pill-mint">👁️ Xem Trước Trang Bìa Ngoài Thực Tế (Đồng Bộ Trực Tiếp)</span>
+            <span style="font-size:0.8rem;font-weight:800;color:var(--ink-500);">Khách truy cập bên ngoài sẽ thấy đúng bảng giá &amp; nội dung này ngay lập tức!</span>
+          </div>
+          ${br.announcement_bar ? `<div class="announcement-bar" style="border-radius:12px;margin-bottom:12px;">${escapeHtml(br.announcement_bar)}</div>` : ''}
+          <div style="padding:16px;border-radius:20px;background:linear-gradient(135deg,#FFF1F2,#E0F2FE);border:2px solid #FBCFE8;margin-bottom:14px;">
+            <span class="pill pill-sun">${escapeHtml(br.hero_badge || '')}</span>
+            <h2 style="margin-top:8px;font-size:1.45rem;">${escapeHtml(br.hero_title || '')}</h2>
+            <p style="font-size:0.9rem;color:var(--ink-700);margin-top:4px;">${escapeHtml(br.hero_subtitle || '')}</p>
+            <div style="margin-top:8px;font-size:0.82rem;font-weight:800;color:#9D174D;">
+              ${trial.enabled && trial.days > 0 ? `🎁 Dùng thử miễn phí ${trial.days} ngày` : '🛡️ Đăng ký kích hoạt qua VietQR'} • ${ALL_GAMES.length} trò chơi • ${TOPICS.length} thế giới
+            </div>
+          </div>
+          ${renderPricingSectionHtml(siteConfig.data, { previewMode: true, forceShow: true })}
+        </div>
+      </div>
+    `;
+    const close = () => {
+      root.innerHTML = '';
+    };
+    root.querySelector('#cover-preview-close')?.addEventListener('click', close);
+    root.querySelector('#cover-preview-bg')?.addEventListener('click', (e) => {
+      if (e.target.id === 'cover-preview-bg') close();
+    });
   };
 
   const uploadAdminSlot = async (slot, file, maxSide = 1400, onDone = null) => {
@@ -166,12 +203,13 @@ export async function renderAdminPortal(container, callbacks) {
             </p>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sun btn-sm" id="admin-preview-cover-btn">👁️ Xem Trang Bìa Ngoài</button>
             <button type="button" class="btn btn-primary btn-sm" id="admin-refresh-btn">🔄 Làm mới</button>
             <button type="button" class="btn btn-ghost btn-sm" id="admin-back-hub-btn">🎮 Về góc học</button>
           </div>
         </div>
 
-        <!-- 6 Pro Self-Serve Admin Studio Tabs -->
+        <!-- 7 Pro Self-Serve Admin Studio Tabs -->
         <div class="admin-main-tabs">
           <button type="button" class="btn btn-sm ${activeTab === 'users' ? 'btn-primary' : 'btn-ghost'}" data-atab="users">
             👥 Học Viên &amp; Điểm (${uStats.total}) ${uStats.pending > 0 ? `<span class="pending-count-badge" style="display:inline-flex;">${uStats.pending}</span>` : ''}
@@ -191,12 +229,19 @@ export async function renderAdminPortal(container, callbacks) {
           <button type="button" class="btn btn-sm ${activeTab === 'events' ? 'btn-coral' : 'btn-ghost'}" data-atab="events">
             📅 Sự Kiện (${eventsList.length}) &amp; Ảnh Thẻ
           </button>
+          <button type="button" class="btn btn-sm ${activeTab === 'system' ? 'btn-success' : 'btn-ghost'}" data-atab="system">
+            ⚙️ Hiển Thị, An Toàn &amp; Sao Lưu
+          </button>
         </div>
 
         <div id="admin-tab-body"></div>
       </div>
     `;
 
+    container.querySelector('#admin-preview-cover-btn')?.addEventListener('click', () => {
+      sound.playTap();
+      openCoverPreviewModal();
+    });
     container.querySelector('#admin-refresh-btn')?.addEventListener('click', () => {
       sound.playTap();
       loadAll();
@@ -219,6 +264,7 @@ export async function renderAdminPortal(container, callbacks) {
     else if (activeTab === 'bank') paintBankTab(body);
     else if (activeTab === 'design') paintDesignAndCoverTab(body);
     else if (activeTab === 'cert') paintCertAndPointsTab(body);
+    else if (activeTab === 'system') paintSystemSafetyTab(body);
     else paintEventsAndWorldsTab(body);
   };
 
@@ -520,26 +566,74 @@ export async function renderAdminPortal(container, callbacks) {
     });
   };
 
-  /* -------------------- TAB 2: LIVE EDITABLE PRICING, 3-DAY TRIAL & PAYMENT ORDERS -------------------- */
+  /* -------------------- TAB 2: LIVE EDITABLE PRICING (INSTANT OUTER-COVER SYNC), PERKS, PROMO & ORDERS -------------------- */
   const paintPricingAndOrdersTab = (body) => {
     const plans = fullConfig.plans || siteConfig.data.all_plans || {};
     const trial = fullConfig.trial || { enabled: true, days: 3, banner_text: '' };
+    const promo = fullConfig.promo || siteConfig.promo || { enabled: false, text: '', ends_at: '' };
     const pStats = payData.stats || { total: 0, reported: 0, pending: 0, paid: 0, revenue: 0 };
     const orders = payData.orders || [];
 
+    const readDraftPublicCfg = () => {
+      const periodMap = { monthly: '/ tháng', yearly: '/ năm', lifetime: 'trọn đời' };
+      const draftPlans = ['monthly', 'yearly', 'lifetime'].map((pid) => {
+        const getVal = (f) => body.querySelector(`[data-pfield="${pid}:${f}"]`);
+        const amt = Math.max(1000, Number(getVal('amount')?.value || plans[pid]?.amount || 99000));
+        const origRaw = getVal('original_amount')?.value?.trim();
+        const origAmt = origRaw ? Number(origRaw) : null;
+        const perksRaw = getVal('perks')?.value || '';
+        const perks = perksRaw
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(0, 6);
+        return {
+          id: pid,
+          enabled: Boolean(getVal('enabled')?.checked),
+          popular: Boolean(getVal('popular')?.checked),
+          name: getVal('name')?.value?.trim() || plans[pid]?.name || pid,
+          amount: amt,
+          price_label: formatVndClient(amt),
+          original_amount: origAmt && origAmt > amt ? origAmt : null,
+          original_price_label: origAmt && origAmt > amt ? formatVndClient(origAmt) : '',
+          period_label: plans[pid]?.period_label || periodMap[pid],
+          badge: getVal('badge')?.value?.trim() || '',
+          subtitle: getVal('subtitle')?.value?.trim() || '',
+          perks,
+        };
+      });
+      return {
+        ...siteConfig.data,
+        plans: draftPlans,
+        trial: {
+          enabled: Boolean(body.querySelector('#cfg-trial-enabled')?.checked),
+          days: Number(body.querySelector('#cfg-trial-days')?.value || 0),
+          banner_text: body.querySelector('#cfg-trial-banner')?.value?.trim() || '',
+        },
+        promo: {
+          enabled: Boolean(body.querySelector('#cfg-promo-enabled')?.checked),
+          text: body.querySelector('#cfg-promo-text')?.value?.trim() || '',
+          ends_at: body.querySelector('#cfg-promo-ends')?.value?.trim() || '',
+        },
+      };
+    };
+
     body.innerHTML = `
-      <!-- Live Editable Pricing & Trial Panel -->
+      <!-- Live Editable Pricing, Promo & Trial Panel (Instantly Syncs to Outer Cover Page!) -->
       <form id="admin-pricing-form" class="panel-card" style="margin-bottom:18px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
-            <span class="pill pill-coral">💰 Chỉnh Sửa Giá Trực Tiếp &amp; Dùng Thử 3 Ngày</span>
-            <h2 style="font-size:1.3rem;margin-top:6px;">Sửa Giá 99k / 399k / 999k &amp; Quy Định Dùng Thử Ngay Trên Web</h2>
+            <span class="pill pill-coral">💰 Sửa Tiền Trong Trang → Tự Động Đổi Ngay Ra Trang Bìa Ngoài</span>
+            <h2 style="font-size:1.3rem;margin-top:6px;">Bảng Giá Gói Học, Dải Khuyến Mãi &amp; Dùng Thử Miễn Phí</h2>
           </div>
-          <button type="submit" class="btn btn-success btn-sm">💾 Lưu Bảng Giá &amp; Dùng Thử</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-plans">🔄 Giá mặc định</button>
+            <button type="submit" class="btn btn-success btn-sm">💾 Lưu &amp; Đồng Bộ Ra Bìa Ngay</button>
+          </div>
         </div>
 
         <!-- 3-Day Free Trial Box -->
-        <div style="padding:14px 16px;border-radius:18px;background:#FFFBEB;border:2px solid #F59E0B;margin-bottom:16px;">
+        <div style="padding:14px 16px;border-radius:18px;background:#FFFBEB;border:2px solid #F59E0B;margin-bottom:14px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
             <label style="display:flex;align-items:center;gap:8px;font-weight:900;color:#78350F;cursor:pointer;">
               <input type="checkbox" id="cfg-trial-enabled" ${trial.enabled ? 'checked' : ''} style="width:20px;height:20px;" />
@@ -556,25 +650,46 @@ export async function renderAdminPortal(container, callbacks) {
           </div>
         </div>
 
-        <!-- 3 Editable Plan Cards -->
+        <!-- Promo Ribbon Box -->
+        <div style="padding:14px 16px;border-radius:18px;background:#FFF1F2;border:2px solid #FB7185;margin-bottom:16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+            <label style="display:flex;align-items:center;gap:8px;font-weight:900;color:#9F1239;cursor:pointer;">
+              <input type="checkbox" id="cfg-promo-enabled" ${promo.enabled ? 'checked' : ''} style="width:20px;height:20px;" />
+              🔥 Bật Dải Thông Báo Khuyến Mãi Ngay Phía Trên Bảng Giá Ngoài Trang Bìa
+            </label>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <label for="cfg-promo-ends" style="font-weight:800;font-size:0.84rem;color:#9F1239;">Hạn ưu đãi (tùy chọn):</label>
+              <input id="cfg-promo-ends" type="text" maxlength="30" value="${escapeHtml(promo.ends_at || '')}" placeholder="VD: 30/12" class="form-control" style="width:120px;padding:6px 10px;" />
+            </div>
+          </div>
+          <input id="cfg-promo-text" type="text" maxlength="200" value="${escapeHtml(promo.text || '')}" class="form-control" placeholder="VD: 🎁 Giảm đặc biệt học phí đầu năm học mới cho 50 phụ huynh đầu tiên!" />
+        </div>
+
+        <!-- 3 Editable Plan Cards with Perks -->
         <div class="admin-plan-editor-grid">
           ${['monthly', 'yearly', 'lifetime']
             .map((pid) => {
               const p = plans[pid] || {};
+              const perksText = Array.isArray(p.perks) ? p.perks.join('\n') : '';
               return `
                 <div style="border:2px solid ${p.popular ? '#EC4899' : 'var(--border-soft)'};border-radius:20px;padding:14px;background:${p.popular ? '#FFF5F8' : '#FAFBFD'};">
-                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:6px;flex-wrap:wrap;">
                     <strong style="color:var(--ink-900);">${pid === 'monthly' ? '🗓️ Gói Tháng' : pid === 'yearly' ? '🔥 Gói Năm' : '👑 Gói Vĩnh Viễn'}</strong>
-                    <label style="display:flex;align-items:center;gap:5px;font-size:0.8rem;font-weight:800;">
-                      <input type="checkbox" data-pfield="${pid}:enabled" ${p.enabled !== false ? 'checked' : ''} /> Hiển thị
-                    </label>
+                    <div style="display:flex;gap:10px;">
+                      <label style="display:flex;align-items:center;gap:4px;font-size:0.78rem;font-weight:800;">
+                        <input type="checkbox" data-pfield="${pid}:popular" ${p.popular ? 'checked' : ''} /> Nổi bật
+                      </label>
+                      <label style="display:flex;align-items:center;gap:4px;font-size:0.78rem;font-weight:800;">
+                        <input type="checkbox" data-pfield="${pid}:enabled" ${p.enabled !== false ? 'checked' : ''} /> Hiện
+                      </label>
+                    </div>
                   </div>
                   <div class="form-group">
                     <label>Tên hiển thị</label>
                     <input type="text" class="form-control" data-pfield="${pid}:name" value="${escapeHtml(p.name || '')}" maxlength="60" required />
                   </div>
                   <div class="form-group">
-                    <label>Giá bán (VNĐ)</label>
+                    <label>Giá bán (VNĐ) — đổi số tiền tại đây</label>
                     <input type="number" min="1000" max="100000000" step="1000" class="form-control" data-pfield="${pid}:amount" value="${Number(p.amount || 99000)}" required />
                   </div>
                   <div class="form-group">
@@ -593,14 +708,27 @@ export async function renderAdminPortal(container, callbacks) {
                     <label>Nhãn nổi bật</label>
                     <input type="text" class="form-control" data-pfield="${pid}:badge" value="${escapeHtml(p.badge || '')}" maxlength="40" />
                   </div>
-                  <div class="form-group" style="margin-bottom:0;">
+                  <div class="form-group">
                     <label>Mô tả ngắn</label>
                     <input type="text" class="form-control" data-pfield="${pid}:subtitle" value="${escapeHtml(p.subtitle || '')}" maxlength="160" />
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label>Quyền lợi hiển thị ngoài bìa (mỗi dòng 1 mục, tối đa 6 dòng)</label>
+                    <textarea rows="3" class="form-control" data-pfield="${pid}:perks" placeholder="Mỗi dòng là 1 dấu ✓ trên thẻ giá ngoài trang bìa...">${escapeHtml(perksText)}</textarea>
                   </div>
                 </div>
               `;
             })
             .join('')}
+        </div>
+
+        <!-- LIVE Real-Time Outer-Cover Pricing Preview -->
+        <div class="admin-live-preview-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <strong style="color:#0369A1;font-size:0.95rem;">👁️ Xem Trước Trực Tiếp Thẻ Giá Bên Ngoài Trang Bìa (Cập Nhật Ngay Khi Gõ!)</strong>
+            <span class="pill pill-mint" style="font-size:0.74rem;">✓ Tự đồng bộ vào mã VietQR &amp; Trang Bìa Ngoài khi bấm Lưu</span>
+          </div>
+          <div id="admin-pricing-live-preview"></div>
         </div>
       </form>
 
@@ -664,19 +792,49 @@ export async function renderAdminPortal(container, callbacks) {
       </div>
     `;
 
+    const refreshLivePreview = () => {
+      const box = body.querySelector('#admin-pricing-live-preview');
+      if (box) box.innerHTML = renderPricingSectionHtml(readDraftPublicCfg(), { previewMode: true, forceShow: true });
+    };
+    refreshLivePreview();
+
+    body.querySelector('#admin-pricing-form')?.addEventListener('input', refreshLivePreview);
+    body.querySelector('#admin-pricing-form')?.addEventListener('change', refreshLivePreview);
+
+    body.querySelector('#btn-reset-plans')?.addEventListener('click', async () => {
+      if (!window.confirm('Khôi phục bảng giá về mặc định (99.000đ / 399.000đ / 999.000đ)?')) return;
+      try {
+        const res = await api.adminResetSiteConfigSection('plans');
+        fullConfig = res.config || fullConfig;
+        if (res.public_config) siteConfig.setConfig(res.public_config, { broadcast: true });
+        sound.playCorrect();
+        callbacks.showToast('🔄 Đã khôi phục bảng giá mặc định & đồng bộ ra trang bìa!', 'success');
+        paint();
+      } catch (err) {
+        callbacks.showToast(err.message, 'error');
+      }
+    });
+
     body.querySelector('#admin-pricing-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const nextPlans = {};
       for (const pid of ['monthly', 'yearly', 'lifetime']) {
         const getVal = (f) => body.querySelector(`[data-pfield="${pid}:${f}"]`);
         const origRaw = getVal('original_amount')?.value?.trim();
+        const perks = (getVal('perks')?.value || '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(0, 6);
         nextPlans[pid] = {
           enabled: Boolean(getVal('enabled')?.checked),
+          popular: Boolean(getVal('popular')?.checked),
           name: getVal('name')?.value?.trim() || pid,
           amount: Number(getVal('amount')?.value || 99000),
           original_amount: origRaw ? Number(origRaw) : null,
           badge: getVal('badge')?.value?.trim() || '',
           subtitle: getVal('subtitle')?.value?.trim() || '',
+          perks,
         };
         if (pid !== 'lifetime') {
           nextPlans[pid].days = Number(getVal('days')?.value || 30);
@@ -690,8 +848,13 @@ export async function renderAdminPortal(container, callbacks) {
             days: Number(body.querySelector('#cfg-trial-days')?.value || 0),
             banner_text: body.querySelector('#cfg-trial-banner')?.value?.trim() || '',
           },
+          promo: {
+            enabled: Boolean(body.querySelector('#cfg-promo-enabled')?.checked),
+            text: body.querySelector('#cfg-promo-text')?.value?.trim() || '',
+            ends_at: body.querySelector('#cfg-promo-ends')?.value?.trim() || '',
+          },
         },
-        '💰 Đã cập nhật bảng giá & chế độ dùng thử trên toàn trang web!'
+        '💰 Đã lưu bảng giá mới & đồng bộ NGAY LẬP TỨC ra Trang Bìa Ngoài và VietQR!'
       );
     });
 
@@ -1297,9 +1460,9 @@ export async function renderAdminPortal(container, callbacks) {
         }
       </div>
 
-      <!-- 13 World Card Covers -->
+      <!-- 16 World Card Covers -->
       <div class="panel-card">
-        <h3 style="margin-bottom:4px;">🗺️ Tùy Chỉnh Ảnh Bìa Cho 13 Thế Giới Trò Chơi (128 Trò)</h3>
+        <h3 style="margin-bottom:4px;">🗺️ Tùy Chỉnh Ảnh Bìa Cho ${TOPICS.length} Thế Giới Trò Chơi (${ALL_GAMES.length} Trò)</h3>
         <p style="font-size:0.84rem;color:var(--ink-500);margin-bottom:12px;">Bấm chọn ảnh trên bất kỳ thế giới nào để thay hình minh họa cho thẻ chủ đề.</p>
         <div class="media-cms-grid">
           ${TOPICS.map((t) => {
@@ -1407,6 +1570,190 @@ export async function renderAdminPortal(container, callbacks) {
     body.querySelectorAll('[data-world-del]').forEach((btn) =>
       btn.addEventListener('click', () => deleteAdminSlot(btn.dataset.worldDel))
     );
+  };
+
+  /* -------------------- TAB 7: DISPLAY CONTROLS, SAFE SCREEN-TIME & JSON BACKUP / ROLLBACK -------------------- */
+  const paintSystemSafetyTab = (body) => {
+    const dp = fullConfig.display || siteConfig.display;
+    const sf = fullConfig.safety || siteConfig.safety;
+
+    body.innerHTML = `
+      <form id="admin-system-form" class="panel-card" style="margin-bottom:18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <span class="pill pill-mint">⚙️ Cài Đặt Chuyên Sâu: Hiển Thị Trang Bìa &amp; Thời Gian Học An Toàn</span>
+            <h2 style="font-size:1.3rem;margin-top:6px;">Bật/Tắt Mục Trang Bìa, Cỡ Chữ, Giới Hạn 15–20 Phút &amp; Khóa Bé Tập Trung</h2>
+          </div>
+          <button type="submit" class="btn btn-success btn-sm">💾 Lưu Cài Đặt Chuyên Sâu</button>
+        </div>
+
+        <h3 style="margin-bottom:10px;">🖥️ 1. Kiểm Soát Hiển Thị Trang Bìa Ngoài &amp; Kiểu Giao Diện</h3>
+        <div style="display:grid;gap:8px;margin-bottom:14px;">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:0.9rem;cursor:pointer;">
+            <input type="checkbox" id="cfg-disp-pricing" ${dp.show_pricing !== false ? 'checked' : ''} /> 💳 Hiển thị Khu Vực Bảng Giá Gói Học trên Trang Bìa Ngoài
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:0.9rem;cursor:pointer;">
+            <input type="checkbox" id="cfg-disp-filter" ${dp.show_smart_filter !== false ? 'checked' : ''} /> 🧭 Hiển thị Bộ Lọc Gợi Ý Thông Minh (Thiết bị / Mục tiêu / Ngân sách) trên Trang Bìa Ngoài
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:0.9rem;cursor:pointer;">
+            <input type="checkbox" id="cfg-disp-roadmap" ${dp.show_roadmap !== false ? 'checked' : ''} /> 🗺️ Hiển thị Lộ Trình 4 Chặng × 5 Lĩnh Vực Bộ GD&amp;ĐT trên Trang Bìa Ngoài
+          </label>
+        </div>
+
+        <div class="admin-config-grid" style="margin-bottom:14px;">
+          <div class="form-group">
+            <label for="cfg-disp-scale">Cỡ chữ toàn ứng dụng: <strong id="cfg-disp-scale-lbl">${Number(dp.font_scale || 100)}%</strong></label>
+            <input id="cfg-disp-scale" type="range" min="90" max="125" step="5" value="${Number(dp.font_scale || 100)}" style="width:100%;margin-top:8px;" />
+          </div>
+          <div class="form-group">
+            <label for="cfg-disp-radius">Độ bo tròn thẻ giao diện</label>
+            <select id="cfg-disp-radius" class="form-control">
+              <option value="sharp" ${dp.card_radius === 'sharp' ? 'selected' : ''}>Gọn gàng (12px)</option>
+              <option value="round" ${dp.card_radius !== 'sharp' && dp.card_radius !== 'pill' ? 'selected' : ''}>Mềm mại mầm non (22px • Khuyên dùng)</option>
+              <option value="pill" ${dp.card_radius === 'pill' ? 'selected' : ''}>Siêu tròn dễ thương (30px)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="cfg-disp-footer">Chữ chân trang (Footer) hiển thị cuối Trang Bìa Ngoài</label>
+          <input id="cfg-disp-footer" type="text" maxlength="220" class="form-control" value="${escapeHtml(dp.footer_text || '')}" />
+        </div>
+
+        <hr style="border:none;border-top:2px dashed var(--border-soft);margin:18px 0;" />
+
+        <h3 style="margin-bottom:10px;">🛡️ 2. Thời Gian Học An Toàn Cho Mắt Bé (15–20 Phút/Lần) &amp; Khóa Bé Tập Trung</h3>
+        <div class="admin-config-grid">
+          <div class="form-group">
+            <label for="cfg-safe-session">Nhắc nghỉ mắt sau mỗi phiên (phút — khuyên dùng 15–20p)</label>
+            <input id="cfg-safe-session" type="number" min="5" max="60" class="form-control" value="${Number(sf.session_limit_min ?? 20)}" />
+          </div>
+          <div class="form-group">
+            <label for="cfg-safe-daily">Tổng thời lượng tối đa mỗi ngày (phút — khuyên dùng 60p)</label>
+            <input id="cfg-safe-daily" type="number" min="10" max="240" class="form-control" value="${Number(sf.daily_limit_min ?? 60)}" />
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:0.9rem;cursor:pointer;margin-bottom:12px;">
+          <input type="checkbox" id="cfg-safe-kidlock" ${sf.enable_kid_lock !== false ? 'checked' : ''} /> 🔒 Bật nút “Chế Độ Bé Tập Trung” &amp; Hướng dẫn Guided Access iPad/iPhone/Windows/Mac trên thanh đầu trang
+        </label>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="cfg-safe-break">Lời Cô Trang nhắc bé khi đến giờ nghỉ mắt</label>
+          <textarea id="cfg-safe-break" rows="2" maxlength="240" class="form-control">${escapeHtml(sf.break_reminder_text || '')}</textarea>
+        </div>
+      </form>
+
+      <!-- JSON Backup, Restore & 1-Click Rollback -->
+      <div class="panel-card">
+        <span class="pill pill-sun">💾 Sao Lưu, Nhập Cấu Hình &amp; Hoàn Tác An Toàn</span>
+        <h3 style="margin-top:8px;margin-bottom:6px;">Không Bao Giờ Lo Sửa Nhầm — Xuất/Nhập JSON &amp; Hoàn Tác 1 Bấm</h3>
+        <p style="font-size:0.86rem;color:var(--ink-500);margin-bottom:14px;">
+          Tải toàn bộ cấu hình (Bảng giá, Ngân hàng, Giao diện, Phiếu Bé Ngoan, Thời gian học) về máy tính dạng tệp JSON để dự phòng, hoặc khôi phục lại ngay bản trước khi chỉnh sửa!
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-export-cfg">📥 Xuất Sao Lưu JSON</button>
+          <label class="btn btn-sun btn-sm" style="cursor:pointer;">
+            📤 Nhập Tệp Sao Lưu JSON
+            <input type="file" accept="application/json,.json" id="inp-import-cfg" style="display:none;" />
+          </label>
+          <button type="button" class="btn btn-coral btn-sm" id="btn-rollback-cfg">↩️ Hoàn Tác Về Bản Trước (Rollback)</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-sys-cfg">🔄 Mặc Định Hiển Thị &amp; An Toàn</button>
+        </div>
+      </div>
+    `;
+
+    const scaleSlider = body.querySelector('#cfg-disp-scale');
+    const scaleLbl = body.querySelector('#cfg-disp-scale-lbl');
+    scaleSlider?.addEventListener('input', () => {
+      if (scaleLbl) scaleLbl.textContent = `${scaleSlider.value}%`;
+      document.documentElement.style.fontSize = `${(Number(scaleSlider.value) / 100) * 16}px`;
+    });
+
+    body.querySelector('#admin-system-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await saveConfigPatch(
+        {
+          display: {
+            show_pricing: Boolean(body.querySelector('#cfg-disp-pricing').checked),
+            show_smart_filter: Boolean(body.querySelector('#cfg-disp-filter').checked),
+            show_roadmap: Boolean(body.querySelector('#cfg-disp-roadmap').checked),
+            font_scale: Number(body.querySelector('#cfg-disp-scale').value || 100),
+            card_radius: body.querySelector('#cfg-disp-radius').value,
+            footer_text: body.querySelector('#cfg-disp-footer').value.trim(),
+          },
+          safety: {
+            session_limit_min: Number(body.querySelector('#cfg-safe-session').value || 20),
+            daily_limit_min: Number(body.querySelector('#cfg-safe-daily').value || 60),
+            enable_kid_lock: Boolean(body.querySelector('#cfg-safe-kidlock').checked),
+            break_reminder_text: body.querySelector('#cfg-safe-break').value.trim(),
+          },
+        },
+        '⚙️ Đã lưu cài đặt Hiển Thị & Thời Gian Học An Toàn trên toàn trang!'
+      );
+    });
+
+    body.querySelector('#btn-export-cfg')?.addEventListener('click', async () => {
+      try {
+        const res = await api.adminExportSiteConfig();
+        const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `cotrang-kids-config-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        callbacks.showToast('📥 Đã tải tệp sao lưu cấu hình JSON về máy!', 'success');
+      } catch (err) {
+        callbacks.showToast(err.message, 'error');
+      }
+    });
+
+    body.querySelector('#inp-import-cfg')?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      try {
+        const txt = await f.text();
+        const parsed = JSON.parse(txt);
+        const res = await api.adminImportSiteConfig(parsed);
+        fullConfig = res.config || fullConfig;
+        if (res.public_config) siteConfig.setConfig(res.public_config, { broadcast: true });
+        sound.playCorrect();
+        callbacks.showToast('📤 Đã nhập cấu hình JSON thành công & đồng bộ ra trang bìa!', 'success');
+        paint();
+      } catch (err) {
+        callbacks.showToast(`Lỗi đọc tệp JSON: ${err.message}`, 'error');
+      }
+    });
+
+    body.querySelector('#btn-rollback-cfg')?.addEventListener('click', async () => {
+      if (!window.confirm('Hoàn tác cấu hình về bản ngay trước lần nhập/đặt lại gần nhất?')) return;
+      try {
+        const res = await api.adminRollbackSiteConfig();
+        fullConfig = res.config || fullConfig;
+        if (res.public_config) siteConfig.setConfig(res.public_config, { broadcast: true });
+        sound.playCorrect();
+        callbacks.showToast('↩️ Đã hoàn tác cấu hình thành công!', 'success');
+        paint();
+      } catch (err) {
+        callbacks.showToast(err.message, 'error');
+      }
+    });
+
+    body.querySelector('#btn-reset-sys-cfg')?.addEventListener('click', async () => {
+      if (!window.confirm('Đặt lại mục Hiển Thị và Thời Gian Học An Toàn về mặc định?')) return;
+      try {
+        await api.adminResetSiteConfigSection('display');
+        const res = await api.adminResetSiteConfigSection('safety');
+        fullConfig = res.config || fullConfig;
+        if (res.public_config) siteConfig.setConfig(res.public_config, { broadcast: true });
+        sound.playCorrect();
+        callbacks.showToast('🔄 Đã khôi phục mặc định Hiển Thị & An Toàn!', 'success');
+        paint();
+      } catch (err) {
+        callbacks.showToast(err.message, 'error');
+      }
+    });
   };
 
   loadAll();
