@@ -1475,3 +1475,663 @@
   .xylo-bar strong { font-size: 0.95rem; }
   .drive-steer-btn { font-size: 0.85rem; padding: 12px 4px; }
 }
+
+/* ==================== Cô Trang Kids v7: Interactive Pro Engines (Puzzle, Match, Phonics, Mouse, Typing, Story) ==================== */
+
+/* 1. Puzzle */
+.pro-puzzle-wrap {
+  max-width: 740px;
+  margin: 0 auto;
+}
+.pro-puzzle-board {
+  display: grid;
+  gap: 6px;
+  background: #FFF;
+  padding: 10px;
+  border-radius: 22px;
+  border: 3px solid #BAE6FD;
+  box-shadow: 0 10px 26px rgba(14, 165, 233, 0.14);
+  margin: 0 auto;
+  max-width: 520px;
+}
+.pro-puzzle-board.cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.pro-puzzle-board.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+  max-width: 600px;
+}
+.pro-puzzle-board.is-complete {
+  border-color: #22C55E;
+  box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.25);
+}
+.pro-puzzle-slot {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  border: 2.5px dashed #93C5FD;
+  background: #F8FAFC;
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.pro-puzzle-slot.drop-hover {
+  border-color: #F59E0B;
+  border-style: solid;
+  transform: scale(1.03);
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.3);
+}
+.pro-puzzle-slot.is-placed {
+  border: 2px solid #22C55E;
+}
+.pro-puzzle-ghost {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.24;
+  pointer-events: none;
+}
+.pro-puzzle-board.hide-ghost .pro-puzzle-ghost {
+  opacity: 0;
+}
+.pro-puzzle-placed-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pro-puzzle-slot-num {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(14, 165, 233, 0.86);
+  color: #FFF;
+  font-weight: 900;
+  font-size: 0.78rem;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.pro-puzzle-tray-label {
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.86rem;
+  color: var(--ink-600);
+  margin: 14px 0 8px;
+}
+.pro-puzzle-tray {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  min-height: 86px;
+}
+.pro-puzzle-piece {
+  width: 122px;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  border: 3px solid #FFF;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+  padding: 0;
+  background: #FFF;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  position: relative;
+  z-index: 2;
+}
+.pro-puzzle-piece img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.pro-puzzle-piece.selected {
+  border-color: #F59E0B;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.45);
+  transform: scale(1.06);
+}
+.pro-puzzle-piece.is-dragging {
+  cursor: grabbing;
+  z-index: 30;
+  box-shadow: 0 14px 28px rgba(15, 23, 42, 0.28);
+}
+
+/* 2. Memory Match */
+.pro-match-grid {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.pro-match-grid.pairs-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pro-match-grid.pairs-6 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pro-match-card {
+  aspect-ratio: 1 / 1;
+  min-height: 84px;
+  perspective: 800px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.pro-match-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.36s ease;
+  transform-style: preserve-3d;
+}
+.pro-match-card.is-flipped .pro-match-inner,
+.pro-match-card.is-matched .pro-match-inner {
+  transform: rotateY(180deg);
+}
+.pro-match-back,
+.pro-match-front {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  backface-visibility: hidden;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.12);
+}
+.pro-match-back {
+  background: linear-gradient(135deg, #38BDF8, #6366F1);
+  border: 3px solid #FFF;
+  color: #FFF;
+  font-size: 2rem;
+}
+.pro-match-front {
+  transform: rotateY(180deg);
+  border: 3px solid #38BDF8;
+  text-align: center;
+}
+.pro-match-card.is-matched .pro-match-front {
+  border-color: #22C55E;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.25);
+}
+.pro-match-face {
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, 3.2vw, 1.8rem);
+  font-weight: 900;
+  color: var(--ink-900);
+  line-height: 1.15;
+}
+
+/* 3. Phonics & Word Builder */
+.pro-phonics-stage {
+  max-width: 680px;
+  margin: 0 auto;
+  text-align: center;
+}
+.pro-phonics-hero {
+  background: linear-gradient(135deg, #EFF6FF, #FFF7ED);
+  border: 2.5px solid #BFDBFE;
+  border-radius: 22px;
+  padding: 18px 16px;
+  margin-bottom: 16px;
+}
+.pro-phonics-cue {
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 3vw, 1.75rem);
+  font-weight: 900;
+  color: var(--ink-900);
+  margin-bottom: 10px;
+}
+.pro-phonics-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pro-phonics-card {
+  min-height: 98px;
+  border-radius: 22px;
+  background: #FFF;
+  border: 3px solid #CBD5E1;
+  box-shadow: 0 6px 0 #CBD5E1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.pro-phonics-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #38BDF8;
+}
+.pro-phonics-card.is-correct {
+  background: #DCFCE7;
+  border-color: #22C55E;
+  box-shadow: 0 4px 0 #16A34A;
+}
+.pro-phonics-card.is-wrong {
+  background: #FFE4E6;
+  border-color: #F43F5E;
+}
+.pro-ph-main {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5vw, 2.8rem);
+  font-weight: 900;
+  color: var(--ink-900);
+  line-height: 1.05;
+}
+.pro-ph-sub {
+  font-size: 1.5rem;
+}
+.pro-spell-word {
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  font-weight: 900;
+  letter-spacing: 2px;
+  color: var(--ink-900);
+  margin-top: 6px;
+}
+.pro-spell-slots {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.pro-spell-blank {
+  display: inline-grid;
+  place-items: center;
+  min-width: 52px;
+  height: 58px;
+  padding: 0 8px;
+  border-radius: 14px;
+  background: #FFF;
+  border: 3px dashed #F59E0B;
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  font-weight: 900;
+  color: #D97706;
+}
+.pro-spell-blank.filled {
+  border-style: solid;
+  border-color: #22C55E;
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+/* 4. Basic Mouse Skills */
+.pro-mouse-arena {
+  position: relative;
+  width: 100%;
+  max-width: 680px;
+  height: 320px;
+  margin: 0 auto;
+  border-radius: 24px;
+  border: 3px solid #BAE6FD;
+  overflow: hidden;
+  touch-action: none;
+}
+.pro-mouse-target {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  border: 4px solid #FACC15;
+  box-shadow: 0 8px 22px rgba(250, 204, 21, 0.45);
+  font-size: 2.5rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pro-hover-wrap {
+  position: relative;
+  max-width: 680px;
+  height: 300px;
+  margin: 0 auto;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 3px solid #C4B5FD;
+  background: linear-gradient(135deg, #FEF3C7, #FCE7F3);
+}
+.pro-hover-under {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  text-align: center;
+}
+.pro-hover-friends {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+}
+.pro-hover-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.pro-drag-layout {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pro-drag-items {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  min-height: 96px;
+}
+.pro-drag-token {
+  min-width: 98px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: #FFF;
+  border: 3px solid #93C5FD;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.pro-drag-token small {
+  font-weight: 800;
+  font-size: 0.78rem;
+  color: var(--ink-700);
+}
+.pro-drag-token.selected {
+  border-color: #F59E0B;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.4);
+}
+.pro-drag-token.is-dragging {
+  cursor: grabbing;
+  position: relative;
+  z-index: 30;
+}
+.pro-drag-zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.pro-drag-zone {
+  min-height: 124px;
+  padding: 14px;
+  border-radius: 22px;
+  border: 3px dashed #64748B;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.pro-zone-items {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.pro-path-wrap {
+  max-width: 680px;
+  margin: 0 auto;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 3px solid #BAE6FD;
+}
+.pro-chest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 12px;
+  max-width: 660px;
+  margin: 0 auto;
+}
+.pro-chest-card {
+  padding: 16px 10px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #FFFBEB, #FEF3C7);
+  border: 3px solid #F59E0B;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+.pro-chest-card.is-nudged {
+  transform: scale(1.07);
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.35);
+}
+.pro-chest-card.is-opened {
+  background: linear-gradient(180deg, #DCFCE7, #BBF7D0);
+  border-color: #22C55E;
+}
+.pro-chest-icon {
+  font-size: 2.8rem;
+  line-height: 1.1;
+}
+.pro-chest-lbl {
+  font-size: 0.92rem;
+  color: var(--ink-900);
+}
+.pro-chest-hint {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #B45309;
+}
+
+/* 5. Typing Fingers */
+.pro-typing-wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  text-align: center;
+}
+.pro-typing-display {
+  background: linear-gradient(135deg, #EEF2FF, #FFF7ED);
+  border: 2.5px solid #C7D2FE;
+  border-radius: 22px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.pro-typing-progress {
+  max-width: 360px;
+  height: 10px;
+  margin: 8px auto 0;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: hidden;
+}
+.pro-typing-chars {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pro-typing-ch {
+  min-width: 58px;
+  height: 68px;
+  padding: 0 10px;
+  border-radius: 16px;
+  background: #FFF;
+  border: 3px solid #CBD5E1;
+  font-family: var(--font-display);
+  font-size: 2.2rem;
+  font-weight: 900;
+  color: var(--ink-900);
+  display: inline-grid;
+  place-items: center;
+}
+.pro-typing-ch.current {
+  border-color: #F59E0B;
+  background: #FEF3C7;
+  color: #B45309;
+  transform: scale(1.08);
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.3);
+}
+.pro-typing-ch.done {
+  border-color: #22C55E;
+  background: #DCFCE7;
+  color: #15803D;
+}
+.pro-keyboard {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 8px;
+  border-radius: 20px;
+  background: #F1F5F9;
+  border: 2px solid #CBD5E1;
+}
+.pro-kb-row {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+.pro-kb-key {
+  flex: 1;
+  max-width: 58px;
+  min-width: 28px;
+  height: 48px;
+  border-radius: 11px;
+  background: #FFF;
+  border: 2px solid #CBD5E1;
+  box-shadow: 0 3px 0 #CBD5E1;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: var(--ink-900);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pro-kb-key.is-target {
+  background: linear-gradient(180deg, #FEF08A, #FACC15);
+  border-color: #D97706;
+  box-shadow: 0 4px 0 #B45309, 0 0 0 4px rgba(250, 204, 21, 0.45);
+  transform: translateY(-2px) scale(1.06);
+}
+.pro-kb-key.is-pressed {
+  transform: translateY(2px);
+  background: #BAE6FD;
+}
+.pro-kb-key.is-wrong {
+  background: #FFE4E6;
+  border-color: #F43F5E;
+}
+
+/* 6. Interactive Stories */
+.pro-story-stage {
+  max-width: 680px;
+  margin: 0 auto;
+}
+.pro-story-card {
+  background: linear-gradient(135deg, #FFF7ED, #FDF2F8);
+  border: 3px solid #FBCFE8;
+  border-radius: 24px;
+  padding: 20px;
+  text-align: center;
+  margin-bottom: 14px;
+}
+.pro-story-step-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #FFF;
+  border: 1.5px solid #F472B6;
+  color: #BE185D;
+  font-weight: 900;
+  font-size: 0.8rem;
+  margin-bottom: 10px;
+}
+.pro-story-scene {
+  font-size: 3.4rem;
+  line-height: 1.15;
+  margin-bottom: 8px;
+}
+.pro-story-text {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--ink-900);
+  margin: 0;
+}
+.pro-story-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pro-story-choice-btn {
+  padding: 16px 14px;
+  border-radius: 20px;
+  background: #FFF;
+  border: 3px solid #CBD5E1;
+  box-shadow: 0 5px 0 #CBD5E1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: center;
+}
+.pro-story-choice-btn:hover {
+  border-color: #38BDF8;
+  transform: translateY(-2px);
+}
+.pro-story-choice-btn.is-correct {
+  background: #DCFCE7;
+  border-color: #22C55E;
+  box-shadow: 0 4px 0 #16A34A;
+}
+.pro-story-choice-btn.is-wrong {
+  background: #FFE4E6;
+  border-color: #F43F5E;
+}
+.pro-story-choice-emoji {
+  font-size: 2.3rem;
+}
+.pro-story-choice-label {
+  font-weight: 900;
+  font-size: 0.96rem;
+  color: var(--ink-900);
+}
+
+@media (max-width: 640px) {
+  .pro-match-grid.pairs-4,
+  .pro-match-grid.pairs-6 {
+    gap: 8px;
+  }
+  .pro-match-card {
+    min-height: 68px;
+  }
+  .pro-puzzle-piece {
+    width: 96px;
+  }
+  .pro-story-choices {
+    grid-template-columns: 1fr;
+  }
+  .pro-kb-key {
+    height: 42px;
+    font-size: 0.92rem;
+    min-width: 24px;
+  }
+}

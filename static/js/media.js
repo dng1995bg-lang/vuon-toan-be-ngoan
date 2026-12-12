@@ -1,6 +1,6 @@
 /**
- * Client-Side Media Store, Live Site Config Store & One-Click Image Optimizer
- * for Cô Trang Kids v6 Self-Serve Preschool CMS.
+ * Client-Side Media Store, Live Site Config Store (with Instant Cross-View & Cross-Tab Sync)
+ * & One-Click Image Optimizer for Cô Trang Kids v7 Self-Serve Preschool CMS.
  */
 
 import { api } from './api.js';
@@ -10,7 +10,7 @@ export const DEFAULT_PUBLIC_CONFIG = {
     {
       id: 'monthly',
       name: 'Gói 1 Tháng',
-      subtitle: 'Mở khóa trọn bộ 128 trò chơi & 6 giọng AI trong 30 ngày',
+      subtitle: 'Mở khóa trọn bộ 200 trò chơi chuẩn Bộ GD&ĐT (88 iPad/PC + 112 Camera) trong 30 ngày',
       amount: 99000,
       original_amount: null,
       price_label: '99.000đ',
@@ -19,11 +19,16 @@ export const DEFAULT_PUBLIC_CONFIG = {
       badge: 'Linh hoạt',
       popular: false,
       enabled: true,
+      perks: [
+        'Trọn bộ 200 trò chơi chuẩn 5 lĩnh vực Bộ GD&ĐT (2–5 tuổi)',
+        '88 trò cảm ứng iPad/iPhone & luyện chuột/phím Windows/MacBook',
+        '6 Giọng AI Cô Trang dịu dàng 13 tốc độ + Phiếu Bé Ngoan PNG',
+      ],
     },
     {
       id: 'yearly',
       name: 'Gói 1 Năm',
-      subtitle: 'Tiết kiệm 66% — chỉ ~33.000đ/tháng học trọn năm',
+      subtitle: 'Tiết kiệm 66% — chỉ ~33.000đ/tháng học trọn năm cùng Cô Trang',
       amount: 399000,
       original_amount: 1188000,
       original_price_label: '1.188.000đ',
@@ -33,6 +38,11 @@ export const DEFAULT_PUBLIC_CONFIG = {
       badge: 'Phổ biến nhất',
       popular: true,
       enabled: true,
+      perks: [
+        'Tiết kiệm siêu lớn — học xuyên suốt cả năm học 5 lĩnh vực',
+        'Đầy đủ Xưởng Vẽ Crayola, Ghép Hình, Song Ngữ & Typing Fingers',
+        'Nhiều hồ sơ bé + đổi ảnh nền riêng & nhắc nghỉ mắt 20 phút an toàn',
+      ],
     },
     {
       id: 'lifetime',
@@ -47,12 +57,17 @@ export const DEFAULT_PUBLIC_CONFIG = {
       badge: 'VIP Trọn Đời',
       popular: false,
       enabled: true,
+      perks: [
+        'Thanh toán 1 lần duy nhất — bé học trọn đời VIP không gia hạn',
+        'Miễn phí toàn bộ trò chơi, câu chuyện & cập nhật tương lai',
+        'Ưu tiên hỗ trợ trực tiếp cùng Cô Trang qua Zalo 0355346135',
+      ],
     },
   ],
   trial: {
     enabled: true,
     days: 3,
-    banner_text: '🎁 Bé đang dùng thử miễn phí {days} ngày trọn bộ 128 trò chơi — nâng cấp để bé học không giới hạn!',
+    banner_text: '🎁 Bé đang dùng thử miễn phí {days} ngày trọn bộ 200 trò chơi chuẩn Bộ GD&ĐT — nâng cấp để bé học không giới hạn!',
   },
   bank: {
     bank_bin: '970418',
@@ -68,19 +83,39 @@ export const DEFAULT_PUBLIC_CONFIG = {
   },
   brand: {
     site_title: 'Cô Trang Kids',
-    hero_badge: '🌸 Lớp Học Mầm Non Cô Trang • 2–5 Tuổi • Chuẩn Montessori',
+    hero_badge: '🌸 Lớp Học Mầm Non Cô Trang • 2–5 Tuổi • Chuẩn 5 Lĩnh Vực Bộ GD&ĐT',
     hero_title: 'Hãy để bé phát triển toàn diện nhất cùng Cô Trang Kids',
     hero_subtitle:
-      '128 trò chơi Toán tư duy, Chữ cái, Tiếng Anh, Vẽ & Lái xe iPad cùng 6 giọng đọc dịu dàng của Cô Trang — học vui không áp lực, nhận Phiếu Bé Ngoan mỗi ngày!',
+      '200 trò chơi chuẩn Bộ GD&ĐT (88 trò cảm ứng iPad/iPhone/Windows/Mac + 112 trò Camera nghiêng đầu) cùng 6 giọng đọc dịu dàng của Cô Trang — học vui không quảng cáo!',
     teacher_name: 'Cô Trang',
     teacher_title: 'Giáo viên mầm non tận tâm • Người sáng lập Cô Trang Kids',
     school_name: 'Lớp Học Mầm Non Cô Trang Kids',
-    announcement_bar: '🎉 Tặng ngay 3 ngày dùng thử miễn phí toàn bộ 128 trò chơi cảm ứng & camera cho bé 2–5 tuổi!',
+    announcement_bar: '🎉 Tặng ngay 3 ngày dùng thử miễn phí toàn bộ 200 trò chơi chuẩn Bộ GD&ĐT cho bé 2–5 tuổi (iPad, iPhone, Windows & MacBook)!',
     theme_preset: 'sky_pastel',
     bg_overlay_opacity: 20,
     bg_fit: 'cover',
     show_sky_animation: true,
   },
+  promo: {
+    enabled: false,
+    text: '🎁 Ưu đãi học phí đặc biệt tháng này — Đăng ký gói 1 Năm tiết kiệm ngay 66%!',
+    ends_at: '',
+  },
+  display: {
+    show_pricing: true,
+    show_smart_filter: true,
+    show_roadmap: true,
+    font_scale: 100,
+    card_radius: 'round',
+    footer_text: 'Cô Trang Kids • 200 trò chơi giáo dục sớm chuẩn 5 lĩnh vực Bộ GD&ĐT • Không quảng cáo',
+  },
+  safety: {
+    session_limit_min: 20,
+    daily_limit_min: 60,
+    enable_kid_lock: true,
+    break_reminder_text: 'Bé học rất ngoan rồi! Mình nghỉ mắt 20 giây, uống ngụm nước và vận động nhẹ cùng bố mẹ nhé!',
+  },
+  version: '',
   certificate: {
     cert_title: 'PHIẾU BÉ NGOAN',
     cert_org: 'LỚP HỌC MẦM NON CÔ TRANG KIDS',
@@ -120,19 +155,69 @@ class SiteConfigStore {
       typeof structuredClone === 'function'
         ? structuredClone(DEFAULT_PUBLIC_CONFIG)
         : JSON.parse(JSON.stringify(DEFAULT_PUBLIC_CONFIG));
+    this._listeners = new Set();
+    this._autoSyncStarted = false;
+    this._bc = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        this._bc = new BroadcastChannel('cotrang_site_config');
+        this._bc.onmessage = (ev) => {
+          if (ev?.data?.type === 'site_config_updated' && ev.data.config) {
+            this.setConfig(ev.data.config, { broadcast: false });
+          }
+        };
+      }
+    } catch {}
+  }
+
+  subscribe(fn) {
+    if (typeof fn !== 'function') return () => {};
+    this._listeners.add(fn);
+    return () => this._listeners.delete(fn);
+  }
+
+  _notify() {
+    this._listeners.forEach((fn) => {
+      try {
+        fn(this.data);
+      } catch {}
+    });
+  }
+
+  startAutoSync() {
+    if (this._autoSyncStarted || typeof window === 'undefined') return;
+    this._autoSyncStarted = true;
+    const checkFresh = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const prevVersion = this.data?.version || '';
+      const prevJson = JSON.stringify(this.data?.plans || []);
+      try {
+        const res = await api.getSiteConfig();
+        if (res && typeof res === 'object') {
+          const nextJson = JSON.stringify(res.plans || []);
+          if ((res.version && res.version !== prevVersion) || nextJson !== prevJson) {
+            this.setConfig(res, { broadcast: false });
+          }
+        }
+      } catch {}
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkFresh();
+    });
+    setInterval(checkFresh, 60000);
   }
 
   async load() {
     try {
       const res = await api.getSiteConfig();
       if (res && typeof res === 'object') {
-        this.setConfig(res);
+        this.setConfig(res, { broadcast: false });
       }
     } catch {}
     return this.data;
   }
 
-  setConfig(next) {
+  setConfig(next, { broadcast = true } = {}) {
     if (!next || typeof next !== 'object') return;
     this.data = {
       ...DEFAULT_PUBLIC_CONFIG,
@@ -142,8 +227,18 @@ class SiteConfigStore {
       brand: { ...DEFAULT_PUBLIC_CONFIG.brand, ...(next.brand || {}) },
       certificate: { ...DEFAULT_PUBLIC_CONFIG.certificate, ...(next.certificate || {}) },
       points: { ...DEFAULT_PUBLIC_CONFIG.points, ...(next.points || {}) },
+      promo: { ...DEFAULT_PUBLIC_CONFIG.promo, ...(next.promo || {}) },
+      display: { ...DEFAULT_PUBLIC_CONFIG.display, ...(next.display || {}) },
+      safety: { ...DEFAULT_PUBLIC_CONFIG.safety, ...(next.safety || {}) },
+      version: next.version || this.data?.version || '',
     };
     this.applyTheme();
+    this._notify();
+    if (broadcast && this._bc) {
+      try {
+        this._bc.postMessage({ type: 'site_config_updated', config: this.data });
+      } catch {}
+    }
   }
 
   get brand() {
@@ -164,11 +259,25 @@ class SiteConfigStore {
   get points() {
     return this.data.points || DEFAULT_PUBLIC_CONFIG.points;
   }
+  get promo() {
+    return this.data.promo || DEFAULT_PUBLIC_CONFIG.promo;
+  }
+  get display() {
+    return this.data.display || DEFAULT_PUBLIC_CONFIG.display;
+  }
+  get safety() {
+    return this.data.safety || DEFAULT_PUBLIC_CONFIG.safety;
+  }
 
   applyTheme() {
     if (typeof document === 'undefined' || !document.documentElement) return;
     const br = this.brand;
+    const dp = this.display;
     document.documentElement.dataset.theme = br.theme_preset || 'sky_pastel';
+    const scale = Math.max(90, Math.min(125, Number(dp.font_scale || 100)));
+    document.documentElement.style.fontSize = `${(scale / 100) * 16}px`;
+    const radiusMap = { sharp: '12px', round: '22px', pill: '30px' };
+    document.documentElement.style.setProperty('--radius-card', radiusMap[dp.card_radius] || '22px');
     if (document.body) {
       const op = Math.max(0, Math.min(85, Number(br.bg_overlay_opacity ?? 20))) / 100;
       document.body.style.setProperty('--custom-bg-overlay', op.toFixed(2));

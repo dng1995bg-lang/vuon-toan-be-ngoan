@@ -1,10 +1,9 @@
 /**
- * Main SPA Application Controller — Cô Trang Kids v5
- * - Flagship Cover Page ("Hãy để bé phát triển toàn diện nhất cùng Cô Trang Kids") + Playful Kids World Backdrop
- * - 3 Pricing Plans (99k/tháng • 399k/năm • 999k Vĩnh viễn) + VietQR BIDV + Zalo 0355346135
- * - 4-Stage Learning Roadmap (2–5 tuổi) × 13 Learning Worlds = 128 Games (112 Camera 2-Choice + 16 iPad Touch Arcade)
- * - 6 Studio AI Voices × 13 Per-Voice Speed Steps (0.50x–1.20x) + 5 Playful Kids BGM Tracks + Volume Slider
- * - Admin Portal: Users Approval/Quotas + VietQR Payment Orders + One-Click Media Upload CMS
+ * Main SPA Application Controller — Cô Trang Kids v7
+ * - Flagship Cover Page + Smart Device/Goal/Budget Recommender + Instant Live Price Sync
+ * - 5 MOET Domains (Bộ GD&ĐT) × 16 Learning Worlds = 200 Games (88 iPad/PC Interactive + 112 Camera 2-Choice)
+ * - Safe Screen-Time (15–20 min/session, 60 min/day) & Kid Focus Lock + Guided Access Guide
+ * - 6 Studio AI Voices × 13 Per-Voice Speed Steps + 5 Kids BGM Tracks + 7-Tab Self-Serve Admin Studio
  */
 
 import { api } from './api.js';
@@ -13,14 +12,20 @@ import {
   ALL_GAMES,
   AVATARS,
   DIFFICULTY_META,
+  GOAL_FILTERS,
+  MOET_DOMAINS,
   STAGES,
   STICKERS,
   TOPICS,
+  detectDeviceProfile,
   escapeHtml,
+  filterGames,
   formatDateVN,
   getGameById,
+  getMoetDomainById,
   getStageById,
   getTopicById,
+  pickRecommendedTodayGames,
 } from './curriculum.js';
 import {
   renderCertificateSvg,
@@ -31,6 +36,7 @@ import {
 import { TEACHER_NAME, TEACHER_SIGNATURE } from './coach-lines.js';
 import { GameSessionRunner } from './games/engine.js';
 import { TouchArcadeRunner } from './games/touch_arcade.js';
+import { PRO_KINDS } from './games/touch_common.js';
 import { buildNumberGameRounds } from './games/numbers.js';
 import { buildSplitMergeRounds } from './games/split_merge.js';
 import { buildThinkingRounds } from './games/thinking.js';
@@ -54,6 +60,7 @@ import {
 } from './events.js';
 import { siteConfig, siteMedia } from './media.js';
 import { openPaymentCheckoutModal, renderPricingSectionHtml } from './payments.js';
+import { screenTime } from './screentime.js';
 
 const ACTIVE_CHILD_KEY = 'vtbn_active_child_id';
 
@@ -75,11 +82,18 @@ const state = {
   dismissedPinnedEventId: null,
   bellOpen: false,
   selectedStage: 'all', // 'all' | 1 | 2 | 3 | 4 | 'touch'
+  selectedDomain: 'all', // 'all' | 'moet_cognitive' | ...
+  selectedDevice: 'all', // 'all' | 'tablet' | 'phone' | 'pc'
+  selectedGoal: 'all', // 'all' | 'vi' | 'en' | 'math' | 'art' | 'mouse' | 'skill'
   selectedDifficulty: 'all',
   topicDiffFilter: 'all',
+  coverDevice: detectDeviceProfile(),
+  coverGoal: 'all',
+  coverBudget: 'trial', // 'trial' | 'monthly' | 'yearly' | 'lifetime'
   parentUnlocked: false,
   adminPendingCount: 0,
   runner: null,
+  playMountSeq: 0,
   dashboardLoadSeq: 0,
   eventsPollTimer: null,
 };
@@ -99,6 +113,8 @@ function showToast(message, kind = 'info') {
 }
 
 function stopRunner() {
+  state.playMountSeq += 1;
+  screenTime.stopPlaying();
   if (state.runner) {
     state.runner.destroy();
     state.runner = null;
@@ -177,6 +193,7 @@ function startEventsPolling() {
 async function performLogout() {
   sound.stopBgm();
   stopRunner();
+  screenTime.setKidLock(false);
   if (state.eventsPollTimer) {
     clearInterval(state.eventsPollTimer);
     state.eventsPollTimer = null;
@@ -190,6 +207,7 @@ async function performLogout() {
   state.parentUnlocked = false;
   state.adminPendingCount = 0;
   state.eventsData = { events: [], unread_count: 0, pinned_event: null };
+  await siteConfig.load();
   siteMedia.applyBackground(null);
   state.view = 'landing';
   showToast('Đã đăng xuất an toàn.', 'success');
@@ -229,7 +247,7 @@ function renderTrialBannerHtml() {
   const daysLeft = Math.floor(diffMs / 86400000);
   const hoursLeft = Math.max(1, Math.ceil((diffMs % 86400000) / 3600000));
   const urgent = diffMs < 36 * 3600000;
-  const tpl = siteConfig.trial?.banner_text || '🎁 Bé đang dùng thử miễn phí {days} ngày trọn bộ 128 trò chơi!';
+  const tpl = siteConfig.trial?.banner_text || `🎁 Bé đang dùng thử miễn phí {days} ngày trọn bộ ${ALL_GAMES.length} trò chơi!`;
   const text = tpl.replace(/\{days\}/g, String(siteConfig.trial?.days || 3));
   const remText = daysLeft > 0 ? `Còn ${daysLeft} ngày ${hoursLeft} giờ` : `Chỉ còn ${hoursLeft} giờ`;
   return `
@@ -359,7 +377,7 @@ function renderTopbar() {
                 }
                 ${
                   isAdmin
-                    ? `<button type="button" class="nav-tab nav-tab-admin ${state.view === 'admin' ? 'active' : ''}" data-nav="admin">
+                    ? `<button type="button" class="nav-tab nav-tab-admin hide-in-kid-lock ${state.view === 'admin' ? 'active' : ''}" data-nav="admin">
                         🛡️ Quản Trị
                         <span id="admin-pending-badge" class="pending-count-badge" style="display:${state.adminPendingCount > 0 ? 'inline-flex' : 'none'};">${state.adminPendingCount || ''}</span>
                       </button>`
@@ -370,7 +388,14 @@ function renderTopbar() {
         }
 
         <div class="topbar-controls">
-          <div class="bell-wrap">
+          ${
+            child && siteConfig.safety?.enable_kid_lock !== false
+              ? `<button type="button" class="audio-toggle ${screenTime.kidLockActive ? 'is-on' : ''}" id="open-safety-btn" title="Thời gian học an toàn (15–20 phút) & Chế độ Bé Tập Trung">
+                  ${screenTime.kidLockActive ? '🔒 Đang khóa' : `⏱️ ${screenTime.getSnapshot().sessionMin}/${screenTime.getLimits().sessionMin}p`}
+                </button>`
+              : ''
+          }
+          <div class="bell-wrap hide-in-kid-lock">
             <button type="button" class="bell-btn" id="toggle-bell-btn" title="Thông báo sự kiện từ Cô Trang" aria-label="Thông báo sự kiện">
               🔔
               <span id="bell-unread-badge" class="bell-badge" style="display:${unread > 0 ? 'grid' : 'none'};">${unread > 9 ? '9+' : unread || ''}</span>
@@ -416,24 +441,24 @@ function renderTopbar() {
           </button>
           ${
             canCustomMedia && state.user
-              ? `<button type="button" class="audio-toggle" id="open-profile-media-btn" title="Đổi ảnh nền riêng & ảnh đại diện bé">🎨</button>`
+              ? `<button type="button" class="audio-toggle hide-in-kid-lock" id="open-profile-media-btn" title="Đổi ảnh nền riêng & ảnh đại diện bé">🎨</button>`
               : ''
           }
           ${
             !isAdmin && state.user
-              ? `<button type="button" class="audio-toggle" id="open-upgrade-btn" style="background:#FFF8E1;border-color:#FCD34D;color:#92400E;" title="Gia hạn / Nâng cấp gói học VietQR">💎 Gói</button>`
+              ? `<button type="button" class="audio-toggle hide-in-kid-lock" id="open-upgrade-btn" style="background:#FFF8E1;border-color:#FCD34D;color:#92400E;" title="Gia hạn / Nâng cấp gói học VietQR">💎 Gói</button>`
               : ''
           }
           ${
             child
-              ? `<button type="button" class="child-chip" id="switch-profile-btn" title="Đổi hồ sơ bé">
+              ? `<button type="button" class="child-chip hide-in-kid-lock" id="switch-profile-btn" title="Đổi hồ sơ bé">
                   <span class="child-chip-avatar">${renderChildAvatarHtml(child, 30)}</span>
                   <span class="child-chip-name">${escapeHtml(child.name)}</span>
                   <span style="font-size:0.7rem;">▼</span>
                 </button>`
               : ''
           }
-          <button type="button" class="btn btn-ghost btn-sm" id="logout-btn" style="padding:7px 11px;">Thoát</button>
+          <button type="button" class="btn btn-ghost btn-sm hide-in-kid-lock" id="logout-btn" style="padding:7px 11px;">Thoát</button>
         </div>
       </div>
     </header>
@@ -463,6 +488,12 @@ function bindTopbarEvents(root) {
         navigate(target);
       }
     });
+  });
+
+  root.querySelector('#open-safety-btn')?.addEventListener('click', () => {
+    sound.playTap();
+    state.bellOpen = false;
+    screenTime.openSafetyGuideModal(getActiveChild(), showToast);
   });
 
   root.querySelector('#toggle-bell-btn')?.addEventListener('click', (e) => {
@@ -614,8 +645,8 @@ function renderLanding(root) {
         </div>
         <div class="trust-strip">
           ${trialEnabled ? `<span class="pill pill-coral">🎁 Dùng Thử Miễn Phí ${trialDays} Ngày</span>` : ''}
-          <span class="pill pill-mint">📱 Vẽ, Lái Xe &amp; Cảm Ứng iPad</span>
-          <span class="pill pill-sun">🎮 ${ALL_GAMES.length} Trò Chơi • 13 Thế Giới</span>
+          <span class="pill pill-mint">📱💻 iPad, iPhone, Windows &amp; MacBook</span>
+          <span class="pill pill-sun">🎮 ${ALL_GAMES.length} Trò Chơi • ${TOPICS.length} Thế Giới • Chuẩn Bộ GD&amp;ĐT</span>
         </div>
       </header>
 
@@ -695,9 +726,11 @@ function renderLanding(root) {
             </div>
           </div>
 
-          <!-- 4-Stage Comprehensive 2-5yo Roadmap Preview -->
+          ${
+            siteConfig.display?.show_roadmap !== false
+              ? `<!-- 4-Stage Comprehensive 2-5yo Roadmap Preview -->
           <div class="hero-curriculum-preview">
-            <h3 style="font-size:1.18rem;margin-bottom:10px;">🗺️ Lộ Trình Phát Triển Toàn Diện 4 Chặng (2 – 5 Tuổi)</h3>
+            <h3 style="font-size:1.18rem;margin-bottom:10px;">🗺️ Lộ Trình Phát Triển Toàn Diện 4 Chặng × 5 Lĩnh Vực Bộ GD&amp;ĐT</h3>
             <div class="cover-roadmap-grid">
               ${STAGES.map(
                 (st) => `
@@ -710,7 +743,9 @@ function renderLanding(root) {
                 </div>`
               ).join('')}
             </div>
-          </div>
+          </div>`
+              : ''
+          }
         </section>
 
         <!-- Clean Secure Login / 3-Day Free Trial Registration Card (ZERO exposed credentials!) -->
@@ -754,7 +789,7 @@ function renderLanding(root) {
                   <div class="auth-security-note">
                     ${
                       trialEnabled
-                        ? `🎁 Chưa có tài khoản? Bấm <strong>“Dùng thử ${trialDays} ngày”</strong> để mở khóa ngay 128 trò chơi miễn phí (hết ${trialDays} ngày hệ thống tự hiện bảng nâng cấp qua Zalo <strong>${escapeHtml(bank.zalo_phone)}</strong>)!`
+                        ? `🎁 Chưa có tài khoản? Bấm <strong>“Dùng thử ${trialDays} ngày”</strong> để mở khóa ngay ${ALL_GAMES.length} trò chơi miễn phí (hết ${trialDays} ngày hệ thống tự hiện bảng nâng cấp qua Zalo <strong>${escapeHtml(bank.zalo_phone)}</strong>)!`
                         : `🛡️ Chưa có tài khoản? Bấm <strong>“Đăng ký học”</strong> hoặc chọn gói học bên dưới để nhận mã VietQR kích hoạt nhanh qua Zalo <strong>${escapeHtml(bank.zalo_phone)}</strong>!`
                     }
                   </div>`
@@ -828,13 +863,84 @@ function renderLanding(root) {
         </section>
       </main>
 
-      <!-- Live Editable Pricing Showcase -->
+      ${
+        siteConfig.display?.show_smart_filter !== false
+          ? (() => {
+              const matched = filterGames({
+                device: state.coverDevice === 'android' ? 'tablet' : state.coverDevice,
+                goal: state.coverGoal,
+              });
+              const sampleNames = matched
+                .slice(0, 4)
+                .map((g) => g.title)
+                .join(' • ');
+              const recPlanMap = { trial: '', monthly: 'monthly', yearly: 'yearly', lifetime: 'lifetime' };
+              const recLabelMap = {
+                trial: `Dùng thử miễn phí ${trialDays} ngày trọn bộ ${ALL_GAMES.length} trò chơi`,
+                monthly: 'Gói 1 Tháng linh hoạt',
+                yearly: 'Gói 1 Năm tiết kiệm 66%',
+                lifetime: 'Gói VIP Trọn Đời học mãi mãi',
+              };
+              return `
+        <div class="container" style="padding-top:6px;padding-bottom:6px;">
+          <section class="smart-recommender-card anim-pop" id="cover-smart-filter">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <span class="pill pill-sky">🧭 Lọc Đúng Nhất Cho Bé (Không Quảng Cáo • Song Ngữ Anh–Việt)</span>
+                <h2 style="font-size:1.3rem;margin-top:6px;">Chọn Thiết Bị, Mục Tiêu &amp; Ngân Sách Phù Hợp Cho Bé</h2>
+              </div>
+              <span class="pill pill-mint">✨ Khớp ${matched.length} trò chơi sẵn sàng</span>
+            </div>
+            <div class="smart-rec-rows">
+              <div class="smart-rec-group">
+                <span class="smart-rec-label">1. Thiết bị đang dùng:</span>
+                <div class="smart-rec-pills">
+                  <button type="button" class="stage-filter-pill ${state.coverDevice === 'tablet' ? 'active' : ''}" data-cov-dev="tablet">📱 iPad / iPhone</button>
+                  <button type="button" class="stage-filter-pill ${state.coverDevice === 'android' ? 'active' : ''}" data-cov-dev="android">🤖 Android</button>
+                  <button type="button" class="stage-filter-pill ${state.coverDevice === 'pc' ? 'active' : ''}" data-cov-dev="pc">💻 Windows / MacBook</button>
+                </div>
+              </div>
+              <div class="smart-rec-group">
+                <span class="smart-rec-label">2. Mục tiêu chính:</span>
+                <div class="smart-rec-pills">
+                  ${GOAL_FILTERS.map(
+                    (gf) =>
+                      `<button type="button" class="stage-filter-pill ${state.coverGoal === gf.id ? 'active' : ''}" data-cov-goal="${gf.id}">${gf.icon} ${escapeHtml(gf.label)}</button>`
+                  ).join('')}
+                </div>
+              </div>
+              <div class="smart-rec-group">
+                <span class="smart-rec-label">3. Ngân sách gia đình:</span>
+                <div class="smart-rec-pills">
+                  <button type="button" class="stage-filter-pill ${state.coverBudget === 'trial' ? 'active' : ''}" data-cov-budget="trial">🎁 Miễn phí ${trialDays} ngày</button>
+                  <button type="button" class="stage-filter-pill ${state.coverBudget === 'monthly' ? 'active' : ''}" data-cov-budget="monthly">📅 Gói theo tháng</button>
+                  <button type="button" class="stage-filter-pill ${state.coverBudget === 'yearly' ? 'active' : ''}" data-cov-budget="yearly">⭐ Gói tiết kiệm năm</button>
+                  <button type="button" class="stage-filter-pill ${state.coverBudget === 'lifetime' ? 'active' : ''}" data-cov-budget="lifetime">👑 VIP trọn đời</button>
+                </div>
+              </div>
+            </div>
+            <div class="smart-rec-result">
+              <div>
+                <strong>🎯 Gợi ý chuẩn cho bé: ${matched.length} trò chơi (${escapeHtml(recLabelMap[state.coverBudget] || '')})</strong>
+                <div style="font-size:0.82rem;color:var(--ink-600);margin-top:3px;">Tiêu biểu: ${escapeHtml(sampleNames || 'Toán tư duy, Chữ cái, Tiếng Anh, Vẽ & Luyện chuột')}</div>
+              </div>
+              <button type="button" class="btn btn-coral btn-sm" id="cov-rec-go-btn" data-rec-plan="${recPlanMap[state.coverBudget] || ''}">
+                🚀 Bắt Đầu Ngay
+              </button>
+            </div>
+          </section>
+        </div>`;
+            })()
+          : ''
+      }
+
+      <!-- Live Editable Pricing Showcase (Instantly synced with Admin!) -->
       <div class="landing-pricing-wrap">
-        ${renderPricingSectionHtml(siteConfig.data)}
+        ${renderPricingSectionHtml(siteConfig.data, { recommendedPlanId: state.coverBudget !== 'trial' ? state.coverBudget : '' })}
       </div>
 
       <footer class="landing-footer">
-        🌸 <strong>${escapeHtml(br.site_title || 'Cô Trang Kids')}</strong> — ${escapeHtml(br.hero_title || '')} • ${ALL_GAMES.length} Trò chơi cho iPad &amp; Laptop • Hỗ trợ Zalo: <a href="${escapeHtml(bank.zalo_url || 'https://zalo.me/0355346135')}" target="_blank" rel="noopener" style="color:var(--sky-600);font-weight:900;">${escapeHtml(bank.zalo_phone || '0355346135')}</a>
+        🌸 <strong>${escapeHtml(br.site_title || 'Cô Trang Kids')}</strong> — ${escapeHtml(siteConfig.display?.footer_text || `${br.hero_title || ''} • ${ALL_GAMES.length} Trò chơi cho iPad, iPhone, Windows & MacBook`)} • Hỗ trợ Zalo: <a href="${escapeHtml(bank.zalo_url || 'https://zalo.me/0355346135')}" target="_blank" rel="noopener" style="color:var(--sky-600);font-weight:900;">${escapeHtml(bank.zalo_phone || '0355346135')}</a>
         ${bank.support_facebook ? ` • <a href="${escapeHtml(bank.support_facebook)}" target="_blank" rel="noopener" style="color:var(--sky-600);font-weight:900;">Facebook Lớp Học</a>` : ''}
       </footer>
     </div>
@@ -860,6 +966,39 @@ function renderLanding(root) {
       state.pendingRegisterMsg = '';
       renderApp();
     });
+  });
+
+  root.querySelectorAll('[data-cov-dev]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playTap();
+      state.coverDevice = btn.dataset.covDev;
+      renderApp();
+    });
+  });
+
+  root.querySelectorAll('[data-cov-goal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playTap();
+      state.coverGoal = btn.dataset.covGoal;
+      renderApp();
+    });
+  });
+
+  root.querySelectorAll('[data-cov-budget]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playTap();
+      state.coverBudget = btn.dataset.covBudget;
+      renderApp();
+    });
+  });
+
+  root.querySelector('#cov-rec-go-btn')?.addEventListener('click', (e) => {
+    sound.playTap();
+    state.selectedRegPlan = e.currentTarget.dataset.recPlan || '';
+    state.authTab = 'register';
+    state.pendingRegisterMsg = '';
+    renderApp();
+    document.getElementById('auth-card-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 
   root.querySelectorAll('[data-select-plan]').forEach((btn) => {
@@ -1064,29 +1203,43 @@ function renderProfilesView(root) {
   });
 }
 
-/* ==================== View 3: Kid Hub (4-Stage Roadmap & 13 Worlds • 128 Games) ==================== */
+/* ==================== View 3: Kid Hub (5 MOET Domains × 16 Worlds • 200 Games) ==================== */
 
 function renderHubView(root) {
   const child = getActiveChild();
+  screenTime.setChild(child?.id);
   const progressMap = new Map((state.dashboard?.progress || []).map((p) => [p.game_id, p]));
   const certs = state.dashboard?.certificates || [];
-  const stickers = state.dashboard?.stickers || [];
   const totalDone = ALL_GAMES.filter((g) => (progressMap.get(g.id)?.best_flowers || 0) >= 1).length;
   const touchCount = ALL_GAMES.filter((g) => g.input === 'touch').length;
+  const detectedDev = detectDeviceProfile();
+  const todayPicks = pickRecommendedTodayGames(child.age, state.selectedDevice === 'all' ? detectedDev : state.selectedDevice, 4);
 
-  const isFiltered = state.selectedStage !== 'all' || state.selectedDifficulty !== 'all';
-  const filteredGames = ALL_GAMES.filter((g) => {
-    if (state.selectedStage === 'touch' && g.input !== 'touch') return false;
-    if (state.selectedStage !== 'all' && state.selectedStage !== 'touch' && g.stage !== Number(state.selectedStage)) return false;
-    if (state.selectedDifficulty !== 'all' && g.difficultyKey !== state.selectedDifficulty) return false;
-    return true;
+  const isFiltered =
+    state.selectedStage !== 'all' ||
+    state.selectedDomain !== 'all' ||
+    state.selectedDevice !== 'all' ||
+    state.selectedGoal !== 'all' ||
+    state.selectedDifficulty !== 'all';
+
+  const filteredGames = filterGames({
+    domain: state.selectedDomain,
+    stage: state.selectedStage,
+    device: state.selectedDevice,
+    goal: state.selectedGoal,
+    difficulty: state.selectedDifficulty,
   });
+
+  const visibleTopics =
+    state.selectedDomain === 'all' ? TOPICS : TOPICS.filter((t) => t.domain === state.selectedDomain);
 
   const recommendedStage = child.age <= 2 ? 1 : child.age === 3 ? 2 : child.age === 4 ? 3 : 4;
   const pinnedEv = state.eventsData?.pinned_event;
   const showPinnedEv = pinnedEv && pinnedEv.id !== state.dismissedPinnedEventId;
   const childRank = child.rank || { icon: '🌱', label: 'Mầm Non', points: child.bonus_points || 0, progress_pct: 0 };
   const tName = siteConfig.brand?.teacher_name || TEACHER_NAME;
+  const stSnap = screenTime.getSnapshot();
+  const stLim = screenTime.getLimits();
 
   root.innerHTML = `
     ${renderTopbar()}
@@ -1111,9 +1264,9 @@ function renderHubView(root) {
           <img src="${escapeHtml(siteMedia.getTeacherAvatar())}" alt="${escapeHtml(tName)}" style="width:100%;height:100%;object-fit:cover;object-position:center top;" />
         </div>
         <div>
-          <h1>${escapeHtml(tName)} chào ${escapeHtml(child.name)} (${child.age} tuổi)! Cùng khám phá ${ALL_GAMES.length} trò chơi nhé! 🌸</h1>
+          <h1>${escapeHtml(tName)} chào ${escapeHtml(child.name)} (${child.age} tuổi)! Khám phá ${ALL_GAMES.length} trò chơi chuẩn Bộ GD&amp;ĐT! 🌸</h1>
           <p style="opacity:0.95;font-weight:700;">
-            ${escapeHtml(child.class_name)} • Trò chơi Vẽ, Tô Chữ, Lái Xe mượt trên iPad &amp; Nghiêng đầu qua Camera Laptop — 5 nhạc nền + vỗ tay khen thưởng!
+            ${escapeHtml(child.class_name)} • ${touchCount} trò cảm ứng iPad/iPhone &amp; Chuột/Phím PC/Mac + ${ALL_GAMES.length - touchCount} trò Camera nghiêng đầu • Học an toàn ${stLim.sessionMin} phút/lần!
           </p>
           <div class="kid-stats-row">
             <button type="button" class="points-rank-pill" id="hub-open-points-btn" title="Xem bảng điểm thưởng & điểm danh hàng ngày">
@@ -1122,7 +1275,7 @@ function renderHubView(root) {
             <span class="kid-stat-badge">⭐ ${child.stars} Sao</span>
             <span class="kid-stat-badge">🎯 ${totalDone}/${ALL_GAMES.length} Trò</span>
             <span class="kid-stat-badge">🏅 ${certs.length} Phiếu</span>
-            <span class="kid-stat-badge">🔥 ${child.streak_days} ngày</span>
+            <button type="button" class="kid-stat-badge" id="hub-open-safety-btn" style="cursor:pointer;border:1.5px solid rgba(255,255,255,0.45);">⏱️ ${stSnap.dailyMin}/${stLim.dailyMin}p hôm nay</button>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;z-index:1;">
@@ -1131,12 +1284,62 @@ function renderHubView(root) {
         </div>
       </section>
 
-      <!-- 4-Stage Comprehensive 2–5yo Learning Roadmap -->
+      <!-- 5 MOET Curriculum Domain Tabs (Chuẩn Bộ GD&ĐT) -->
+      <section class="moet-domain-section">
+        <div class="moet-domain-tabs" role="tablist" aria-label="5 Lĩnh Vực Chuẩn Bộ Giáo Dục & Đào Tạo">
+          <button type="button" class="moet-tab ${state.selectedDomain === 'all' ? 'active' : ''}" data-pick-domain="all">
+            <span>🌈</span>
+            <div><strong>Tất cả 5 Lĩnh Vực</strong><small>${ALL_GAMES.length} trò chơi • ${TOPICS.length} thế giới</small></div>
+          </button>
+          ${MOET_DOMAINS.map((dom) => {
+            const cnt = ALL_GAMES.filter((g) => g.domain === dom.id).length;
+            const active = state.selectedDomain === dom.id;
+            return `
+              <button type="button" class="moet-tab ${active ? 'active' : ''}" data-pick-domain="${dom.id}" style="--dom-color:${dom.color};--dom-bg:${dom.bg};">
+                <span>${dom.icon}</span>
+                <div><strong>${escapeHtml(dom.short)}</strong><small>${cnt} trò • ${escapeHtml(dom.moetCode)}</small></div>
+              </button>`;
+          }).join('')}
+        </div>
+      </section>
+
+      <!-- Today's 4 Recommended Daily Picks -->
+      ${
+        !isFiltered
+          ? `<section class="today-picks-section">
+              <div class="section-head" style="margin-bottom:10px;">
+                <div>
+                  <h2 style="font-size:1.25rem;">⭐ Gợi Ý Hôm Nay Cho ${escapeHtml(child.name)} (${child.age} tuổi)</h2>
+                  <p style="color:var(--ink-500);font-size:0.86rem;">4 hoạt động xoay vòng mỗi ngày cân bằng các lĩnh vực — chia ngắn 15–20 phút/lần cho bé học thật vui!</p>
+                </div>
+              </div>
+              <div class="today-picks-grid">
+                ${todayPicks
+                  .map((g) => {
+                    const dom = getMoetDomainById(g.domain);
+                    return `
+                    <button type="button" class="today-pick-card" data-play-game="${g.id}">
+                      <div class="today-pick-icon" style="background:${g.bg};">${renderIconSvg(g.art, 46)}</div>
+                      <div style="flex:1;min-width:0;text-align:left;">
+                        <span style="font-size:0.7rem;font-weight:900;color:${dom.color};">${dom.icon} ${escapeHtml(dom.short)}${g.appRef ? ` • ${escapeHtml(g.appRef)}` : ''}</span>
+                        <strong style="display:block;font-size:0.94rem;color:var(--ink-900);margin-top:2px;">${escapeHtml(g.title)}</strong>
+                        <small style="color:var(--ink-500);font-weight:700;">${g.input === 'touch' ? '📱💻 Cảm ứng / Chuột' : '📷 Camera 2 đáp án'} • ${escapeHtml(g.ageLabel)}</small>
+                      </div>
+                      <span class="btn btn-success btn-sm" style="flex-shrink:0;">▶ Chơi</span>
+                    </button>`;
+                  })
+                  .join('')}
+              </div>
+            </section>`
+          : ''
+      }
+
+      <!-- 4-Stage Comprehensive 2–5yo Learning Roadmap + Smart Device/Goal Filter -->
       <section class="roadmap-section">
-        <div class="section-head" style="margin-bottom:12px;">
+        <div class="section-head" style="margin-bottom:10px;">
           <div>
-            <h2>🗺️ Lộ Trình Học Tập Toàn Diện (2 – 5 Tuổi • Từ Dễ Đến Khó)</h2>
-            <p style="color:var(--ink-500);">Chọn 1 trong 4 chặng độ tuổi, chọn lọc Cảm Ứng iPad hoặc xem đủ ${TOPICS.length} Thế Giới Học Tập!</p>
+            <h2>🗺️ Lộ Trình 4 Chặng (2–5 Tuổi) &amp; Bộ Lọc Thông Minh</h2>
+            <p style="color:var(--ink-500);">Lọc nhanh theo thiết bị (iPad/iPhone, Windows/Mac), mục tiêu học hoặc mức độ từ Dễ đến Khó!</p>
           </div>
         </div>
 
@@ -1162,12 +1365,24 @@ function renderHubView(root) {
           }).join('')}
         </div>
 
-        <div class="filter-strip">
-          <button type="button" class="stage-filter-pill ${state.selectedStage === 'all' && state.selectedDifficulty === 'all' ? 'active' : ''}" data-reset-filters="1">🌈 Tất cả ${TOPICS.length} Thế Giới (${ALL_GAMES.length} trò)</button>
-          <button type="button" class="stage-filter-pill ${state.selectedStage === 'touch' ? 'active' : ''}" data-pick-stage="touch">🎨 Cảm Ứng iPad: Vẽ &amp; Lái Xe (${touchCount} trò)</button>
-          <button type="button" class="stage-filter-pill ${state.selectedDifficulty === 'easy' ? 'active' : ''}" data-pick-diff="easy">🍼 Mức Dễ</button>
-          <button type="button" class="stage-filter-pill ${state.selectedDifficulty === 'medium' ? 'active' : ''}" data-pick-diff="medium">🌟 Trung Bình</button>
-          <button type="button" class="stage-filter-pill ${state.selectedDifficulty === 'hard' ? 'active' : ''}" data-pick-diff="hard">👑 Nâng Cao</button>
+        <div class="smart-filter-bar">
+          <div class="filter-strip">
+            <button type="button" class="stage-filter-pill ${!isFiltered ? 'active' : ''}" data-reset-filters="1">🌈 Tất cả (${ALL_GAMES.length})</button>
+            <button type="button" class="stage-filter-pill ${state.selectedStage === 'touch' ? 'active' : ''}" data-pick-stage="touch">📱💻 Cảm Ứng iPad &amp; PC (${touchCount})</button>
+            <button type="button" class="stage-filter-pill ${state.selectedDevice === 'tablet' ? 'active' : ''}" data-pick-device="tablet">📱 iPad / iPhone</button>
+            <button type="button" class="stage-filter-pill ${state.selectedDevice === 'pc' ? 'active' : ''}" data-pick-device="pc">💻 PC / MacBook</button>
+            <button type="button" class="stage-filter-pill ${state.selectedDifficulty === 'easy' ? 'active' : ''}" data-pick-diff="easy">🍼 Dễ</button>
+            <button type="button" class="stage-filter-pill ${state.selectedDifficulty === 'medium' ? 'active' : ''}" data-pick-diff="medium">🌟 Trung Bình</button>
+            <button type="button" class="stage-filter-pill ${state.selectedDifficulty === 'hard' ? 'active' : ''}" data-pick-diff="hard">👑 Nâng Cao</button>
+          </div>
+          <div class="filter-strip" style="margin-top:8px;">
+            ${GOAL_FILTERS.filter((gf) => gf.id !== 'all')
+              .map(
+                (gf) =>
+                  `<button type="button" class="stage-filter-pill ${state.selectedGoal === gf.id ? 'active' : ''}" data-pick-goal="${gf.id}">${gf.icon} ${escapeHtml(gf.label)}</button>`
+              )
+              .join('')}
+          </div>
         </div>
       </section>
 
@@ -1177,28 +1392,32 @@ function renderHubView(root) {
               <div class="section-head">
                 <div>
                   <h2>
-                    ${state.selectedStage === 'touch' ? '🎨 Xưởng Vẽ, Lái Xe & Cảm Ứng iPad' : state.selectedStage !== 'all' ? escapeHtml(getStageById(state.selectedStage)?.title || '') : 'Bộ Lọc Trò Chơi'}
+                    ${state.selectedDomain !== 'all' ? `${getMoetDomainById(state.selectedDomain).icon} ${escapeHtml(getMoetDomainById(state.selectedDomain).label)}` : state.selectedStage === 'touch' ? '📱💻 Trò Chơi Cảm Ứng iPad & PC' : state.selectedStage !== 'all' ? escapeHtml(getStageById(state.selectedStage)?.title || '') : 'Bộ Lọc Trò Chơi'}
                     ${state.selectedDifficulty !== 'all' ? ` • ${escapeHtml(DIFFICULTY_META[state.selectedDifficulty]?.label || '')}` : ''}
                     (${filteredGames.length} trò)
                   </h2>
                   <p style="color:var(--ink-500);">Chạm vào bất kỳ trò chơi nào để bắt đầu học ngay cùng Cô Trang!</p>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm" data-reset-filters="1">← Xem lại ${TOPICS.length} Thế Giới</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-reset-filters="1">← Xem đủ ${TOPICS.length} Thế Giới</button>
               </div>
               <div class="games-grid">
-                ${filteredGames.map((g, idx) => renderGameCardHtml(g, idx, progressMap)).join('')}
+                ${
+                  filteredGames.length
+                    ? filteredGames.map((g, idx) => renderGameCardHtml(g, idx, progressMap)).join('')
+                    : `<div class="panel-card" style="grid-column:1/-1;text-align:center;color:var(--ink-500);font-weight:800;">Chưa có trò chơi khớp đúng tổ hợp lọc này. Bấm "Tất cả" để xem đủ ${ALL_GAMES.length} trò nhé!</div>`
+                }
               </div>
             </section>`
           : `<section style="margin-top:24px;">
               <div class="section-head">
                 <div>
-                  <h2>🌍 ${TOPICS.length} Thế Giới Học Tập Cô Trang Kids (${ALL_GAMES.length} Trò Chơi)</h2>
-                  <p style="color:var(--ink-500);">Nổi bật: <strong>Xưởng Vẽ &amp; Lái Xe iPad (Khan Kids / Monkey / Bé Học Chữ)</strong>, <strong>Siêu Nhân 2026</strong> &amp; <strong>Tiếng Anh Babilala</strong>!</p>
+                  <h2>🌍 ${visibleTopics.length} Thế Giới Học Tập Chuẩn Bộ GD&amp;ĐT (${ALL_GAMES.length} Trò Chơi)</h2>
+                  <p style="color:var(--ink-500);">Gồm <strong>Ghép Hình &amp; Lật Thẻ (Bimi Boo/Vkids)</strong>, <strong>Luyện Chuột &amp; Gõ Phím (PC/Mac)</strong>, <strong>Kể Chuyện EQ (Khan Kids)</strong>, <strong>Xưởng Vẽ Crayola</strong> &amp; <strong>Song Ngữ Monkey/Duolingo</strong>!</p>
                 </div>
               </div>
 
               <div class="topics-grid">
-                ${TOPICS.map((topic) => {
+                ${visibleTopics.map((topic) => {
                   let done = 0;
                   let flowers = 0;
                   topic.games.forEach((g) => {
@@ -1211,20 +1430,21 @@ function renderHubView(root) {
                   const pct = topic.games.length ? Math.round((done / topic.games.length) * 100) : 0;
                   const maxFl = topic.games.length * 3;
                   const customCardImg = siteMedia.getWorldCardImage(topic.id);
+                  const dom = getMoetDomainById(topic.domain);
 
                   return `
                     <button type="button" class="topic-card ${topic.featured ? 'topic-featured' : ''} ${customCardImg ? 'has-custom-cover' : ''}" data-open-topic="${topic.id}" style="border-color:${topic.border};">
-                      ${topic.touchWorld ? '<span class="featured-ribbon" style="background:linear-gradient(135deg,#FF6B35,#FF9F1C);">📱 IPAD HOT</span>' : topic.featured ? '<span class="featured-ribbon">🔥 HOT 2026</span>' : ''}
+                      ${topic.touchWorld ? '<span class="featured-ribbon" style="background:linear-gradient(135deg,#FF6B35,#FF9F1C);">📱💻 IPAD & PC</span>' : topic.featured ? '<span class="featured-ribbon">🔥 HOT 2026</span>' : ''}
                       ${customCardImg ? `<div class="topic-custom-banner"><img src="${escapeHtml(customCardImg)}" alt="${escapeHtml(topic.title)}" /></div>` : ''}
                       <div class="topic-top">
                         <div class="topic-icon-box" style="background:${topic.softBg};border:2px solid ${topic.border};">
                           ${renderIconSvg(topic.icon, 48)}
                         </div>
                         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
-                          <span class="pill" style="background:${topic.softBg};color:${topic.color};border:1.5px solid ${topic.border};font-size:0.76rem;padding:4px 10px;">
-                            🌸 ${flowers}/${maxFl}
+                          <span class="pill" style="background:${dom.bg};color:${dom.color};border:1.5px solid ${dom.color}44;font-size:0.7rem;padding:3px 8px;">
+                            ${dom.icon} ${escapeHtml(dom.short)}
                           </span>
-                          <span style="font-size:0.75rem;font-weight:800;color:var(--ink-500);">${escapeHtml(topic.ageTag)} • ${topic.games.length} trò</span>
+                          <span style="font-size:0.75rem;font-weight:800;color:var(--ink-500);">${escapeHtml(topic.ageTag)} • ${topic.games.length} trò • 🌸 ${flowers}/${maxFl}</span>
                         </div>
                       </div>
                       <h3>${escapeHtml(topic.title)}</h3>
@@ -1246,6 +1466,11 @@ function renderHubView(root) {
   `;
 
   bindTopbarEvents(root);
+
+  root.querySelector('#hub-open-safety-btn')?.addEventListener('click', () => {
+    sound.playTap();
+    screenTime.openSafetyGuideModal(child, showToast);
+  });
 
   root.querySelector('#hub-open-rewards')?.addEventListener('click', () => {
     sound.playTap();
@@ -1278,8 +1503,38 @@ function renderHubView(root) {
   root.querySelector('#hub-match-age-btn')?.addEventListener('click', () => {
     sound.playTap();
     state.selectedStage = recommendedStage;
+    state.selectedDomain = 'all';
+    state.selectedDevice = 'all';
+    state.selectedGoal = 'all';
     state.selectedDifficulty = 'all';
     renderApp();
+  });
+
+  root.querySelectorAll('[data-pick-domain]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playTap();
+      const val = btn.dataset.pickDomain;
+      state.selectedDomain = val;
+      renderApp();
+    });
+  });
+
+  root.querySelectorAll('[data-pick-device]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playTap();
+      const d = btn.dataset.pickDevice;
+      state.selectedDevice = state.selectedDevice === d ? 'all' : d;
+      renderApp();
+    });
+  });
+
+  root.querySelectorAll('[data-pick-goal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playTap();
+      const g = btn.dataset.pickGoal;
+      state.selectedGoal = state.selectedGoal === g ? 'all' : g;
+      renderApp();
+    });
   });
 
   root.querySelectorAll('[data-pick-stage]').forEach((btn) => {
@@ -1304,6 +1559,9 @@ function renderHubView(root) {
     btn.addEventListener('click', () => {
       sound.playTap();
       state.selectedStage = 'all';
+      state.selectedDomain = 'all';
+      state.selectedDevice = 'all';
+      state.selectedGoal = 'all';
       state.selectedDifficulty = 'all';
       renderApp();
     });
@@ -1333,7 +1591,8 @@ function renderGameCardHtml(g, idx, progressMap) {
   return `
     <article class="game-select-card">
       <div class="game-art-preview" style="background:${g.bg};position:relative;">
-        ${isTouch ? '<span class="pill pill-sun" style="position:absolute;top:8px;left:8px;font-size:0.7rem;padding:3px 8px;">📱 Cảm ứng iPad</span>' : ''}
+        ${isTouch ? `<span class="pill pill-sun" style="position:absolute;top:8px;left:8px;font-size:0.7rem;padding:3px 8px;">${g.kind === 'mouse' || g.kind === 'typing' ? '🖱️💻 PC & iPad' : '📱 Cảm ứng iPad'}</span>` : ''}
+        ${g.appRef ? `<span class="pill" style="position:absolute;top:8px;right:8px;background:rgba(255,255,255,0.9);color:var(--ink-700);font-size:0.68rem;padding:2px 7px;">${escapeHtml(g.appRef)}</span>` : ''}
         ${renderIconSvg(g.art, 84)}
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -1499,29 +1758,62 @@ function renderPlayView(root) {
     }
   };
 
-  let runner;
-  if (game.input === 'touch') {
-    runner = new TouchArcadeRunner(mount, {
-      game,
-      topic,
-      child,
-      onExit: () => navigate('topic', { topicId: topic.id }),
-      onComplete: handleComplete,
-    });
+  const mountSeq = ++state.playMountSeq;
+  screenTime.setChild(child?.id);
+
+  let runner = null;
+  const startLoadedRunner = (r) => {
+    if (mountSeq !== state.playMountSeq || state.view !== 'play') {
+      r.destroy();
+      return;
+    }
+    runner = r;
+    state.runner = r;
+    screenTime.startPlaying();
+    r.start();
+  };
+
+  if (game.input === 'touch' && PRO_KINDS.has(game.kind)) {
+    mount.innerHTML = `<div class="container" style="text-align:center;padding:48px 16px;font-weight:800;color:var(--ink-500);">⏳ Đang mở trò chơi tương tác...</div>`;
+    import('./games/interactive_pro.js')
+      .then(({ InteractiveProRunner }) => {
+        startLoadedRunner(
+          new InteractiveProRunner(mount, {
+            game,
+            topic,
+            child,
+            onExit: () => navigate('topic', { topicId: topic.id }),
+            onComplete: handleComplete,
+          })
+        );
+      })
+      .catch(() => {
+        showToast('Không tải được trò chơi tương tác. Vui lòng thử lại!', 'error');
+        navigate('topic', { topicId: topic.id });
+      });
+  } else if (game.input === 'touch') {
+    startLoadedRunner(
+      new TouchArcadeRunner(mount, {
+        game,
+        topic,
+        child,
+        onExit: () => navigate('topic', { topicId: topic.id }),
+        onComplete: handleComplete,
+      })
+    );
   } else {
     const rounds = buildRoundsForGame(game.id, child.age);
-    runner = new GameSessionRunner(mount, {
-      game,
-      topic,
-      child,
-      rounds,
-      onExit: () => navigate('topic', { topicId: topic.id }),
-      onComplete: handleComplete,
-    });
+    startLoadedRunner(
+      new GameSessionRunner(mount, {
+        game,
+        topic,
+        child,
+        rounds,
+        onExit: () => navigate('topic', { topicId: topic.id }),
+        onComplete: handleComplete,
+      })
+    );
   }
-
-  state.runner = runner;
-  runner.start();
 }
 
 /* ==================== View 6: Phiếu Bé Ngoan & Sticker Book ==================== */
@@ -2048,7 +2340,26 @@ function renderApp() {
   }
 }
 
+let _globalSubscriptionsBound = false;
+
 async function boot() {
+  if (!_globalSubscriptionsBound) {
+    _globalSubscriptionsBound = true;
+    siteConfig.startAutoSync();
+    siteConfig.subscribe(() => {
+      // Live instant sync onto Cover Page (and header brand) whenever Admin or another tab saves prices/config
+      if (!state.user || state.view === 'landing') {
+        renderApp();
+      }
+    });
+    screenTime.subscribe((snap) => {
+      const btn = document.getElementById('open-safety-btn');
+      if (btn) {
+        btn.classList.toggle('is-on', snap.kidLockActive);
+        btn.textContent = snap.kidLockActive ? '🔒 Đang khóa' : `⏱️ ${snap.sessionMin}/${snap.sessionLimitMin}p`;
+      }
+    });
+  }
   await Promise.all([siteConfig.load(), siteMedia.load()]);
   try {
     const me = await api.me();

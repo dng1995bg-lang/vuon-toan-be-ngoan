@@ -1,6 +1,6 @@
 /**
- * Live VietQR & Zalo Payment Flow + Hard Paywall Lock Modal for Cô Trang Kids v6.
- * Reads live Admin-editable plans, prices, trial days, bank & Zalo from siteConfig / /api/payments/config.
+ * Live VietQR & Zalo Payment Flow + Hard Paywall Lock Modal for Cô Trang Kids v7.
+ * Reads live Admin-editable plans, prices, perks, promo banner, trial days, bank & Zalo.
  */
 
 import { api } from './api.js';
@@ -10,32 +10,57 @@ import { DEFAULT_PUBLIC_CONFIG, siteConfig } from './media.js';
 
 export const DEFAULT_PLANS = DEFAULT_PUBLIC_CONFIG.plans;
 
+export function formatVndClient(amount) {
+  const n = Math.max(0, Math.round(Number(amount) || 0));
+  return `${n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
+}
+
 const PLAN_PERKS = {
   monthly: [
-    'Trọn bộ 128 trò chơi (2–5 tuổi) cho iPad & Camera',
-    '6 Giọng AI đọc chậm 13 nấc + 5 nhạc nền vui nhộn',
-    'Phiếu Bé Ngoan in PNG sắc nét & Điểm thưởng mỗi ngày',
+    'Trọn bộ 200 trò chơi chuẩn 5 lĩnh vực Bộ GD&ĐT (2–5 tuổi)',
+    '88 trò cảm ứng iPad/iPhone & luyện chuột/phím Windows/MacBook',
+    '6 Giọng AI Cô Trang dịu dàng 13 tốc độ + Phiếu Bé Ngoan PNG',
   ],
   yearly: [
-    'Tiết kiệm siêu lớn — học xuyên suốt cả năm học',
-    'Mở khóa toàn bộ Xưởng Vẽ, Lái Xe iPad & Toán Tư Duy',
-    'Hỗ trợ nhiều hồ sơ bé + đổi ảnh nền & ảnh đại diện riêng',
+    'Tiết kiệm siêu lớn — học xuyên suốt cả năm học 5 lĩnh vực',
+    'Đầy đủ Xưởng Vẽ Crayola, Ghép Hình, Song Ngữ & Typing Fingers',
+    'Nhiều hồ sơ bé + đổi ảnh nền riêng & nhắc nghỉ mắt 20 phút an toàn',
   ],
   lifetime: [
-    'Thanh toán 1 lần duy nhất — bé học trọn đời VIP',
-    'Miễn phí toàn bộ trò chơi, sự kiện & cập nhật mới',
+    'Thanh toán 1 lần duy nhất — bé học trọn đời VIP không gia hạn',
+    'Miễn phí toàn bộ trò chơi, câu chuyện & cập nhật tương lai',
     'Ưu tiên hỗ trợ trực tiếp cùng Cô Trang qua Zalo',
   ],
 };
 
-export function renderPricingSectionHtml(cfgOverride = null) {
+export function renderPricingSectionHtml(cfgOverride = null, opts = {}) {
   const cfg = cfgOverride || siteConfig.data || DEFAULT_PUBLIC_CONFIG;
+  const display = cfg.display || DEFAULT_PUBLIC_CONFIG.display;
+  if (display.show_pricing === false && !opts.forceShow) {
+    return '';
+  }
   const plans = (cfg.plans && cfg.plans.length ? cfg.plans : DEFAULT_PLANS).filter((p) => p.enabled !== false);
   const bank = cfg.bank || DEFAULT_PUBLIC_CONFIG.bank;
   const trial = cfg.trial || DEFAULT_PUBLIC_CONFIG.trial;
+  const promo = cfg.promo || DEFAULT_PUBLIC_CONFIG.promo;
+  const recPlanId = opts.recommendedPlanId || '';
+  const isPreview = Boolean(opts.previewMode);
 
   return `
-    <section class="pricing-showcase anim-pop" id="pricing-section">
+    <section class="pricing-showcase anim-pop ${isPreview ? 'is-live-preview' : ''}" id="${isPreview ? 'pricing-preview-section' : 'pricing-section'}">
+      ${
+        display.show_pricing === false && isPreview
+          ? `<div class="promo-ribbon" style="background:#FEF3C7;color:#92400E;border-color:#F59E0B;">⚠️ Mục Bảng Giá hiện đang được TẮT trên Trang Bìa Ngoài (bật lại trong Tab 7: Hiển Thị & An Toàn).</div>`
+          : ''
+      }
+      ${
+        promo && promo.enabled && promo.text
+          ? `<div class="promo-ribbon">
+              <span>🔥 ${escapeHtml(promo.text)}</span>
+              ${promo.ends_at ? `<span class="promo-end-chip">⏳ Đến ${escapeHtml(promo.ends_at)}</span>` : ''}
+            </div>`
+          : ''
+      }
       <div class="pricing-head">
         <span class="pill pill-sun">
           ${trial.enabled && trial.days > 0 ? `🎁 Miễn phí dùng thử ${Number(trial.days)} ngày • ` : ''}💳 Gói Học Toàn Diện • VietQR Kích Hoạt Nhanh
@@ -49,21 +74,25 @@ export function renderPricingSectionHtml(cfgOverride = null) {
       <div class="pricing-grid">
         ${plans
           .map((p) => {
-            const perks = PLAN_PERKS[p.id] || [p.subtitle || 'Mở khóa trọn bộ 128 trò chơi Cô Trang Kids'];
+            const perks =
+              Array.isArray(p.perks) && p.perks.length
+                ? p.perks
+                : PLAN_PERKS[p.id] || [p.subtitle || 'Mở khóa trọn bộ 200 trò chơi Cô Trang Kids'];
+            const isHighlighted = recPlanId ? p.id === recPlanId : Boolean(p.popular);
             return `
-          <article class="pricing-card ${p.popular ? 'is-popular' : ''}">
-            <div class="pricing-badge">${escapeHtml(p.badge || 'Gói học')}</div>
+          <article class="pricing-card ${isHighlighted ? 'is-popular' : ''}">
+            <div class="pricing-badge">${escapeHtml(recPlanId && p.id === recPlanId ? '⭐ Gợi ý cho bé' : p.badge || 'Gói học')}</div>
             <h3>${escapeHtml(p.name)}</h3>
             <div class="pricing-price">
               ${p.original_price_label ? `<span class="pay-price-strike">${escapeHtml(p.original_price_label)}</span>` : ''}
-              <strong>${escapeHtml(p.price_label)}</strong>
-              <span>${escapeHtml(p.period_label)}</span>
+              <strong>${escapeHtml(p.price_label || formatVndClient(p.amount))}</strong>
+              <span>${escapeHtml(p.period_label || '')}</span>
             </div>
             ${p.subtitle ? `<p style="font-size:0.84rem;color:var(--ink-500);font-weight:700;margin-bottom:8px;">${escapeHtml(p.subtitle)}</p>` : ''}
             <ul class="pricing-perks">
               ${perks.map((x) => `<li>✓ ${escapeHtml(x)}</li>`).join('')}
             </ul>
-            <button type="button" class="btn ${p.popular ? 'btn-coral' : 'btn-primary'}" data-select-plan="${escapeHtml(p.id)}" style="width:100%;">
+            <button type="button" class="btn ${isHighlighted ? 'btn-coral' : 'btn-primary'}" ${isPreview ? 'disabled' : `data-select-plan="${escapeHtml(p.id)}"`} style="width:100%;">
               🚀 Chọn ${escapeHtml(p.name)}
             </button>
           </article>`;

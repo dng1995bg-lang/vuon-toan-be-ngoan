@@ -1,5 +1,5 @@
 /**
- * REST API Client for Cô Trang Kids v6 backend.
+ * REST API Client for Cô Trang Kids v7 backend.
  */
 
 async function request(url, options = {}) {
@@ -48,8 +48,8 @@ async function uploadBinary(url, blob) {
 }
 
 export const api = {
-  // Public Site Config (Live Pricing, Trial, Brand, Certificate, Points)
-  getSiteConfig: () => request('/api/site-config', { method: 'GET' }),
+  // Public Site Config (Live Pricing, Perks, Promo, Display, Safety — always fresh no-store)
+  getSiteConfig: () => request('/api/site-config', { method: 'GET', cache: 'no-store' }),
 
   // Auth
   me: () => request('/api/auth/me', { method: 'GET' }),
@@ -113,8 +113,13 @@ export const api = {
   adminUpdateSettings: (payload) =>
     request('/api/admin/settings', { method: 'POST', body: payload }),
 
-  adminGetSiteConfig: () => request('/api/admin/site-config', { method: 'GET' }),
+  adminGetSiteConfig: () => request('/api/admin/site-config', { method: 'GET', cache: 'no-store' }),
   adminSaveSiteConfig: (patch) => request('/api/admin/site-config', { method: 'PUT', body: patch }),
+  adminExportSiteConfig: () => request('/api/admin/site-config/export', { method: 'GET', cache: 'no-store' }),
+  adminImportSiteConfig: (payload) => request('/api/admin/site-config/import', { method: 'POST', body: payload }),
+  adminRollbackSiteConfig: () => request('/api/admin/site-config/rollback', { method: 'POST', body: {} }),
+  adminResetSiteConfigSection: (section) =>
+    request('/api/admin/site-config/reset', { method: 'POST', body: { section } }),
 
   adminListEvents: () => request('/api/admin/events', { method: 'GET' }),
   adminCreateEvent: (payload) => request('/api/admin/events', { method: 'POST', body: payload }),

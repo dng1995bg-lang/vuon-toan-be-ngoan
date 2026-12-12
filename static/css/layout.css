@@ -2393,3 +2393,254 @@ body.hide-sky-anim .kids-sky-backdrop {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ==================== Cô Trang Kids v7: MOET 5-Domain Hub, Smart Recommender, Focus Lock & Live Preview ==================== */
+
+body.kid-focus-lock .hide-in-kid-lock {
+  display: none !important;
+}
+
+.promo-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #FFF1F2, #FEF3C7);
+  border: 2px solid #FB7185;
+  color: #9F1239;
+  font-weight: 900;
+  font-size: 0.92rem;
+  text-align: center;
+}
+.promo-end-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #FFF;
+  color: #B45309;
+  font-size: 0.78rem;
+  border: 1.5px solid #F59E0B;
+}
+
+.smart-recommender-card {
+  background: rgba(255, 255, 255, 0.94);
+  border: 2px solid #BAE6FD;
+  border-radius: var(--radius-card, 24px);
+  padding: 20px 22px;
+  box-shadow: 0 12px 30px rgba(14, 165, 233, 0.12);
+}
+.smart-rec-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.smart-rec-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.smart-rec-label {
+  font-weight: 900;
+  font-size: 0.85rem;
+  color: var(--ink-700);
+  min-width: 150px;
+}
+.smart-rec-pills {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+.smart-rec-result {
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #EFF6FF, #F0FDF4);
+  border: 1.5px solid #93C5FD;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.moet-domain-section {
+  margin-top: 16px;
+}
+.moet-domain-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.moet-tab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 2px solid var(--border-soft);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.moet-tab > span {
+  font-size: 1.5rem;
+  flex-shrink: 0;
+}
+.moet-tab strong {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--ink-900);
+  line-height: 1.2;
+}
+.moet-tab small {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink-500);
+  margin-top: 2px;
+}
+.moet-tab:hover {
+  transform: translateY(-2px);
+  border-color: var(--dom-color, var(--sky-500));
+}
+.moet-tab.active {
+  background: var(--dom-bg, #E0F2FE);
+  border-color: var(--dom-color, var(--sky-600));
+  box-shadow: 0 8px 18px rgba(14, 165, 233, 0.16);
+}
+
+.today-picks-section {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border-radius: var(--radius-card, 22px);
+  background: linear-gradient(135deg, rgba(255, 251, 235, 0.95), rgba(240, 253, 244, 0.95));
+  border: 2px solid #FDE68A;
+}
+.today-picks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.today-pick-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: #FFF;
+  border: 2px solid #FDE68A;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.today-pick-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(245, 158, 11, 0.16);
+}
+.today-pick-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.smart-filter-bar {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1.5px solid var(--border-soft);
+}
+
+/* Safe Screen-Time & Guided Access Modal */
+.safety-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.safety-stat-box {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #F0F9FF;
+  border: 1.5px solid #BAE6FD;
+  text-align: center;
+}
+.safety-stat-box span {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--ink-500);
+}
+.safety-stat-box strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  color: var(--sky-600);
+  margin-top: 2px;
+}
+.guided-access-box {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #FFFBEB;
+  border: 1.5px solid #FDE68A;
+  font-size: 0.84rem;
+  color: var(--ink-700);
+}
+.guided-access-box ul {
+  margin: 8px 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.break-timer-ring {
+  width: 92px;
+  height: 92px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #DCFCE7, #DBEAFE);
+  border: 4px solid #22C55E;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 900;
+  color: #15803D;
+}
+
+/* Live Outer-Cover Pricing Preview inside Admin Tab 2 */
+.admin-live-preview-box {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #F0F9FF, #FFF1F2);
+  border: 2px dashed #38BDF8;
+}
+.pricing-showcase.is-live-preview {
+  padding: 12px 6px;
+  margin: 0;
+}
+
+@media (max-width: 1024px) {
+  .moet-domain-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .moet-domain-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .today-picks-grid {
+    grid-template-columns: 1fr;
+  }
+  .smart-rec-label {
+    min-width: 100%;
+  }
+}
