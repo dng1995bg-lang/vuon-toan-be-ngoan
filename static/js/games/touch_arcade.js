@@ -284,7 +284,7 @@ export class TouchArcadeRunner {
     );
 
     this._setScore(0, 5);
-    const childLabel = /^b[eé]\b/i.test((this.child.name || '').trim())
+    const childLabel = /^b[eé](?:\s|$)/i.test((this.child.name || '').trim())
       ? this.child.name.trim()
       : `Bé ${(this.child.name || 'ngoan').trim()}`;
     this._setPrompt(

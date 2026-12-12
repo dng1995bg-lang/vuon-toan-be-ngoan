@@ -1073,7 +1073,26 @@
 
 /* ========== Cô Trang Kids v5: iPad & Touch Arcade Games (Paint, Trace, Drive, Bubble, Sort, Xylo) ========== */
 .touch-arcade-stage {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 14px 16px 48px;
   overscroll-behavior: none;
+}
+
+.touch-arcade-stage .game-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.93);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 2px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  padding: 10px 16px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-sm);
 }
 
 .touch-board {
