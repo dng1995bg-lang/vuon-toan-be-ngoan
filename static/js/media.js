@@ -50,7 +50,7 @@ class SiteMediaStore {
     }
   }
 
-  async getCertBgDataUri() {
+  async getCertBgDataUri(strict = false) {
     const url = this.map.cert_bg;
     if (!url) return null;
     if (this._certDataUri && this._certDataUrlKey === url) {
@@ -58,7 +58,7 @@ class SiteMediaStore {
     }
     try {
       const res = await fetch(url, { credentials: 'same-origin' });
-      if (!res.ok) return null;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const dataUri = await new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -69,7 +69,8 @@ class SiteMediaStore {
       this._certDataUri = dataUri;
       this._certDataUrlKey = url;
       return dataUri;
-    } catch {
+    } catch (err) {
+      if (strict) throw new Error('Không tải được ảnh khung Phiếu Bé Ngoan tùy chỉnh. Vui lòng thử lại.');
       return null;
     }
   }

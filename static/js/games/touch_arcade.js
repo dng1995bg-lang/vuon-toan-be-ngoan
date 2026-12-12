@@ -780,6 +780,7 @@ export class TouchArcadeRunner {
 
     const redraw = () => {
       const item = items[roundIdx];
+      if (!item) return;
       ctx.clearRect(0, 0, W, H);
       // Warm preschool notebook paper background
       ctx.fillStyle = '#FFFDF7';
@@ -968,11 +969,17 @@ export class TouchArcadeRunner {
     });
 
     this._on(this.container.querySelector('#trace-skip-btn'), 'click', () => {
+      if (roundLocked) return;
       sound.playTap();
       roundIdx += 1;
-      this._setScore(roundIdx, items.length);
-      if (roundIdx >= items.length) this._finishGame(items.length, items.length, items.length);
-      else loadRound();
+      this._setScore(Math.min(roundIdx, items.length), items.length);
+      if (roundIdx >= items.length) {
+        roundLocked = true;
+        drawing = false;
+        this._finishGame(items.length, items.length, items.length);
+      } else {
+        loadRound();
+      }
     });
 
     loadRound();
@@ -1157,6 +1164,9 @@ export class TouchArcadeRunner {
       this._on(cv, 'pointerdown', (e) => {
         e.preventDefault();
         sound.unlockFromGesture();
+        try {
+          cv.setPointerCapture(e.pointerId);
+        } catch {}
         const r = cv.getBoundingClientRect();
         const x = e.clientX - r.left;
         swipeStartX = x;
@@ -1173,9 +1183,11 @@ export class TouchArcadeRunner {
           swipeStartX = x;
         }
       });
-      this._on(cv, 'pointerup', () => {
+      const clearSwipe = () => {
         swipeStartX = null;
-      });
+      };
+      this._on(cv, 'pointerup', clearSwipe);
+      this._on(cv, 'pointercancel', clearSwipe);
       this._on(cv, 'touchmove', (e) => e.preventDefault(), { passive: false });
 
       const keyFn = (e) => {
@@ -1490,6 +1502,7 @@ export class TouchArcadeRunner {
 
     let idx = 0;
     let mistakes = 0;
+    let stepLocked = false;
 
     this._renderShell(
       `
@@ -1515,9 +1528,11 @@ export class TouchArcadeRunner {
     const binsEl = this.container.querySelector('#sort-bins');
 
     const handleChoice = (binId) => {
+      if (stepLocked) return;
       const cur = cfg.items[idx];
       if (!cur) return;
       if (binId === cur.bin) {
+        stepLocked = true;
         sound.playCorrect();
         confetti.burst(34);
         const list = binsEl.querySelector(`[data-bin-list="${binId}"]`);
@@ -1529,7 +1544,10 @@ export class TouchArcadeRunner {
           dock.innerHTML = '<div style="font-size:1.5rem;font-weight:900;color:#059669;">🎉 Xếp xong hết rồi!</div>';
           this._finishGame(cfg.items.length, cfg.items.length, Math.max(1, cfg.items.length - mistakes));
         } else {
-          this._later(() => renderCurrent(), 650);
+          this._later(() => {
+            stepLocked = false;
+            renderCurrent();
+          }, 650);
         }
       } else {
         mistakes += 1;
@@ -1728,6 +1746,11 @@ export class TouchArcadeRunner {
     });
 
     this._on(this.container.querySelector('#xylo-done-btn'), 'click', () => {
+      if (freeHits < 5) {
+        sound.playRetry();
+        this._setFeedback('🎹 Bé chạm đàn thêm vài nốt nhạc cầu vồng thật hay nữa rồi nhận Phiếu Bé Ngoan nhé!', 'hint');
+        return;
+      }
       this._finishGame(5, 5, 5);
     });
 

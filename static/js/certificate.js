@@ -10,7 +10,7 @@ import { siteMedia } from './media.js';
 import { renderCertificateSvg, renderFlowerBadge, renderIconSvg } from './svg-art.js';
 
 export async function downloadCertificatePng(cert, childName) {
-  const customBgDataUri = await siteMedia.getCertBgDataUri();
+  const customBgDataUri = await siteMedia.getCertBgDataUri(true);
   return new Promise((resolve, reject) => {
     const svgString = renderCertificateSvg(cert, childName, customBgDataUri);
     const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });

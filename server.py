@@ -387,11 +387,15 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if not item:
                 self._send_json({"error": "Không tìm thấy ảnh tùy chỉnh."}, status=404)
                 return
+            qs = urllib.parse.parse_qs(parsed.query)
+            req_ver = (qs.get("v") or [""])[0]
+            cur_ver = str(item["sha256"])[:10]
+            cache_hdr = "public, max-age=31536000, immutable" if (req_ver and req_ver == cur_ver) else "no-cache"
             data_bytes = bytes(item["data"])
             self.send_response(200)
             self.send_header("Content-Type", item["mime"])
             self.send_header("Content-Length", str(len(data_bytes)))
-            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            self.send_header("Cache-Control", cache_hdr)
             self._send_security_headers()
             self.end_headers()
             self.wfile.write(data_bytes)
@@ -825,18 +829,32 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"error": err[1]}, status=err[0])
                 return
             txns = []
-            if isinstance(body.get("data"), list):
-                for item in body["data"]:
+            raw_data = body.get("data")
+            if isinstance(raw_data, list):
+                # Casso V1 payload: data is array of transactions
+                for item in raw_data:
                     if isinstance(item, dict):
+                        amt = _parse_int(item.get("amount"), default=0) or 0
                         txns.append({
-                            "txn_id": str(item.get("tid") or item.get("id") or ""),
-                            "amount": _parse_int(item.get("amount"), default=0) or 0,
+                            "txn_id": f"casso:{item.get('id') or item.get('tid') or ''}",
+                            "amount": amt,
                             "content": str(item.get("description") or item.get("content") or ""),
-                            "transfer_type": "in" if (_parse_int(item.get("amount"), default=0) or 0) > 0 else "out",
+                            "transfer_type": "in" if amt > 0 else "out",
                         })
-            else:
+            elif isinstance(raw_data, dict):
+                # Casso V2 payload: data is a single transaction object
+                amt = _parse_int(raw_data.get("amount"), default=0) or 0
                 txns.append({
-                    "txn_id": str(body.get("referenceCode") or body.get("id") or body.get("transactionId") or ""),
+                    "txn_id": f"casso2:{raw_data.get('id') or raw_data.get('reference') or ''}",
+                    "amount": amt,
+                    "content": str(raw_data.get("description") or raw_data.get("content") or ""),
+                    "transfer_type": "in" if amt > 0 else "out",
+                })
+            else:
+                # SePay payload: prefer unique provider id over bank referenceCode!
+                sepay_id = body.get("id") or body.get("transactionId") or body.get("referenceCode") or ""
+                txns.append({
+                    "txn_id": f"sepay:{sepay_id}" if sepay_id else "",
                     "amount": _parse_int(body.get("transferAmount") or body.get("amount"), default=0) or 0,
                     "content": str(body.get("content") or body.get("description") or ""),
                     "transfer_type": str(body.get("transferType") or "in"),

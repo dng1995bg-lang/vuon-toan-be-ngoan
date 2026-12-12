@@ -1677,28 +1677,36 @@ class Database:
 
             grant_until = order["grant_until"]
             if mode == "instant24h" and grant_until is None:
-                # Strict anti-abuse: allow 24h instant preview at most ONCE per account and never after a rejected order
+                # Strict anti-abuse: allow 24h instant preview at most ONCE per account,
+                # ONLY when account does NOT already have active paid/approved access, and never after a rejected order!
                 prior_used = conn.execute(
                     """SELECT COUNT(*) AS c FROM payment_orders
                        WHERE user_id = ? AND (grant_until IS NOT NULL OR status = 'rejected')""",
                     (user_id,),
                 ).fetchone()["c"]
                 u = conn.execute("SELECT id, role, approval_status, access_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
-                if prior_used == 0 and u and u["role"] != "admin" and u["approval_status"] not in ("suspended", "rejected"):
+                has_active_access = bool(
+                    u
+                    and (
+                        u["role"] == "admin"
+                        or (
+                            u["approval_status"] == "approved"
+                            and (u["access_expires_at"] is None or u["access_expires_at"] > now_iso)
+                        )
+                    )
+                )
+                if prior_used == 0 and u and not has_active_access and u["approval_status"] not in ("suspended", "rejected"):
                     exp_24h = (now_dt + datetime.timedelta(hours=24)).isoformat()
                     grant_until = exp_24h
                     instant_granted = True
-                    # Do not shorten an existing longer or unlimited access
-                    cur_exp = u["access_expires_at"]
-                    if u["approval_status"] != "approved" or (cur_exp is not None and cur_exp < exp_24h):
-                        conn.execute(
-                            """UPDATE users
-                               SET approval_status = 'approved',
-                                   access_expires_at = ?,
-                                   admin_note = 'Tự mở tạm 24h chờ đối soát VietQR'
-                               WHERE id = ?""",
-                            (exp_24h, user_id),
-                        )
+                    conn.execute(
+                        """UPDATE users
+                           SET approval_status = 'approved',
+                               access_expires_at = ?,
+                               admin_note = 'Tự mở tạm 24h chờ đối soát VietQR'
+                           WHERE id = ?""",
+                        (exp_24h, user_id),
+                    )
 
             conn.execute(
                 """UPDATE payment_orders
@@ -1734,15 +1742,21 @@ class Database:
                 new_exp = None
             else:
                 if u["approval_status"] == "approved" and u["access_expires_at"] and u["access_expires_at"] > now_iso:
-                    try:
-                        parsed = datetime.datetime.fromisoformat(u["access_expires_at"])
-                        if parsed.tzinfo is None:
-                            parsed = parsed.replace(tzinfo=datetime.timezone.utc)
-                        # Ignore temporary 24h grant when extending into full paid plan
-                        if (parsed - now_dt).total_seconds() > 36 * 3600:
+                    # Only ignore temporary 24h preview expiry; preserve every remaining second of real paid access!
+                    is_temp_preview = bool(
+                        conn.execute(
+                            "SELECT 1 FROM payment_orders WHERE user_id = ? AND grant_until = ? LIMIT 1",
+                            (user_id, u["access_expires_at"]),
+                        ).fetchone()
+                    )
+                    if not is_temp_preview:
+                        try:
+                            parsed = datetime.datetime.fromisoformat(u["access_expires_at"])
+                            if parsed.tzinfo is None:
+                                parsed = parsed.replace(tzinfo=datetime.timezone.utc)
                             base_dt = parsed
-                    except Exception:
-                        base_dt = now_dt
+                        except Exception:
+                            base_dt = now_dt
                 new_exp = (base_dt + datetime.timedelta(days=int(plan_meta["days"]))).isoformat()
 
         conn.execute(
@@ -1825,13 +1839,18 @@ class Database:
                        WHERE id = ?""",
                     (admin_id, note_clean or "Không tìm thấy giao dịch chuyển khoản", order_id),
                 )
-                # Revoke any instant24h temporary access immediately!
+                # Revoke ONLY if user's current entitlement is still that exact temporary 24h preview (never revoke separate paid access!)
                 if order["grant_until"] is not None:
-                    conn.execute(
-                        "UPDATE users SET approval_status = 'suspended', admin_note = 'Thu hồi do đơn thanh toán bị từ chối' WHERE id = ? AND role != 'admin'",
+                    cur_u = conn.execute(
+                        "SELECT access_expires_at, role FROM users WHERE id = ?",
                         (order["user_id"],),
-                    )
-                    conn.execute("DELETE FROM sessions WHERE user_id = ?", (order["user_id"],))
+                    ).fetchone()
+                    if cur_u and cur_u["role"] != "admin" and cur_u["access_expires_at"] == order["grant_until"]:
+                        conn.execute(
+                            "UPDATE users SET approval_status = 'suspended', admin_note = 'Thu hồi do đơn thanh toán bị từ chối' WHERE id = ? AND role != 'admin'",
+                            (order["user_id"],),
+                        )
+                        conn.execute("DELETE FROM sessions WHERE user_id = ?", (order["user_id"],))
 
             updated = conn.execute("SELECT * FROM payment_orders WHERE id = ?", (order_id,)).fetchone()
             conn.execute("COMMIT")
@@ -1875,6 +1894,12 @@ class Database:
             if int(transfer_amount) < int(order["amount"]):
                 conn.execute("ROLLBACK")
                 return None, "insufficient_amount"
+
+            # Never allow a webhook to unban an account explicitly suspended/rejected by Admin!
+            owner_row = conn.execute("SELECT approval_status FROM users WHERE id = ?", (order["user_id"],)).fetchone()
+            if not owner_row or owner_row["approval_status"] in ("suspended", "rejected"):
+                conn.execute("ROLLBACK")
+                return None, "user_suspended"
 
             conn.execute(
                 """UPDATE payment_orders

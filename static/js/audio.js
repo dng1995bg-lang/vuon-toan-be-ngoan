@@ -276,7 +276,8 @@ class SoundManager {
     this.voiceEnabled = localStorage.getItem(STORAGE_VOICE) !== '0';
     this.bgmEnabled = localStorage.getItem(STORAGE_BGM) !== '0';
     this.bgmTrackId = getBgmTrackById(localStorage.getItem(STORAGE_BGM_TRACK) || 'garden').id;
-    const rawVol = Number(localStorage.getItem(STORAGE_BGM_VOL));
+    const rawVolStr = localStorage.getItem(STORAGE_BGM_VOL);
+    const rawVol = rawVolStr !== null && rawVolStr !== '' ? Number(rawVolStr) : NaN;
     this.bgmVolume = Number.isFinite(rawVol) ? Math.max(0, Math.min(1, rawVol)) : 0.72;
     this._bgmDucked = false;
     this.preferredVoiceName = localStorage.getItem(STORAGE_VOICE_NAME) || '';
@@ -971,7 +972,7 @@ class SoundManager {
           const utter = new SpeechSynthesisUtterance(phrase);
           utter.lang = 'vi-VN';
           if (this.viVoice) utter.voice = this.viVoice;
-          utter.rate = Math.max(0.55, Math.min(1.15, rate));
+          utter.rate = Math.max(0.50, Math.min(1.20, rate));
           utter.pitch = pitch;
 
           let settled = false;
