@@ -324,9 +324,16 @@ export async function openPaymentCheckoutModal({
     const qrImg = modalRoot.querySelector('#pay-qr-img');
     if (qrImg) {
       qrImg.addEventListener('error', () => {
-        if (!qrImg.dataset.fallback) {
+        if (!qrImg.dataset.fallback && bank.static_qr_url && qrImg.src !== bank.static_qr_url) {
           qrImg.dataset.fallback = '1';
-          qrImg.src = bank.static_qr_url || '/images/vietqr-bidv.jpg';
+          qrImg.src = bank.static_qr_url;
+        } else {
+          const frame = qrImg.closest('.pay-qr-frame');
+          if (frame) {
+            frame.innerHTML = `<div style="padding:18px;text-align:center;font-weight:800;font-size:0.84rem;color:var(--ink-700);">
+              📱 Không tải được ảnh QR tự động.<br/>Vui lòng chuyển khoản thủ công theo <strong>STK ${escapeHtml(bank.account_no)}</strong> (${escapeHtml(bank.bank_name)}) &amp; nội dung <strong>${escapeHtml(code)}</strong>!
+            </div>`;
+          }
         }
       });
     }

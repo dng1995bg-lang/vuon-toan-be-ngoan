@@ -10,7 +10,7 @@ import { sound } from './audio.js';
 import { confetti } from './confetti.js';
 import { escapeHtml, formatDateVN } from './curriculum.js';
 import { compressImageFile, siteConfig, siteMedia } from './media.js';
-import { renderAvatarSvg } from './svg-art.js';
+import { renderIconSvg } from './svg-art.js';
 
 export const EVENT_CATEGORIES = {
   festival: { label: '🎉 Lễ hội', color: '#DB2777', bg: '#FCE7F3' },
@@ -25,7 +25,7 @@ export function renderChildAvatarHtml(child, size = 44) {
   if (child?.avatar_url) {
     return `<img src="${escapeHtml(child.avatar_url)}" alt="${escapeHtml(child.name || 'Bé')}" class="avatar-photo-img" style="width:${size}px;height:${size}px;" />`;
   }
-  return renderAvatarSvg(child?.avatar || 'capybara', size);
+  return renderIconSvg(child?.avatar || 'capybara', size);
 }
 
 export function renderEventsPage(container, state, callbacks) {
@@ -389,8 +389,10 @@ export function openProfileMediaModal({ user, children, onChanged, showToast, ha
 
   let curUser = user;
   let curChildren = children || [];
+  let closed = false;
 
   const close = () => {
+    closed = true;
     modalRoot.innerHTML = '';
   };
 
@@ -491,14 +493,15 @@ export function openProfileMediaModal({ user, children, onChanged, showToast, ha
           if (showToast) showToast('⏳ Đang nén và lưu ảnh của bạn...', 'info');
           const blob = await compressImageFile(file, maxSide);
           const res = await api.uploadMyMedia(slot, blob);
+          if (closed) return;
           curUser = res.user || curUser;
           curChildren = res.children || curChildren;
-          siteMedia.applyBackground(curUser);
           if (onChanged) onChanged(curUser, curChildren);
           sound.playCorrect();
           if (showToast) showToast('✨ Đã cập nhật ảnh thành công!', 'success');
           render();
         } catch (err) {
+          if (closed) return;
           if (handlePaywallError && handlePaywallError(err)) return;
           if (showToast) showToast(err.message, 'error');
         }
@@ -510,13 +513,14 @@ export function openProfileMediaModal({ user, children, onChanged, showToast, ha
         const slot = btn.dataset.myDel;
         try {
           const res = await api.deleteMyMedia(slot);
+          if (closed) return;
           curUser = res.user || curUser;
           curChildren = res.children || curChildren;
-          siteMedia.applyBackground(curUser);
           if (onChanged) onChanged(curUser, curChildren);
           if (showToast) showToast('↩️ Đã khôi phục ảnh mặc định!', 'info');
           render();
         } catch (err) {
+          if (closed) return;
           if (handlePaywallError && handlePaywallError(err)) return;
           if (showToast) showToast(err.message, 'error');
         }

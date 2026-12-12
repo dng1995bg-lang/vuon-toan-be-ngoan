@@ -633,12 +633,17 @@ class Database:
                     conn.execute("ALTER TABLE users ADD COLUMN trial_used INTEGER NOT NULL DEFAULT 0")
                 if "normalized_email" not in u_cols_v6:
                     conn.execute("ALTER TABLE users ADD COLUMN normalized_email TEXT")
+                if "access_revoked" not in u_cols_v6:
+                    conn.execute("ALTER TABLE users ADD COLUMN access_revoked INTEGER NOT NULL DEFAULT 0")
                 c_cols_v6 = {r["name"] for r in conn.execute("PRAGMA table_info(children)").fetchall()}
                 if "bonus_points" not in c_cols_v6:
                     conn.execute("ALTER TABLE children ADD COLUMN bonus_points INTEGER NOT NULL DEFAULT 0")
                 po_cols_v6 = {r["name"] for r in conn.execute("PRAGMA table_info(payment_orders)").fetchall()}
                 if "plan_days" not in po_cols_v6:
                     conn.execute("ALTER TABLE payment_orders ADD COLUMN plan_days INTEGER")
+                # Backfill legacy payment_orders.plan_days from original plan defaults
+                conn.execute("UPDATE payment_orders SET plan_days = 30 WHERE plan = 'monthly' AND plan_days IS NULL")
+                conn.execute("UPDATE payment_orders SET plan_days = 365 WHERE plan = 'yearly' AND plan_days IS NULL")
                 # Backfill normalized_email for existing users
                 for urow in conn.execute("SELECT id, email FROM users WHERE normalized_email IS NULL").fetchall():
                     conn.execute(
@@ -1295,13 +1300,23 @@ class Database:
                 )
                 conn.execute("DELETE FROM sessions WHERE user_id = ?", (target_user_id,))
             elif action == "revoke":
-                # Immediately expire access so paywall locks the account without deleting data
+                # Immediately expire access and mark revoked so instant24h cannot restore access without payment
                 past_iso = (now_dt - datetime.timedelta(seconds=5)).isoformat()
                 conn.execute(
-                    "UPDATE users SET approval_status = 'approved', access_expires_at = ?, admin_note = ? WHERE id = ?",
+                    "UPDATE users SET approval_status = 'approved', access_revoked = 1, access_expires_at = ?, admin_note = ? WHERE id = ?",
                     (past_iso, note_clean or "Admin thu hồi thời hạn học", target_user_id),
                 )
             elif action == "grant_trial":
+                # Never overwrite active paid or lifetime access with a shorter trial
+                cur_exp_dt = parse_utc_iso(target["access_expires_at"])
+                has_active_paid = (
+                    target["approval_status"] == "approved"
+                    and not target["is_trial"]
+                    and (target["access_expires_at"] is None or (cur_exp_dt is not None and cur_exp_dt > now_dt))
+                )
+                if has_active_paid:
+                    conn.execute("ROLLBACK")
+                    return None, "Tài khoản này đang có gói trả phí còn hạn, không thể ghi đè bằng gói dùng thử."
                 cfg_days = int(self.get_site_config().get("trial", {}).get("days", 3) or 3)
                 days_n = max(1, min(60, int(custom_days) if custom_days is not None else cfg_days))
                 new_exp = (now_dt + datetime.timedelta(days=days_n)).isoformat()
@@ -1310,6 +1325,7 @@ class Database:
                        SET approval_status = 'approved',
                            is_trial = 1,
                            trial_used = 1,
+                           access_revoked = 0,
                            access_expires_at = ?,
                            approved_by = ?,
                            approved_at = ?,
@@ -1359,6 +1375,7 @@ class Database:
                     """UPDATE users
                        SET approval_status = 'approved',
                            is_trial = 0,
+                           access_revoked = 0,
                            access_expires_at = ?,
                            approved_by = ?,
                            approved_at = ?,
@@ -1798,27 +1815,30 @@ class Database:
                     if len(owned_set) >= target_stickers and len(newly_unlocked) >= 1:
                         break
 
-            # Award idempotent bonus points for finishing the game (+ optional 3-flower mastery bonus)
+            # Award idempotent bonus points ONLY for verified passing completions with a unique play_id
             pts_cfg = self.get_site_config().get("points", {})
-            pts_game = max(0, min(500, int(pts_cfg.get("points_per_game", 10) or 0)))
-            pts_bonus3 = max(0, min(500, int(pts_cfg.get("points_bonus_3flowers", 20) or 0)))
+            raw_game_pts = pts_cfg.get("points_per_game")
+            raw_bonus3_pts = pts_cfg.get("points_bonus_3flowers")
+            pts_game = 10 if raw_game_pts is None else max(0, min(500, int(raw_game_pts)))
+            pts_bonus3 = 20 if raw_bonus3_pts is None else max(0, min(500, int(raw_bonus3_pts)))
             points_earned = 0
-            if pts_game > 0:
-                cur_p = conn.execute(
-                    """INSERT OR IGNORE INTO point_ledger (child_id, delta, reason, source, ref, created_at)
-                       VALUES (?, ?, ?, 'game', ?, ?)""",
-                    (child_id, pts_game, f"Hoàn thành trò chơi: {title_clean}", play_id_clean, now),
-                )
-                if cur_p.rowcount > 0:
-                    points_earned += pts_game
-            if flowers >= 3 and pts_bonus3 > 0:
-                cur_b = conn.execute(
-                    """INSERT OR IGNORE INTO point_ledger (child_id, delta, reason, source, ref, created_at)
-                       VALUES (?, ?, ?, 'bonus3', ?, ?)""",
-                    (child_id, pts_bonus3, f"Thưởng xuất sắc 3 Hoa Bé Ngoan ({title_clean})", play_id_clean, now),
-                )
-                if cur_b.rowcount > 0:
-                    points_earned += pts_bonus3
+            if play_id_clean and score >= total * 0.6:
+                if pts_game > 0:
+                    cur_p = conn.execute(
+                        """INSERT OR IGNORE INTO point_ledger (child_id, delta, reason, source, ref, created_at)
+                           VALUES (?, ?, ?, 'game', ?, ?)""",
+                        (child_id, pts_game, f"Hoàn thành trò chơi: {title_clean}", play_id_clean, now),
+                    )
+                    if cur_p.rowcount > 0:
+                        points_earned += pts_game
+                if flowers >= 3 and pts_bonus3 > 0:
+                    cur_b = conn.execute(
+                        """INSERT OR IGNORE INTO point_ledger (child_id, delta, reason, source, ref, created_at)
+                           VALUES (?, ?, ?, 'bonus3', ?, ?)""",
+                        (child_id, pts_bonus3, f"Thưởng xuất sắc 3 Hoa Bé Ngoan ({title_clean})", play_id_clean, now),
+                    )
+                    if cur_b.rowcount > 0:
+                        points_earned += pts_bonus3
             if points_earned > 0:
                 conn.execute("UPDATE children SET bonus_points = bonus_points + ? WHERE id = ?", (points_earned, child_id))
             total_points = int(conn.execute("SELECT bonus_points FROM children WHERE id = ?", (child_id,)).fetchone()["bonus_points"] or 0)
@@ -1845,7 +1865,8 @@ class Database:
 
     def daily_checkin_child(self, user_id: int, child_id: int) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         pts_cfg = self.get_site_config().get("points", {})
-        daily_pts = max(1, min(200, int(pts_cfg.get("daily_checkin_points", 5) or 5)))
+        raw_daily = pts_cfg.get("daily_checkin_points")
+        daily_pts = 5 if raw_daily is None else max(0, min(200, int(raw_daily)))
         today = today_local_str()
         now = utc_now_iso()
 
@@ -1856,6 +1877,16 @@ class Database:
             if not child:
                 conn.execute("ROLLBACK")
                 return None, "Không tìm thấy hồ sơ bé."
+            if daily_pts == 0:
+                total_points = int(child["bonus_points"] or 0)
+                conn.execute("COMMIT")
+                return {
+                    "awarded": False,
+                    "already_checked_in": False,
+                    "points_earned": 0,
+                    "total_points": total_points,
+                    "rank": get_rank_info(total_points),
+                }, None
             cur = conn.execute(
                 """INSERT OR IGNORE INTO point_ledger (child_id, delta, reason, source, ref, created_at)
                    VALUES (?, ?, ?, 'checkin', ?, ?)""",
@@ -2142,12 +2173,8 @@ class Database:
 
     # ---------- Live Self-Serve Site Config (Prices, Trial, Bank, Brand, Certificate, Points) ----------
 
-    def get_site_config(self) -> Dict[str, Any]:
-        with self._cfg_lock:
-            if self._cfg_cache is not None:
-                return copy.deepcopy(self._cfg_cache)
+    def _merge_site_config_raw(self, raw: str) -> Dict[str, Any]:
         defaults = build_default_site_config()
-        raw = self.get_setting("site_config", "")
         stored: Dict[str, Any] = {}
         if raw:
             try:
@@ -2158,7 +2185,6 @@ class Database:
                 stored = {}
 
         merged = copy.deepcopy(defaults)
-        # Deep merge known top-level sections
         for section in ("trial", "bank", "brand", "certificate", "points"):
             if isinstance(stored.get(section), dict):
                 for k, v in stored[section].items():
@@ -2171,7 +2197,6 @@ class Database:
                         if k in merged["plans"][pid] and k != "id":
                             merged["plans"][pid][k] = v
 
-        # Recompute derived labels so UI/VietQR are always authoritative
         for pid in ("monthly", "yearly", "lifetime"):
             p = merged["plans"][pid]
             p["id"] = pid
@@ -2199,205 +2224,250 @@ class Database:
         zalo_p = clean_str(merged["bank"].get("zalo_phone", "0355346135"), 15) or "0355346135"
         merged["bank"]["zalo_phone"] = zalo_p
         merged["bank"]["zalo_url"] = f"https://zalo.me/{zalo_p}"
-
-        with self._cfg_lock:
-            self._cfg_cache = copy.deepcopy(merged)
         return merged
+
+    def get_site_config(self) -> Dict[str, Any]:
+        # Always read directly from SQLite WAL (<0.05ms PK lookup) so concurrent writers never leave stale caches
+        raw = self.get_setting("site_config", "")
+        return self._merge_site_config_raw(raw)
 
     def save_site_config(self, patch: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         if not isinstance(patch, dict):
             return None, "Dữ liệu cấu hình không hợp lệ."
-        current = self.get_site_config()
 
-        if isinstance(patch.get("plans"), dict):
-            for pid in ("monthly", "yearly", "lifetime"):
-                if pid not in patch["plans"] or not isinstance(patch["plans"][pid], dict):
-                    continue
-                src = patch["plans"][pid]
-                dst = current["plans"][pid]
-                if "name" in src:
-                    nm = clean_str(src["name"], 60)
-                    if not nm:
-                        return None, f"Tên gói ({pid}) không được để trống."
-                    dst["name"] = nm
-                if "subtitle" in src:
-                    dst["subtitle"] = clean_str(src["subtitle"], 160)
-                if "badge" in src:
-                    dst["badge"] = clean_str(src["badge"], 40)
-                if "amount" in src:
-                    try:
-                        amt = int(src["amount"])
-                    except Exception:
-                        return None, f"Giá tiền của gói {dst['name']} không hợp lệ."
-                    if amt < 1000 or amt > 100_000_000:
-                        return None, f"Giá tiền của gói {dst['name']} phải từ 1.000đ đến 100.000.000đ."
-                    dst["amount"] = amt
-                if "original_amount" in src:
-                    raw_orig = src["original_amount"]
-                    if raw_orig in (None, "", 0, "0"):
-                        dst["original_amount"] = None
-                    else:
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT value FROM site_settings WHERE key = 'site_config'").fetchone()
+            current = self._merge_site_config_raw(row["value"] if row else "")
+            prev_bank_key = (current["bank"].get("bank_bin"), current["bank"].get("account_no"))
+
+            if isinstance(patch.get("plans"), dict):
+                for pid in ("monthly", "yearly", "lifetime"):
+                    if pid not in patch["plans"] or not isinstance(patch["plans"][pid], dict):
+                        continue
+                    src = patch["plans"][pid]
+                    dst = current["plans"][pid]
+                    if "name" in src:
+                        nm = clean_str(src["name"], 60)
+                        if not nm:
+                            conn.execute("ROLLBACK")
+                            return None, f"Tên gói ({pid}) không được để trống."
+                        dst["name"] = nm
+                    if "subtitle" in src:
+                        dst["subtitle"] = clean_str(src["subtitle"], 160)
+                    if "badge" in src:
+                        dst["badge"] = clean_str(src["badge"], 40)
+                    if "amount" in src:
                         try:
-                            o_amt = int(raw_orig)
+                            amt = int(src["amount"])
                         except Exception:
-                            return None, f"Giá gốc gạch ngang của gói {dst['name']} không hợp lệ."
-                        if o_amt <= dst["amount"] or o_amt > 200_000_000:
+                            conn.execute("ROLLBACK")
+                            return None, f"Giá tiền của gói {dst['name']} không hợp lệ."
+                        if amt < 1000 or amt > 100_000_000:
+                            conn.execute("ROLLBACK")
+                            return None, f"Giá tiền của gói {dst['name']} phải từ 1.000đ đến 100.000.000đ."
+                        dst["amount"] = amt
+                    if "original_amount" in src:
+                        raw_orig = src["original_amount"]
+                        if raw_orig in (None, "", 0, "0"):
                             dst["original_amount"] = None
                         else:
-                            dst["original_amount"] = o_amt
-                if "days" in src and pid != "lifetime":
+                            try:
+                                o_amt = int(raw_orig)
+                            except Exception:
+                                conn.execute("ROLLBACK")
+                                return None, f"Giá gốc gạch ngang của gói {dst['name']} không hợp lệ."
+                            dst["original_amount"] = o_amt if (dst["amount"] < o_amt <= 200_000_000) else None
+                    if "days" in src and pid != "lifetime":
+                        try:
+                            d_int = int(src["days"])
+                        except Exception:
+                            conn.execute("ROLLBACK")
+                            return None, f"Số ngày của gói {dst['name']} không hợp lệ."
+                        if d_int < 1 or d_int > 3650:
+                            conn.execute("ROLLBACK")
+                            return None, f"Số ngày của gói {dst['name']} phải từ 1 đến 3650."
+                        dst["days"] = d_int
+                    if "enabled" in src:
+                        dst["enabled"] = bool(src["enabled"])
+                    if "popular" in src:
+                        dst["popular"] = bool(src["popular"])
+                if not any(current["plans"][p]["enabled"] for p in ("monthly", "yearly", "lifetime")):
+                    conn.execute("ROLLBACK")
+                    return None, "Cần bật ít nhất 1 gói học để phụ huynh có thể nâng cấp."
+
+            if isinstance(patch.get("trial"), dict):
+                t_in = patch["trial"]
+                if "enabled" in t_in:
+                    current["trial"]["enabled"] = bool(t_in["enabled"])
+                if "days" in t_in:
                     try:
-                        d_int = int(src["days"])
+                        td = int(t_in["days"])
                     except Exception:
-                        return None, f"Số ngày của gói {dst['name']} không hợp lệ."
-                    if d_int < 1 or d_int > 3650:
-                        return None, f"Số ngày của gói {dst['name']} phải từ 1 đến 3650."
-                    dst["days"] = d_int
-                if "enabled" in src:
-                    dst["enabled"] = bool(src["enabled"])
-                if "popular" in src:
-                    dst["popular"] = bool(src["popular"])
-            if not any(current["plans"][p]["enabled"] for p in ("monthly", "yearly", "lifetime")):
-                return None, "Cần bật ít nhất 1 gói học để phụ huynh có thể nâng cấp."
+                        conn.execute("ROLLBACK")
+                        return None, "Số ngày dùng thử không hợp lệ."
+                    if td < 0 or td > 60:
+                        conn.execute("ROLLBACK")
+                        return None, "Số ngày dùng thử phải từ 0 đến 60 ngày."
+                    current["trial"]["days"] = td
+                if "banner_text" in t_in:
+                    current["trial"]["banner_text"] = clean_str(t_in["banner_text"], 200) or current["trial"]["banner_text"]
 
-        if isinstance(patch.get("trial"), dict):
-            t_in = patch["trial"]
-            if "enabled" in t_in:
-                current["trial"]["enabled"] = bool(t_in["enabled"])
-            if "days" in t_in:
-                try:
-                    td = int(t_in["days"])
-                except Exception:
-                    return None, "Số ngày dùng thử không hợp lệ."
-                if td < 0 or td > 60:
-                    return None, "Số ngày dùng thử phải từ 0 đến 60 ngày."
-                current["trial"]["days"] = td
-            if "banner_text" in t_in:
-                current["trial"]["banner_text"] = clean_str(t_in["banner_text"], 200) or current["trial"]["banner_text"]
+            if isinstance(patch.get("bank"), dict):
+                b_in = patch["bank"]
+                if "bank_bin" in b_in:
+                    bb = clean_str(b_in["bank_bin"], 10)
+                    if not re.fullmatch(r"\d{6}", bb):
+                        conn.execute("ROLLBACK")
+                        return None, "Mã BIN ngân hàng VietQR phải gồm đúng 6 chữ số (VD: BIDV là 970418)."
+                    current["bank"]["bank_bin"] = bb
+                if "bank_short" in b_in:
+                    current["bank"]["bank_short"] = clean_str(b_in["bank_short"], 24) or current["bank"]["bank_short"]
+                if "bank_name" in b_in:
+                    current["bank"]["bank_name"] = clean_str(b_in["bank_name"], 80) or current["bank"]["bank_name"]
+                if "account_no" in b_in:
+                    acc = clean_str(b_in["account_no"], 24)
+                    if not re.fullmatch(r"[A-Za-z0-9]{6,20}", acc):
+                        conn.execute("ROLLBACK")
+                        return None, "Số tài khoản ngân hàng phải từ 6 đến 20 ký tự."
+                    current["bank"]["account_no"] = acc
+                if "account_name" in b_in:
+                    an = clean_str(b_in["account_name"], 80).upper()
+                    if len(an) < 2:
+                        conn.execute("ROLLBACK")
+                        return None, "Tên chủ tài khoản không hợp lệ."
+                    current["bank"]["account_name"] = an
+                if "zalo_phone" in b_in:
+                    zp = re.sub(r"\D+", "", str(b_in["zalo_phone"] or ""))
+                    if not re.fullmatch(r"0\d{8,10}", zp):
+                        conn.execute("ROLLBACK")
+                        return None, "Số Zalo phải bắt đầu bằng số 0 và gồm 9–11 chữ số."
+                    current["bank"]["zalo_phone"] = zp
+                    current["bank"]["zalo_url"] = f"https://zalo.me/{zp}"
+                if "support_hotline" in b_in:
+                    current["bank"]["support_hotline"] = clean_str(b_in["support_hotline"], 30)
+                if "support_facebook" in b_in:
+                    fb = clean_str(b_in["support_facebook"], 180)
+                    if fb and not (fb.startswith("https://") or fb.startswith("http://")):
+                        conn.execute("ROLLBACK")
+                        return None, "Link Facebook phải bắt đầu bằng https://"
+                    current["bank"]["support_facebook"] = fb
 
-        if isinstance(patch.get("bank"), dict):
-            b_in = patch["bank"]
-            if "bank_bin" in b_in:
-                bb = clean_str(b_in["bank_bin"], 10)
-                if not re.fullmatch(r"\d{6}", bb):
-                    return None, "Mã BIN ngân hàng VietQR phải gồm đúng 6 chữ số (VD: BIDV là 970418)."
-                current["bank"]["bank_bin"] = bb
-            if "bank_short" in b_in:
-                current["bank"]["bank_short"] = clean_str(b_in["bank_short"], 24) or current["bank"]["bank_short"]
-            if "bank_name" in b_in:
-                current["bank"]["bank_name"] = clean_str(b_in["bank_name"], 80) or current["bank"]["bank_name"]
-            if "account_no" in b_in:
-                acc = clean_str(b_in["account_no"], 24)
-                if not re.fullmatch(r"[A-Za-z0-9]{6,20}", acc):
-                    return None, "Số tài khoản ngân hàng phải từ 6 đến 20 ký tự."
-                current["bank"]["account_no"] = acc
-            if "account_name" in b_in:
-                an = clean_str(b_in["account_name"], 80).upper()
-                if len(an) < 2:
-                    return None, "Tên chủ tài khoản không hợp lệ."
-                current["bank"]["account_name"] = an
-            if "zalo_phone" in b_in:
-                zp = re.sub(r"\D+", "", str(b_in["zalo_phone"] or ""))
-                if not re.fullmatch(r"0\d{8,10}", zp):
-                    return None, "Số Zalo phải bắt đầu bằng số 0 và gồm 9–11 chữ số."
-                current["bank"]["zalo_phone"] = zp
-                current["bank"]["zalo_url"] = f"https://zalo.me/{zp}"
-            if "support_hotline" in b_in:
-                current["bank"]["support_hotline"] = clean_str(b_in["support_hotline"], 30)
-            if "support_facebook" in b_in:
-                fb = clean_str(b_in["support_facebook"], 180)
-                if fb and not (fb.startswith("https://") or fb.startswith("http://")):
-                    return None, "Link Facebook phải bắt đầu bằng https://"
-                current["bank"]["support_facebook"] = fb
-
-        if isinstance(patch.get("brand"), dict):
-            br_in = patch["brand"]
-            str_limits = {
-                "site_title": 50,
-                "hero_badge": 100,
-                "hero_title": 140,
-                "hero_subtitle": 320,
-                "teacher_name": 60,
-                "teacher_title": 120,
-                "school_name": 100,
-                "announcement_bar": 220,
-            }
-            for k, mx in str_limits.items():
-                if k in br_in:
-                    val = clean_str(br_in[k], mx)
-                    if k in ("site_title", "hero_title", "teacher_name") and not val:
-                        return None, f"Trường {k} không được để trống."
-                    current["brand"][k] = val
-            if "theme_preset" in br_in:
-                tp = clean_str(br_in["theme_preset"], 32)
-                if tp not in VALID_THEME_PRESETS:
-                    return None, "Bảng màu giao diện không hợp lệ."
-                current["brand"]["theme_preset"] = tp
-            if "bg_overlay_opacity" in br_in:
-                try:
-                    op = int(br_in["bg_overlay_opacity"])
-                except Exception:
-                    return None, "Độ mờ lớp phủ ảnh nền không hợp lệ."
-                current["brand"]["bg_overlay_opacity"] = max(0, min(85, op))
-            if "bg_fit" in br_in:
-                bf = clean_str(br_in["bg_fit"], 16)
-                if bf not in ("cover", "contain"):
-                    return None, "Kiểu hiển thị ảnh nền phải là 'cover' hoặc 'contain'."
-                current["brand"]["bg_fit"] = bf
-            if "show_sky_animation" in br_in:
-                current["brand"]["show_sky_animation"] = bool(br_in["show_sky_animation"])
-
-        if isinstance(patch.get("certificate"), dict):
-            c_in = patch["certificate"]
-            c_limits = {
-                "cert_title": 60,
-                "cert_org": 90,
-                "cert_signer_name": 60,
-                "cert_signer_role": 80,
-                "cert_default_note": 240,
-            }
-            for k, mx in c_limits.items():
-                if k in c_in:
-                    val = clean_str(c_in[k], mx)
-                    if val or k == "cert_default_note":
-                        current["certificate"][k] = val
-            if "flowers_per_cert" in c_in:
-                try:
-                    fl = int(c_in["flowers_per_cert"])
-                except Exception:
-                    fl = 3
-                current["certificate"]["flowers_per_cert"] = max(1, min(5, fl))
-            if "show_child_photo" in c_in:
-                current["certificate"]["show_child_photo"] = bool(c_in["show_child_photo"])
-
-        if isinstance(patch.get("points"), dict):
-            p_in = patch["points"]
-            for k, lo, hi in [
-                ("points_per_game", 0, 200),
-                ("points_bonus_3flowers", 0, 500),
-                ("daily_checkin_points", 0, 200),
-            ]:
-                if k in p_in:
+            if isinstance(patch.get("brand"), dict):
+                br_in = patch["brand"]
+                str_limits = {
+                    "site_title": 50,
+                    "hero_badge": 100,
+                    "hero_title": 140,
+                    "hero_subtitle": 320,
+                    "teacher_name": 60,
+                    "teacher_title": 120,
+                    "school_name": 100,
+                    "announcement_bar": 220,
+                }
+                for k, mx in str_limits.items():
+                    if k in br_in:
+                        val = clean_str(br_in[k], mx)
+                        if k in ("site_title", "hero_title", "teacher_name") and not val:
+                            conn.execute("ROLLBACK")
+                            return None, f"Trường {k} không được để trống."
+                        current["brand"][k] = val
+                if "theme_preset" in br_in:
+                    tp = clean_str(br_in["theme_preset"], 32)
+                    if tp not in VALID_THEME_PRESETS:
+                        conn.execute("ROLLBACK")
+                        return None, "Bảng màu giao diện không hợp lệ."
+                    current["brand"]["theme_preset"] = tp
+                if "bg_overlay_opacity" in br_in:
                     try:
-                        current["points"][k] = max(lo, min(hi, int(p_in[k])))
+                        op = int(br_in["bg_overlay_opacity"])
                     except Exception:
-                        return None, f"Giá trị điểm {k} không hợp lệ."
-            if "allow_parent_custom_bg" in p_in:
-                current["points"]["allow_parent_custom_bg"] = bool(p_in["allow_parent_custom_bg"])
-            if "allow_parent_avatar_upload" in p_in:
-                current["points"]["allow_parent_avatar_upload"] = bool(p_in["allow_parent_avatar_upload"])
+                        conn.execute("ROLLBACK")
+                        return None, "Độ mờ lớp phủ ảnh nền không hợp lệ."
+                    current["brand"]["bg_overlay_opacity"] = max(0, min(85, op))
+                if "bg_fit" in br_in:
+                    bf = clean_str(br_in["bg_fit"], 16)
+                    if bf not in ("cover", "contain"):
+                        conn.execute("ROLLBACK")
+                        return None, "Kiểu hiển thị ảnh nền phải là 'cover' hoặc 'contain'."
+                    current["brand"]["bg_fit"] = bf
+                if "show_sky_animation" in br_in:
+                    current["brand"]["show_sky_animation"] = bool(br_in["show_sky_animation"])
 
-        self.set_setting("site_config", json.dumps(current, ensure_ascii=False))
-        with self._cfg_lock:
-            self._cfg_cache = None
-        return self.get_site_config(), None
+            if isinstance(patch.get("certificate"), dict):
+                c_in = patch["certificate"]
+                c_limits = {
+                    "cert_title": 60,
+                    "cert_org": 90,
+                    "cert_signer_name": 60,
+                    "cert_signer_role": 80,
+                    "cert_default_note": 240,
+                }
+                for k, mx in c_limits.items():
+                    if k in c_in:
+                        val = clean_str(c_in[k], mx)
+                        if val or k == "cert_default_note":
+                            current["certificate"][k] = val
+                if "flowers_per_cert" in c_in:
+                    try:
+                        fl = int(c_in["flowers_per_cert"])
+                    except Exception:
+                        fl = 3
+                    current["certificate"]["flowers_per_cert"] = max(1, min(5, fl))
+                if "show_child_photo" in c_in:
+                    current["certificate"]["show_child_photo"] = bool(c_in["show_child_photo"])
+
+            if isinstance(patch.get("points"), dict):
+                p_in = patch["points"]
+                for k, lo, hi in [
+                    ("points_per_game", 0, 200),
+                    ("points_bonus_3flowers", 0, 500),
+                    ("daily_checkin_points", 0, 200),
+                ]:
+                    if k in p_in:
+                        try:
+                            current["points"][k] = max(lo, min(hi, int(p_in[k])))
+                        except Exception:
+                            conn.execute("ROLLBACK")
+                            return None, f"Giá trị điểm {k} không hợp lệ."
+                if "allow_parent_custom_bg" in p_in:
+                    current["points"]["allow_parent_custom_bg"] = bool(p_in["allow_parent_custom_bg"])
+                if "allow_parent_avatar_upload" in p_in:
+                    current["points"]["allow_parent_avatar_upload"] = bool(p_in["allow_parent_avatar_upload"])
+
+            # Clear stale custom static QR if receiving bank BIN or account number changed
+            next_bank_key = (current["bank"].get("bank_bin"), current["bank"].get("account_no"))
+            if next_bank_key != prev_bank_key:
+                conn.execute("DELETE FROM site_media WHERE slot = 'payment_qr'")
+
+            now_iso = utc_now_iso()
+            serialized = json.dumps(current, ensure_ascii=False)
+            conn.execute(
+                """INSERT INTO site_settings (key, value, updated_at) VALUES ('site_config', ?, ?)
+                   ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
+                (serialized, now_iso),
+            )
+            conn.execute("COMMIT")
+            return self._merge_site_config_raw(serialized), None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
 
     def get_public_site_config(self) -> Dict[str, Any]:
         cfg = self.get_site_config()
         media_map = self.list_site_media()
         bank = copy.deepcopy(cfg["bank"])
+        default_bank = get_bank_config()
         if "payment_qr" in media_map:
             bank["static_qr_url"] = media_map["payment_qr"]
+        elif bank.get("bank_bin") == default_bank["bank_bin"] and bank.get("account_no") == default_bank["account_no"]:
+            bank["static_qr_url"] = "/images/vietqr-bidv.jpg"
+        else:
+            # Never advertise the bundled old BIDV QR for a different receiving account!
+            bank["static_qr_url"] = ""
         enabled_plans = [cfg["plans"][k] for k in ("monthly", "yearly", "lifetime") if cfg["plans"][k].get("enabled", True)]
         if not enabled_plans:
             enabled_plans = [cfg["plans"]["monthly"]]
@@ -2462,7 +2532,10 @@ class Database:
                    ORDER BY id DESC LIMIT 1""",
                 (user_id, plan_key),
             ).fetchone()
-            if existing and (existing["status"] == "reported" or int(existing["amount"]) == live_amount):
+            if existing and (
+                existing["status"] == "reported"
+                or (int(existing["amount"]) == live_amount and existing["plan_days"] == live_days)
+            ):
                 conn.execute("COMMIT")
                 return self._enrich_order_dict(dict(existing)), None
 
@@ -2528,7 +2601,10 @@ class Database:
                        WHERE user_id = ? AND (grant_until IS NOT NULL OR status = 'rejected')""",
                     (user_id,),
                 ).fetchone()["c"]
-                u = conn.execute("SELECT id, role, approval_status, access_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
+                u = conn.execute(
+                    "SELECT id, role, approval_status, access_revoked, access_expires_at FROM users WHERE id = ?",
+                    (user_id,),
+                ).fetchone()
                 has_active_access = bool(
                     u
                     and (
@@ -2539,7 +2615,13 @@ class Database:
                         )
                     )
                 )
-                if prior_used == 0 and u and not has_active_access and u["approval_status"] not in ("suspended", "rejected"):
+                if (
+                    prior_used == 0
+                    and u
+                    and not has_active_access
+                    and not u["access_revoked"]
+                    and u["approval_status"] not in ("suspended", "rejected")
+                ):
                     exp_24h = (now_dt + datetime.timedelta(hours=24)).isoformat()
                     grant_until = exp_24h
                     instant_granted = True
@@ -2622,6 +2704,7 @@ class Database:
             """UPDATE users
                SET approval_status = 'approved',
                    is_trial = 0,
+                   access_revoked = 0,
                    access_expires_at = ?,
                    approved_by = COALESCE(?, approved_by),
                    approved_at = ?,
@@ -2801,19 +2884,19 @@ class Database:
             if tid in VALID_GAMES_BY_TOPIC:
                 return ("public", "world_card", None)
             return None
-        m_ev = re.fullmatch(r"event_img:(\d{1,12})", slot)
+        m_ev = re.fullmatch(r"event_img:([1-9]\d{0,11})", slot)
         if m_ev:
             eid = int(m_ev.group(1))
             if 1 <= eid <= MAX_SQLITE_INT:
                 return ("public", "event_img", eid)
             return None
-        m_u = re.fullmatch(r"(user_bg|user_avatar):(\d{1,12})", slot)
+        m_u = re.fullmatch(r"(user_bg|user_avatar):([1-9]\d{0,11})", slot)
         if m_u:
             uid = int(m_u.group(2))
             if 1 <= uid <= MAX_SQLITE_INT:
                 return ("scoped", m_u.group(1), uid)
             return None
-        m_c = re.fullmatch(r"child_avatar:(\d{1,12})", slot)
+        m_c = re.fullmatch(r"child_avatar:([1-9]\d{0,11})", slot)
         if m_c:
             cid = int(m_c.group(1))
             if 1 <= cid <= MAX_SQLITE_INT:

@@ -1349,6 +1349,7 @@ export async function renderAdminPortal(container, callbacks) {
           ? await api.adminUpdateEvent(editingEventId, payload)
           : await api.adminCreateEvent(payload);
         const savedId = res.event?.id || editingEventId;
+        if (savedId) editingEventId = savedId;
         if (imgFile && savedId) {
           const blob = await compressImageFile(imgFile, 1200);
           await api.adminUploadMedia(`event_img:${savedId}`, blob);

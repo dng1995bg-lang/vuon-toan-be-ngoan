@@ -137,10 +137,40 @@ async function refreshEventsData() {
   } catch {}
 }
 
+function isLocalAccessExpired() {
+  const u = state.user;
+  if (!u || u.role === 'admin') return false;
+  if (u.access_state && u.access_state !== 'ok') return true;
+  if (u.access_expires_at) {
+    const expMs = new Date(u.access_expires_at).getTime();
+    if (!Number.isNaN(expMs) && expMs <= Date.now()) return true;
+  }
+  return false;
+}
+
+async function verifyAccessOrLock() {
+  if (!isLocalAccessExpired()) return true;
+  stopRunner();
+  try {
+    const me = await api.me();
+    if (me?.locked) {
+      openLockedPaywall(me.access_state || 'trial_expired', me.checkout_token || '', me.user || state.user);
+      return false;
+    }
+    if (me?.authenticated && me.user) {
+      state.user = me.user;
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 function startEventsPolling() {
   if (state.eventsPollTimer) clearInterval(state.eventsPollTimer);
-  state.eventsPollTimer = setInterval(() => {
-    if (state.user && !document.hidden) refreshEventsData();
+  state.eventsPollTimer = setInterval(async () => {
+    if (!state.user || document.hidden) return;
+    if (!(await verifyAccessOrLock())) return;
+    refreshEventsData();
   }, 60000);
 }
 
@@ -282,9 +312,10 @@ function buildRoundsForGame(gameId, childAge) {
   }
 }
 
-function startGame(gameId) {
+async function startGame(gameId) {
   const game = getGameById(gameId);
   if (!game) return;
+  if (!(await verifyAccessOrLock())) return;
   sound.unlockFromGesture();
   state.selectedTopicId = game.topicId;
   state.activeGameId = game.id;
@@ -344,38 +375,34 @@ function renderTopbar() {
               🔔
               <span id="bell-unread-badge" class="bell-badge" style="display:${unread > 0 ? 'grid' : 'none'};">${unread > 9 ? '9+' : unread || ''}</span>
             </button>
-            ${
-              state.bellOpen
-                ? `<div class="bell-popover" id="bell-popover">
-                    <div class="bell-popover-head">
-                      <strong style="font-size:0.9rem;">🔔 Thông Báo &amp; Sự Kiện</strong>
-                      ${unread > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="bell-read-all" style="font-size:0.74rem;padding:4px 8px;">✓ Đọc hết</button>` : ''}
-                    </div>
-                    <div>
-                      ${
-                        recentEvs.length === 0
-                          ? `<div style="padding:18px;text-align:center;font-size:0.84rem;color:var(--ink-500);font-weight:700;">Chưa có thông báo mới nào.</div>`
-                          : recentEvs
-                              .map((ev) => {
-                                const cat = EVENT_CATEGORIES[ev.category] || EVENT_CATEGORIES.notice;
-                                return `
-                                  <button type="button" class="bell-popover-item ${!ev.is_read && ev.notify_parents ? 'unread' : ''}" data-bell-open="1">
-                                    <span style="font-size:1.25rem;flex-shrink:0;">${cat.label.split(' ')[0]}</span>
-                                    <div style="flex:1;min-width:0;">
-                                      <div style="font-weight:800;font-size:0.85rem;color:var(--ink-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(ev.title)}</div>
-                                      <div style="font-size:0.75rem;color:var(--ink-500);font-weight:700;">📅 ${formatDateVN(ev.event_date)} ${!ev.is_read && ev.notify_parents ? '• 🔵 Mới' : ''}</div>
-                                    </div>
-                                  </button>`;
-                              })
-                              .join('')
-                      }
-                    </div>
-                    <div style="padding:8px 12px;text-align:center;border-top:1.5px solid var(--border-soft);">
-                      <button type="button" class="btn btn-primary btn-sm" id="bell-view-all-btn" style="width:100%;">📅 Xem Tất Cả Sự Kiện</button>
-                    </div>
-                  </div>`
-                : ''
-            }
+            <div class="bell-popover" id="bell-popover" style="display:${state.bellOpen ? 'block' : 'none'};">
+              <div class="bell-popover-head">
+                <strong style="font-size:0.9rem;">🔔 Thông Báo &amp; Sự Kiện</strong>
+                ${unread > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="bell-read-all" style="font-size:0.74rem;padding:4px 8px;">✓ Đọc hết</button>` : ''}
+              </div>
+              <div>
+                ${
+                  recentEvs.length === 0
+                    ? `<div style="padding:18px;text-align:center;font-size:0.84rem;color:var(--ink-500);font-weight:700;">Chưa có thông báo mới nào.</div>`
+                    : recentEvs
+                        .map((ev) => {
+                          const cat = EVENT_CATEGORIES[ev.category] || EVENT_CATEGORIES.notice;
+                          return `
+                            <button type="button" class="bell-popover-item ${!ev.is_read && ev.notify_parents ? 'unread' : ''}" data-bell-open="1">
+                              <span style="font-size:1.25rem;flex-shrink:0;">${cat.label.split(' ')[0]}</span>
+                              <div style="flex:1;min-width:0;">
+                                <div style="font-weight:800;font-size:0.85rem;color:var(--ink-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(ev.title)}</div>
+                                <div style="font-size:0.75rem;color:var(--ink-500);font-weight:700;">📅 ${formatDateVN(ev.event_date)} ${!ev.is_read && ev.notify_parents ? '• 🔵 Mới' : ''}</div>
+                              </div>
+                            </button>`;
+                        })
+                        .join('')
+                }
+              </div>
+              <div style="padding:8px 12px;text-align:center;border-top:1.5px solid var(--border-soft);">
+                <button type="button" class="btn btn-primary btn-sm" id="bell-view-all-btn" style="width:100%;">📅 Xem Tất Cả Sự Kiện</button>
+              </div>
+            </div>
           </div>
 
           <button type="button" class="audio-toggle ${sound.voiceEnabled ? 'is-on' : ''}" id="toggle-voice-btn" title="Bật/tắt giọng đọc Cô Trang">
@@ -442,14 +469,22 @@ function bindTopbarEvents(root) {
     e.stopPropagation();
     sound.playTap();
     state.bellOpen = !state.bellOpen;
-    renderApp();
+    const pop = root.querySelector('#bell-popover');
+    if (pop) pop.style.display = state.bellOpen ? 'block' : 'none';
   });
 
   root.querySelector('#bell-read-all')?.addEventListener('click', async () => {
     try {
       state.eventsData = await api.markAllEventsRead();
+      const badge = root.querySelector('#bell-unread-badge');
+      if (badge) {
+        badge.textContent = '';
+        badge.style.display = 'none';
+      }
+      root.querySelectorAll('.bell-popover-item.unread').forEach((el) => el.classList.remove('unread'));
+      const readAllBtn = root.querySelector('#bell-read-all');
+      if (readAllBtn) readAllBtn.remove();
       showToast('✓ Đã đánh dấu đã đọc tất cả thông báo!', 'success');
-      renderApp();
     } catch {}
   });
 
@@ -468,14 +503,19 @@ function bindTopbarEvents(root) {
   root.querySelector('#open-profile-media-btn')?.addEventListener('click', () => {
     sound.playTap();
     state.bellOpen = false;
+    const pop = root.querySelector('#bell-popover');
+    if (pop) pop.style.display = 'none';
+    const sessionUserId = state.user?.id;
     openProfileMediaModal({
       user: state.user,
       children: state.children,
       showToast,
       handlePaywallError,
       onChanged: (nextUser, nextChildren) => {
+        if (!state.user || state.user.id !== sessionUserId || !nextUser || nextUser.id !== sessionUserId) return;
         state.user = nextUser;
         state.children = nextChildren;
+        siteMedia.applyBackground(state.user);
         renderApp();
       },
     });

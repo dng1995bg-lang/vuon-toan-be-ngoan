@@ -85,7 +85,17 @@ class CoTrangKidsV4Tests(unittest.TestCase):
         status, data = c.req("GET", "/api/health")
         self.assertEqual(status, 200)
         self.assertTrue(data["ok"])
-        self.assertEqual(data["version"], "5.0")
+        self.assertEqual(data["version"], "6.0")
+
+        st_sc, sc = c.req("GET", "/api/site-config")
+        self.assertEqual(st_sc, 200)
+        self.assertTrue(sc["trial"]["enabled"])
+        self.assertEqual(sc["trial"]["days"], 3)
+
+        st_img1, _ = c.req("GET", "/images/co-trang-portrait.jpg")
+        st_img2, _ = c.req("GET", "/images/co-trang-classroom.jpg")
+        self.assertEqual(st_img1, 200)
+        self.assertEqual(st_img2, 200)
 
         status_html, html = c.req("GET", "/")
         self.assertEqual(status_html, 200)
@@ -93,108 +103,122 @@ class CoTrangKidsV4Tests(unittest.TestCase):
         self.assertNotIn("phuhuynh@vuontoan.vn", html)
 
     def test_02_admin_approval_time_quota_and_session_revocation(self):
-        # 1. New registration starts PENDING and receives NO session cookie
-        student = HttpClient(self.port)
-        st, reg = student.req(
-            "POST",
-            "/api/auth/register",
-            {
-                "email": "pendingparent@example.com",
-                "password": "secret123",
-                "full_name": "Mẹ Thảo",
-                "phone": "0912345678",
-                "role": "parent",
-                "child_name": "Bé Bi",
-                "child_age": 2,
-                "child_avatar": "hero-flash",
-            },
-        )
-        self.assertEqual(st, 201)
-        self.assertTrue(reg.get("pending_approval"))
-        self.assertIsNone(student.cookie)
-        uid = reg["user"]["id"]
-
-        # 2. Pending user CANNOT log in yet
-        st_blk, blk = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
-        self.assertEqual(st_blk, 403)
-        self.assertEqual(blk.get("code"), "pending")
-
-        # 3. Non-admin CANNOT access /api/admin/users
-        parent = HttpClient(self.port)
-        st_p, _ = parent.req("POST", "/api/auth/login", {"email": "phuhuynh@vuontoan.vn", "password": "123456"})
-        self.assertEqual(st_p, 200)
-        st_forb, _ = parent.req("GET", "/api/admin/users")
-        self.assertEqual(st_forb, 403)
-
-        # 4. Admin logs in & sees pending user
+        # Temporarily disable free trial to verify strict pending-approval mode
         admin = HttpClient(self.port)
         st_adm, adm_data = admin.req("POST", "/api/auth/login", {"email": "admin@cotrangkids.vn", "password": "CoTrang@2026"})
         self.assertEqual(st_adm, 200)
         self.assertEqual(adm_data["user"]["role"], "admin")
+        st_off, _ = admin.req("PUT", "/api/admin/site-config", {"trial": {"enabled": False}})
+        self.assertEqual(st_off, 200)
+        try:
+            # 1. New registration starts PENDING and receives NO session cookie when trial is off
+            student = HttpClient(self.port)
+            st, reg = student.req(
+                "POST",
+                "/api/auth/register",
+                {
+                    "email": "pendingparent@example.com",
+                    "password": "secret123",
+                    "full_name": "Mẹ Thảo",
+                    "phone": "0912345678",
+                    "role": "parent",
+                    "child_name": "Bé Bi",
+                    "child_age": 2,
+                    "child_avatar": "hero-flash",
+                },
+            )
+            self.assertEqual(st, 201)
+            self.assertTrue(reg.get("pending_approval"))
+            self.assertIsNone(student.cookie)
+            uid = reg["user"]["id"]
 
-        st_list, lst = admin.req("GET", "/api/admin/users")
-        self.assertEqual(st_list, 200)
-        self.assertGreaterEqual(lst["stats"]["pending"], 1)
+            # 2. Pending user CANNOT log in yet
+            st_blk, blk = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
+            self.assertEqual(st_blk, 403)
+            self.assertEqual(blk.get("code"), "pending")
 
-        # 5. Empty custom_date must be rejected (Codex P3 fix)
-        st_bad_date, _ = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "approve", "plan": "custom_date", "custom_date": ""})
-        self.assertEqual(st_bad_date, 400)
+            # 3. Non-admin CANNOT access /api/admin/users
+            parent = HttpClient(self.port)
+            st_p, _ = parent.req("POST", "/api/auth/login", {"email": "phuhuynh@vuontoan.vn", "password": "123456"})
+            self.assertEqual(st_p, 200)
+            st_forb, _ = parent.req("GET", "/api/admin/users")
+            self.assertEqual(st_forb, 403)
 
-        # 6. Admin approves for 1 month (30 days)
-        st_app, app_res = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "approve", "plan": "1m"})
-        self.assertEqual(st_app, 200)
-        self.assertEqual(app_res["user"]["approval_status"], "approved")
-        self.assertIsNotNone(app_res["user"]["access_expires_at"])
+            # 4. Admin sees pending user
+            st_list, lst = admin.req("GET", "/api/admin/users")
+            self.assertEqual(st_list, 200)
+            self.assertGreaterEqual(lst["stats"]["pending"], 1)
 
-        # 7. Approved student logs in and plays a new v4 Superhero game + 2yo profile!
-        st_ok, ok_data = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
-        self.assertEqual(st_ok, 200)
-        self.assertEqual(ok_data["children"][0]["age"], 2)
-        child_id = ok_data["children"][0]["id"]
+            # 5. Empty custom_date must be rejected
+            st_bad_date, _ = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "approve", "plan": "custom_date", "custom_date": ""})
+            self.assertEqual(st_bad_date, 400)
 
-        play_payload = {
-            "play_id": "hero-play-001",
-            "topic_id": "superheroes",
-            "game_id": "hero-rescue-capy",
-            "game_title": "Siêu Nhân Giải Cứu Capybara",
-            "score": 5,
-            "total": 5,
-            "first_try_correct": 5,
-            "duration_sec": 48,
-        }
-        st_s1, res1 = student.req("POST", f"/api/children/{child_id}/sessions", play_payload)
-        self.assertEqual(st_s1, 201)
-        self.assertEqual(res1["flowers"], 3)
-        st_s2, res2 = student.req("POST", f"/api/children/{child_id}/sessions", play_payload)
-        self.assertEqual(st_s2, 201)
-        self.assertTrue(res2.get("deduplicated"))
+            # 6. Admin approves for 1 month (30 days)
+            st_app, app_res = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "approve", "plan": "1m"})
+            self.assertEqual(st_app, 200)
+            self.assertEqual(app_res["user"]["approval_status"], "approved")
+            self.assertIsNotNone(app_res["user"]["access_expires_at"])
 
-        # 8. Admin suspends student -> existing session cookie is revoked IMMEDIATELY
-        st_sus, _ = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "suspend"})
-        self.assertEqual(st_sus, 200)
-        st_me, me_data = student.req("GET", "/api/auth/me")
-        self.assertEqual(st_me, 200)
-        self.assertFalse(me_data["authenticated"])
+            # 7. Approved student logs in and plays a Superhero game + gets points idempotently!
+            st_ok, ok_data = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
+            self.assertEqual(st_ok, 200)
+            self.assertEqual(ok_data["children"][0]["age"], 2)
+            child_id = ok_data["children"][0]["id"]
 
-        # 9. Re-approve with custom_days, then force expire in DB -> active cookie & login both blocked!
-        st_reapp, _ = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "approve", "plan": "custom_days", "custom_days": 10})
-        self.assertEqual(st_reapp, 200)
-        st_relogin, _ = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
-        self.assertEqual(st_relogin, 200)
+            play_payload = {
+                "play_id": "hero-play-001",
+                "topic_id": "superheroes",
+                "game_id": "hero-rescue-capy",
+                "game_title": "Siêu Nhân Giải Cứu Capybara",
+                "score": 5,
+                "total": 5,
+                "first_try_correct": 5,
+                "duration_sec": 48,
+            }
+            st_s1, res1 = student.req("POST", f"/api/children/{child_id}/sessions", play_payload)
+            self.assertEqual(st_s1, 201)
+            self.assertEqual(res1["flowers"], 3)
+            self.assertEqual(res1["points_earned"], 30)  # 10 game + 20 3-flower bonus
+            st_s2, res2 = student.req("POST", f"/api/children/{child_id}/sessions", play_payload)
+            self.assertEqual(st_s2, 201)
+            self.assertTrue(res2.get("deduplicated"))
+            self.assertEqual(res2["points_earned"], 0)
 
-        past_iso = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).isoformat()
-        conn = self.db.connect()
-        with conn:
-            conn.execute("UPDATE users SET access_expires_at = ? WHERE id = ?", (past_iso, uid))
-        conn.close()
+            # 8. Admin suspends student -> existing session cookie is revoked IMMEDIATELY
+            st_sus, _ = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "suspend"})
+            self.assertEqual(st_sus, 200)
+            st_me, me_data = student.req("GET", "/api/auth/me")
+            self.assertEqual(st_me, 200)
+            self.assertFalse(me_data["authenticated"])
 
-        st_me_exp, me_exp = student.req("GET", "/api/auth/me")
-        self.assertEqual(st_me_exp, 200)
-        self.assertFalse(me_exp["authenticated"])
+            # 9. Re-approve with custom_days, then force expire in DB -> active cookie locked into paywall & login blocked!
+            st_reapp, _ = admin.req("POST", f"/api/admin/users/{uid}/access", {"action": "approve", "plan": "custom_days", "custom_days": 10})
+            self.assertEqual(st_reapp, 200)
+            st_relogin, _ = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
+            self.assertEqual(st_relogin, 200)
 
-        st_login_exp, login_exp = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
-        self.assertEqual(st_login_exp, 403)
-        self.assertEqual(login_exp.get("code"), "expired")
+            past_iso = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).isoformat()
+            conn = self.db.connect()
+            with conn:
+                conn.execute("UPDATE users SET access_expires_at = ? WHERE id = ?", (past_iso, uid))
+            conn.close()
+
+            st_me_exp, me_exp = student.req("GET", "/api/auth/me")
+            self.assertEqual(st_me_exp, 200)
+            self.assertTrue(me_exp["locked"])
+            self.assertEqual(me_exp["access_state"], "access_expired")
+            self.assertTrue(me_exp.get("checkout_token"))
+
+            st_ch_blk, ch_blk = student.req("GET", "/api/children")
+            self.assertEqual(st_ch_blk, 403)
+            self.assertEqual(ch_blk.get("code"), "access_expired")
+            self.assertTrue(ch_blk.get("checkout_token"))
+
+            st_login_exp, login_exp = student.req("POST", "/api/auth/login", {"email": "pendingparent@example.com", "password": "secret123"})
+            self.assertEqual(st_login_exp, 403)
+            self.assertEqual(login_exp.get("code"), "expired")
+        finally:
+            admin.req("PUT", "/api/admin/site-config", {"trial": {"enabled": True, "days": 3}})
 
     def test_03_admin_password_env_sync_and_prod_demo_disabled(self):
         with tempfile.TemporaryDirectory() as td:
@@ -269,6 +293,13 @@ globalThis.navigator = { userAgent: "" };
   const { buildTimeRounds } = await import("./static/js/games/time_daily.js");
   const { buildPatternMatrixRounds } = await import("./static/js/games/patterns.js");
   const { buildTemplateGameRounds } = await import("./static/js/games/world_pack.js");
+  // Verify all v6 frontend ES modules resolve cleanly with zero missing exports
+  await import("./static/js/media.js");
+  await import("./static/js/payments.js");
+  await import("./static/js/events.js");
+  await import("./static/js/certificate.js");
+  await import("./static/js/dashboard.js");
+  await import("./static/js/admin.js");
 
   if (STAGES.length !== 4) throw new Error("Expected 4 stages");
   if (TOPICS.length !== 13) throw new Error("Expected 13 topics, got " + TOPICS.length);
@@ -352,74 +383,79 @@ globalThis.navigator = { userAgent: "" };
         self.assertEqual(cfg["bank"]["account_no"], "2562236522")
         self.assertEqual(cfg["bank"]["zalo_phone"], "0355346135")
 
-        # 2. Register with yearly plan -> returns checkout_token + order
-        buyer = HttpClient(self.port)
-        st_reg, reg = buyer.req(
-            "POST",
-            "/api/auth/register",
-            {
-                "email": "paymom@example.com",
-                "password": "secret123",
-                "full_name": "Mẹ Thanh Toán",
-                "phone": "0988777666",
-                "role": "parent",
-                "child_name": "Bé Na",
-                "child_age": 3,
-                "plan": "yearly",
-            },
-        )
-        self.assertEqual(st_reg, 201)
-        ctok = reg["checkout_token"]
-        order = reg["order"]
-        self.assertEqual(order["amount"], 399000)
-        self.assertIn("970418-2562236522", order["vietqr_url"])
-
-        # 3. Admin enables instant24h -> buyer reports transfer -> gets 24h access & session!
         admin = HttpClient(self.port)
         st_adm, _ = admin.req("POST", "/api/auth/login", {"email": "admin@cotrangkids.vn", "password": "CoTrang@2026"})
         self.assertEqual(st_adm, 200)
-        st_set, _ = admin.req("POST", "/api/admin/settings", {"payment_mode": "instant24h"})
-        self.assertEqual(st_set, 200)
-
-        st_rep, rep = buyer.req("POST", f"/api/payments/orders/{order['code']}/report", {"note": "CK BIDV", "checkout_token": ctok})
-        self.assertEqual(st_rep, 200)
-        self.assertTrue(rep["instant_granted"])
-        self.assertIsNotNone(buyer.cookie)
-
-        # 4. Webhook fails closed without secret, then unlocks 365d with valid secret & deduplicates replay
-        st_wh_closed, _ = pub.req("POST", "/api/payments/webhook", {"id": "tx1", "transferAmount": 399000, "content": order["code"]})
-        self.assertEqual(st_wh_closed, 503)
-
-        os.environ["PAYMENT_WEBHOOK_SECRET"] = "test-sepay-secret-xyz"
+        # Turn off trial briefly so buyer starts pending and tests instant24h report unlock
+        admin.req("PUT", "/api/admin/site-config", {"trial": {"enabled": False}})
         try:
-            st_wh_bad, _ = pub.req(
+            # 2. Register with yearly plan -> returns checkout_token + order
+            buyer = HttpClient(self.port)
+            st_reg, reg = buyer.req(
                 "POST",
-                "/api/payments/webhook",
-                {"id": "tx1", "transferAmount": 399000, "content": order["code"]},
-                headers={"Authorization": "Apikey wrong"},
+                "/api/auth/register",
+                {
+                    "email": "paymom@example.com",
+                    "password": "secret123",
+                    "full_name": "Mẹ Thanh Toán",
+                    "phone": "0988777666",
+                    "role": "parent",
+                    "child_name": "Bé Na",
+                    "child_age": 3,
+                    "plan": "yearly",
+                },
             )
-            self.assertEqual(st_wh_bad, 401)
+            self.assertEqual(st_reg, 201)
+            ctok = reg["checkout_token"]
+            order = reg["order"]
+            self.assertEqual(order["amount"], 399000)
+            self.assertIn("970418-2562236522", order["vietqr_url"])
 
-            st_wh_ok, wh_res = pub.req(
-                "POST",
-                "/api/payments/webhook",
-                {"id": "tx1001", "transferAmount": 399000, "transferType": "in", "content": f"CK {order['code']}"},
-                headers={"Authorization": "Apikey test-sepay-secret-xyz"},
-            )
-            self.assertEqual(st_wh_ok, 200)
-            self.assertEqual(wh_res["results"][0]["status"], "paid")
+            # 3. Admin enables instant24h -> buyer reports transfer -> gets 24h access & session!
+            st_set, _ = admin.req("POST", "/api/admin/settings", {"payment_mode": "instant24h"})
+            self.assertEqual(st_set, 200)
 
-            # Replay exact same webhook id -> already_processed
-            st_wh_dup, wh_dup = pub.req(
-                "POST",
-                "/api/payments/webhook",
-                {"id": "tx1001", "transferAmount": 399000, "transferType": "in", "content": f"CK {order['code']}"},
-                headers={"Authorization": "Apikey test-sepay-secret-xyz"},
-            )
-            self.assertEqual(st_wh_dup, 200)
-            self.assertEqual(wh_dup["results"][0]["status"], "already_processed")
+            st_rep, rep = buyer.req("POST", f"/api/payments/orders/{order['code']}/report", {"note": "CK BIDV", "checkout_token": ctok})
+            self.assertEqual(st_rep, 200)
+            self.assertTrue(rep["instant_granted"])
+            self.assertIsNotNone(buyer.cookie)
+
+            # 4. Webhook fails closed without secret, then unlocks 365d with valid secret & deduplicates replay
+            st_wh_closed, _ = pub.req("POST", "/api/payments/webhook", {"id": "tx1", "transferAmount": 399000, "content": order["code"]})
+            self.assertEqual(st_wh_closed, 503)
+
+            os.environ["PAYMENT_WEBHOOK_SECRET"] = "test-sepay-secret-xyz"
+            try:
+                st_wh_bad, _ = pub.req(
+                    "POST",
+                    "/api/payments/webhook",
+                    {"id": "tx1", "transferAmount": 399000, "content": order["code"]},
+                    headers={"Authorization": "Apikey wrong"},
+                )
+                self.assertEqual(st_wh_bad, 401)
+
+                st_wh_ok, wh_res = pub.req(
+                    "POST",
+                    "/api/payments/webhook",
+                    {"id": "tx1001", "transferAmount": 399000, "transferType": "in", "content": f"CK {order['code']}"},
+                    headers={"Authorization": "Apikey test-sepay-secret-xyz"},
+                )
+                self.assertEqual(st_wh_ok, 200)
+                self.assertEqual(wh_res["results"][0]["status"], "paid")
+
+                st_wh_dup, wh_dup = pub.req(
+                    "POST",
+                    "/api/payments/webhook",
+                    {"id": "tx1001", "transferAmount": 399000, "transferType": "in", "content": f"CK {order['code']}"},
+                    headers={"Authorization": "Apikey test-sepay-secret-xyz"},
+                )
+                self.assertEqual(st_wh_dup, 200)
+                self.assertEqual(wh_dup["results"][0]["status"], "already_processed")
+            finally:
+                os.environ.pop("PAYMENT_WEBHOOK_SECRET", None)
         finally:
-            os.environ.pop("PAYMENT_WEBHOOK_SECRET", None)
+            admin.req("PUT", "/api/admin/site-config", {"trial": {"enabled": True, "days": 3}})
+            admin.req("POST", "/api/admin/settings", {"payment_mode": "strict"})
             admin.req("POST", "/api/admin/settings", {"payment_mode": "strict"})
 
         # 5. Media CMS: Admin uploads PNG, SVG rejected (415), non-admin rejected (403), traversal rejected (400)
@@ -445,6 +481,170 @@ globalThis.navigator = { userAgent: "" };
         st_del_media, del_res = admin.req("DELETE", "/api/admin/media/cert_bg")
         self.assertEqual(st_del_media, 200)
         self.assertNotIn("cert_bg", del_res["media"])
+
+    def test_07_v6_trial_paywall_live_config_points_events_and_scoped_media(self):
+        admin = HttpClient(self.port)
+        st_adm, _ = admin.req("POST", "/api/auth/login", {"email": "admin@cotrangkids.vn", "password": "CoTrang@2026"})
+        self.assertEqual(st_adm, 200)
+
+        # 1. Default 3-day Free Trial registration issues session cookie immediately!
+        trial_user = HttpClient(self.port)
+        st_r, reg = trial_user.req(
+            "POST",
+            "/api/auth/register",
+            {
+                "email": "trial.mom@gmail.com",
+                "password": "secret123",
+                "full_name": "Mẹ Dùng Thử",
+                "child_name": "Bé Bắp",
+                "child_age": 4,
+            },
+        )
+        self.assertEqual(st_r, 201)
+        self.assertTrue(reg["trial_started"])
+        self.assertEqual(reg["trial_days"], 3)
+        self.assertIsNotNone(trial_user.cookie)
+        uid_t = reg["user"]["id"]
+        cid_t = reg["children"][0]["id"]
+
+        # 2. Repeat trial abuse via Gmail dot/plus trick is blocked (starts pending, no cookie)
+        dup_trial = HttpClient(self.port)
+        st_r2, reg2 = dup_trial.req(
+            "POST",
+            "/api/auth/register",
+            {
+                "email": "trialmom+second@gmail.com",
+                "password": "secret123",
+                "full_name": "Mẹ Lặp Lại",
+                "child_name": "Bé Bắp 2",
+                "child_age": 4,
+            },
+        )
+        self.assertEqual(st_r2, 201)
+        self.assertFalse(reg2["trial_started"])
+        self.assertTrue(reg2["pending_approval"])
+        self.assertIsNone(dup_trial.cookie)
+
+        # 3. Daily check-in (+5 pts, idempotent same day) + Admin bonus points (+50)
+        st_c1, chk1 = trial_user.req("POST", f"/api/children/{cid_t}/checkin", {})
+        self.assertEqual(st_c1, 200)
+        self.assertTrue(chk1["awarded"])
+        self.assertEqual(chk1["points_earned"], 5)
+        st_c2, chk2 = trial_user.req("POST", f"/api/children/{cid_t}/checkin", {})
+        self.assertEqual(st_c2, 200)
+        self.assertFalse(chk2["awarded"])
+        self.assertEqual(chk2["total_points"], 5)
+
+        st_ap, ap = admin.req("POST", f"/api/admin/children/{cid_t}/points", {"delta": 50, "reason": "Bé ngoan trên lớp"})
+        self.assertEqual(st_ap, 200)
+        self.assertEqual(ap["result"]["bonus_points"], 55)
+
+        # 4. Scoped media privacy: owner uploads user_bg & child_avatar; leading-zero rejected; non-owner gets 404/403; /api/site-media hides scoped slots!
+        png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
+        st_lz, _ = trial_user.req("PUT", f"/api/me/media/user_bg:00{uid_t}", png_bytes, headers={"Content-Type": "image/png"})
+        self.assertEqual(st_lz, 400)
+
+        st_ubg, ubg = trial_user.req("PUT", f"/api/me/media/user_bg:{uid_t}", png_bytes, headers={"Content-Type": "image/png"})
+        self.assertEqual(st_ubg, 200)
+        bg_url = ubg["saved"]["url"]
+
+        st_pub_m, pub_m = HttpClient(self.port).req("GET", "/api/site-media")
+        self.assertEqual(st_pub_m, 200)
+        self.assertNotIn(f"user_bg:{uid_t}", pub_m["media"])
+
+        # Owner & Admin can read scoped media; another logged-in user gets 404!
+        st_own_get, _ = trial_user.req("GET", bg_url)
+        self.assertEqual(st_own_get, 200)
+        st_adm_get, _ = admin.req("GET", bg_url)
+        self.assertEqual(st_adm_get, 200)
+
+        other_user = HttpClient(self.port)
+        other_user.req("POST", "/api/auth/login", {"email": "phuhuynh@vuontoan.vn", "password": "123456"})
+        st_oth_get, _ = other_user.req("GET", bg_url)
+        self.assertEqual(st_oth_get, 404)
+        st_oth_put, _ = other_user.req("PUT", f"/api/me/media/user_bg:{uid_t}", png_bytes, headers={"Content-Type": "image/png"})
+        self.assertEqual(st_oth_put, 403)
+
+        # 5. Live editable pricing & site_config validation (bad bank_bin rejected; monthly 99k -> 79k reflected in VietQR!)
+        st_bad_bin, _ = admin.req("PUT", "/api/admin/site-config", {"bank": {"bank_bin": "123"}})
+        self.assertEqual(st_bad_bin, 400)
+
+        st_cfg_up, cfg_up = admin.req(
+            "PUT",
+            "/api/admin/site-config",
+            {"plans": {"monthly": {"amount": 79000, "name": "Gói 1 Tháng Ưu Đãi"}}},
+        )
+        self.assertEqual(st_cfg_up, 200)
+        self.assertEqual(cfg_up["config"]["plans"]["monthly"]["amount"], 79000)
+
+        # 6. Events CRUD, Parent Notification Unread Count & RSVP
+        st_evc, evc = admin.req(
+            "POST",
+            "/api/admin/events",
+            {
+                "title": "Hội Thi Vẽ Tranh Mùa Xuân",
+                "category": "contest",
+                "event_date": "2026-12-25",
+                "event_time": "09:00",
+                "location": "Lớp Cô Trang",
+                "summary": "Bé vẽ tranh nhận 100 điểm thưởng",
+                "content": "Nội dung chi tiết hội thi.",
+                "pinned": True,
+                "notify_parents": True,
+            },
+        )
+        self.assertEqual(st_evc, 201)
+        eid = evc["event"]["id"]
+
+        st_ev_list, ev_list = trial_user.req("GET", "/api/events")
+        self.assertEqual(st_ev_list, 200)
+        self.assertGreaterEqual(ev_list["unread_count"], 1)
+
+        st_rsvp, rsvp_res = trial_user.req("POST", f"/api/events/{eid}/rsvp", {"status": "going"})
+        self.assertEqual(st_rsvp, 200)
+        self.assertEqual(rsvp_res["event"]["going_count"], 1)
+
+        st_read_all, ra_res = trial_user.req("POST", "/api/events/read-all", {})
+        self.assertEqual(st_read_all, 200)
+        self.assertEqual(ra_res["unread_count"], 0)
+
+        # 7. After 3-day trial expires (or admin revokes), ALL learning APIs are hard-blocked (403 + checkout_token) AND revoked cannot abuse instant24h!
+        st_rev, _ = admin.req("POST", f"/api/admin/users/{uid_t}/access", {"action": "revoke"})
+        self.assertEqual(st_rev, 200)
+
+        st_me_lk, me_lk = trial_user.req("GET", "/api/auth/me")
+        self.assertEqual(st_me_lk, 200)
+        self.assertTrue(me_lk["locked"])
+        self.assertEqual(me_lk["access_state"], "trial_expired")
+        chk_tok = me_lk["checkout_token"]
+        self.assertTrue(chk_tok)
+
+        st_blk_ch, blk_ch = trial_user.req("GET", "/api/children")
+        self.assertEqual(st_blk_ch, 403)
+        self.assertEqual(blk_ch["code"], "trial_expired")
+
+        st_blk_rsvp, _ = trial_user.req("POST", f"/api/events/{eid}/rsvp", {"status": "maybe"})
+        self.assertEqual(st_blk_rsvp, 403)
+
+        # Creating monthly order uses live edited price 79000!
+        st_ord, ord_res = trial_user.req("POST", "/api/payments/orders", {"plan": "monthly", "checkout_token": chk_tok})
+        self.assertEqual(st_ord, 201)
+        self.assertEqual(ord_res["order"]["amount"], 79000)
+
+        # Even if instant24h is on, an admin-revoked account does NOT get instant24h restore!
+        admin.req("POST", "/api/admin/settings", {"payment_mode": "instant24h"})
+        st_rep_rev, rep_rev = trial_user.req(
+            "POST",
+            f"/api/payments/orders/{ord_res['order']['code']}/report",
+            {"note": "test", "checkout_token": chk_tok},
+        )
+        self.assertEqual(st_rep_rev, 200)
+        self.assertFalse(rep_rev["instant_granted"])
+
+        # Restore defaults cleanly
+        admin.req("POST", "/api/admin/settings", {"payment_mode": "strict"})
+        admin.req("PUT", "/api/admin/site-config", {"plans": {"monthly": {"amount": 99000, "name": "Gói 1 Tháng"}}})
+        admin.req("DELETE", f"/api/admin/events/{eid}")
 
 
 if __name__ == "__main__":

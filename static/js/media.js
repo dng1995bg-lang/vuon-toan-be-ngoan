@@ -116,7 +116,10 @@ export const THEME_PRESETS = [
 
 class SiteConfigStore {
   constructor() {
-    this.data = structuredClone ? structuredClone(DEFAULT_PUBLIC_CONFIG) : JSON.parse(JSON.stringify(DEFAULT_PUBLIC_CONFIG));
+    this.data =
+      typeof structuredClone === 'function'
+        ? structuredClone(DEFAULT_PUBLIC_CONFIG)
+        : JSON.parse(JSON.stringify(DEFAULT_PUBLIC_CONFIG));
   }
 
   async load() {
