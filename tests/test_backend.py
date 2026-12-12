@@ -85,7 +85,7 @@ class CoTrangKidsV4Tests(unittest.TestCase):
         status, data = c.req("GET", "/api/health")
         self.assertEqual(status, 200)
         self.assertTrue(data["ok"])
-        self.assertEqual(data["version"], "4.0")
+        self.assertEqual(data["version"], "5.0")
 
         status_html, html = c.req("GET", "/")
         self.assertEqual(status_html, 200)
@@ -259,6 +259,7 @@ globalThis.navigator = { userAgent: "" };
 
 (async () => {
   const { ALL_GAMES, TOPICS, STAGES } = await import("./static/js/curriculum.js");
+  const { BGM_TRACKS, SPEED_STEPS, sound } = await import("./static/js/audio.js");
   const { renderCertificateSvg } = await import("./static/js/svg-art.js");
   const { cleanForSpeech } = await import("./static/js/coach-lines.js");
   const { buildNumberGameRounds } = await import("./static/js/games/numbers.js");
@@ -270,8 +271,11 @@ globalThis.navigator = { userAgent: "" };
   const { buildTemplateGameRounds } = await import("./static/js/games/world_pack.js");
 
   if (STAGES.length !== 4) throw new Error("Expected 4 stages");
-  if (TOPICS.length !== 12) throw new Error("Expected 12 topics");
-  if (ALL_GAMES.length !== 112) throw new Error("Expected 112 games, got " + ALL_GAMES.length);
+  if (TOPICS.length !== 13) throw new Error("Expected 13 topics, got " + TOPICS.length);
+  if (ALL_GAMES.length !== 128) throw new Error("Expected 128 games, got " + ALL_GAMES.length);
+  if (BGM_TRACKS.length !== 5) throw new Error("Expected 5 BGM tracks");
+  if (SPEED_STEPS.length !== 13) throw new Error("Expected 13 speed steps");
+  if (sound.bgmVolume < 0.5) throw new Error("Expected default bgmVolume >= 0.5, got " + sound.bgmVolume);
 
   const rangeOut = cleanForSpeech("Bé 2–5 tuổi học 5 − 2 = 3");
   if (!rangeOut.includes("hai đến năm") || !rangeOut.includes("năm trừ hai")) {
@@ -279,7 +283,12 @@ globalThis.navigator = { userAgent: "" };
   }
 
   let totalRounds = 0;
+  let touchGames = 0;
   for (const g of ALL_GAMES) {
+    if (g.input === "touch") {
+      touchGames++;
+      continue;
+    }
     let rounds;
     if (g.engine === "template") {
       rounds = buildTemplateGameRounds(g, 4);
@@ -304,7 +313,8 @@ globalThis.navigator = { userAgent: "" };
       totalRounds++;
     }
   }
-  if (totalRounds !== 560) throw new Error("Expected 560 rounds, got " + totalRounds);
+  if (totalRounds !== 560) throw new Error("Expected 560 camera rounds, got " + totalRounds);
+  if (touchGames !== 16) throw new Error("Expected 16 iPad touch games, got " + touchGames);
 
   const certSvg = renderCertificateSvg({
     id: 99,
@@ -331,6 +341,110 @@ globalThis.navigator = { userAgent: "" };
         parsed_svg = ET.fromstring(svg_str)
         self.assertTrue(parsed_svg.tag.endswith("svg"))
         self.assertIn("CÔ TRANG KIDS", svg_str)
+
+    def test_06_v5_payments_webhook_and_media_cms(self):
+        # 1. Public payment config exposes 99k / 399k / 999k & BIDV 2562236522 + Zalo 0355346135
+        pub = HttpClient(self.port)
+        st_cfg, cfg = pub.req("GET", "/api/payments/config")
+        self.assertEqual(st_cfg, 200)
+        amounts = {p["id"]: p["amount"] for p in cfg["plans"]}
+        self.assertEqual(amounts, {"monthly": 99000, "yearly": 399000, "lifetime": 999000})
+        self.assertEqual(cfg["bank"]["account_no"], "2562236522")
+        self.assertEqual(cfg["bank"]["zalo_phone"], "0355346135")
+
+        # 2. Register with yearly plan -> returns checkout_token + order
+        buyer = HttpClient(self.port)
+        st_reg, reg = buyer.req(
+            "POST",
+            "/api/auth/register",
+            {
+                "email": "paymom@example.com",
+                "password": "secret123",
+                "full_name": "Mẹ Thanh Toán",
+                "phone": "0988777666",
+                "role": "parent",
+                "child_name": "Bé Na",
+                "child_age": 3,
+                "plan": "yearly",
+            },
+        )
+        self.assertEqual(st_reg, 201)
+        ctok = reg["checkout_token"]
+        order = reg["order"]
+        self.assertEqual(order["amount"], 399000)
+        self.assertIn("970418-2562236522", order["vietqr_url"])
+
+        # 3. Admin enables instant24h -> buyer reports transfer -> gets 24h access & session!
+        admin = HttpClient(self.port)
+        st_adm, _ = admin.req("POST", "/api/auth/login", {"email": "admin@cotrangkids.vn", "password": "CoTrang@2026"})
+        self.assertEqual(st_adm, 200)
+        st_set, _ = admin.req("POST", "/api/admin/settings", {"payment_mode": "instant24h"})
+        self.assertEqual(st_set, 200)
+
+        st_rep, rep = buyer.req("POST", f"/api/payments/orders/{order['code']}/report", {"note": "CK BIDV", "checkout_token": ctok})
+        self.assertEqual(st_rep, 200)
+        self.assertTrue(rep["instant_granted"])
+        self.assertIsNotNone(buyer.cookie)
+
+        # 4. Webhook fails closed without secret, then unlocks 365d with valid secret & deduplicates replay
+        st_wh_closed, _ = pub.req("POST", "/api/payments/webhook", {"id": "tx1", "transferAmount": 399000, "content": order["code"]})
+        self.assertEqual(st_wh_closed, 503)
+
+        os.environ["PAYMENT_WEBHOOK_SECRET"] = "test-sepay-secret-xyz"
+        try:
+            st_wh_bad, _ = pub.req(
+                "POST",
+                "/api/payments/webhook",
+                {"id": "tx1", "transferAmount": 399000, "content": order["code"]},
+                headers={"Authorization": "Apikey wrong"},
+            )
+            self.assertEqual(st_wh_bad, 401)
+
+            st_wh_ok, wh_res = pub.req(
+                "POST",
+                "/api/payments/webhook",
+                {"id": "tx1001", "transferAmount": 399000, "transferType": "in", "content": f"CK {order['code']}"},
+                headers={"Authorization": "Apikey test-sepay-secret-xyz"},
+            )
+            self.assertEqual(st_wh_ok, 200)
+            self.assertEqual(wh_res["results"][0]["status"], "paid")
+
+            # Replay exact same webhook id -> already_processed
+            st_wh_dup, wh_dup = pub.req(
+                "POST",
+                "/api/payments/webhook",
+                {"id": "tx1001", "transferAmount": 399000, "transferType": "in", "content": f"CK {order['code']}"},
+                headers={"Authorization": "Apikey test-sepay-secret-xyz"},
+            )
+            self.assertEqual(st_wh_dup, 200)
+            self.assertEqual(wh_dup["results"][0]["status"], "already_processed")
+        finally:
+            os.environ.pop("PAYMENT_WEBHOOK_SECRET", None)
+            admin.req("POST", "/api/admin/settings", {"payment_mode": "strict"})
+
+        # 5. Media CMS: Admin uploads PNG, SVG rejected (415), non-admin rejected (403), traversal rejected (400)
+        png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
+        svg_bytes = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"
+
+        st_svg, _ = admin.req("PUT", "/api/admin/media/site_bg", svg_bytes, headers={"Content-Type": "image/svg+xml"})
+        self.assertEqual(st_svg, 415)
+
+        st_trav, _ = admin.req("PUT", "/api/admin/media/world_card:evil", png_bytes, headers={"Content-Type": "image/png"})
+        self.assertEqual(st_trav, 400)
+
+        st_nonadm, _ = buyer.req("PUT", "/api/admin/media/site_bg", png_bytes, headers={"Content-Type": "image/png"})
+        self.assertEqual(st_nonadm, 403)
+
+        st_up, up_res = admin.req("PUT", "/api/admin/media/cert_bg", png_bytes, headers={"Content-Type": "image/png"})
+        self.assertEqual(st_up, 200)
+        self.assertIn("cert_bg", up_res["media"])
+
+        st_get_media, _ = pub.req("GET", up_res["media"]["cert_bg"])
+        self.assertEqual(st_get_media, 200)
+
+        st_del_media, del_res = admin.req("DELETE", "/api/admin/media/cert_bg")
+        self.assertEqual(st_del_media, 200)
+        self.assertNotIn("cert_bg", del_res["media"])
 
 
 if __name__ == "__main__":
