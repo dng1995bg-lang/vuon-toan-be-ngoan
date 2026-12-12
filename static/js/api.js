@@ -3,10 +3,11 @@
  */
 
 async function request(url, options = {}) {
+  const { headers: extraHeaders, ...restOptions } = options;
   const opts = {
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
+    ...restOptions,
+    headers: { 'Content-Type': 'application/json', ...(extraHeaders || {}) },
   };
   if (opts.body && typeof opts.body !== 'string' && !(opts.body instanceof Blob)) {
     opts.body = JSON.stringify(opts.body);

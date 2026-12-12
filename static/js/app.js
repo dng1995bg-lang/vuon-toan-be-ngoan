@@ -1412,7 +1412,7 @@ async function openVoiceSettingsModal() {
             <label for="bgm-volume-slider" style="font-weight:800;font-size:0.86rem;color:var(--ink-700);white-space:nowrap;">
               🔊 Âm lượng nhạc nền: <strong id="bgm-vol-val" style="color:var(--sky-600);">${volPct}%</strong>
             </label>
-            <input id="bgm-volume-slider" type="range" min="0" max="100" step="5" value="${volPct}" style="flex:1;" />
+            <input id="bgm-volume-slider" type="range" min="0" max="100" step="1" value="${volPct}" style="flex:1;" />
           </div>
         </div>
 

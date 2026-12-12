@@ -284,9 +284,12 @@ export class TouchArcadeRunner {
     );
 
     this._setScore(0, 5);
+    const childLabel = /^b[eé]\b/i.test((this.child.name || '').trim())
+      ? this.child.name.trim()
+      : `Bé ${(this.child.name || 'ngoan').trim()}`;
     this._setPrompt(
-      `Bé ${this.child.name} chọn màu yêu thích rồi vẽ tô thật rực rỡ nhé!`,
-      `Bé ${this.child.name} ơi, mình cùng vẽ và tô màu thật đẹp nhé! Con chạm chọn màu ở bên dưới, rồi tô lên bức tranh nha!`
+      `${childLabel} chọn màu yêu thích rồi vẽ tô thật rực rỡ nhé!`,
+      `${childLabel} ơi, mình cùng vẽ và tô màu thật đẹp nhé! Con chạm chọn màu ở bên dưới, rồi tô lên bức tranh nha!`
     );
 
     const wrap = this.container.querySelector('#paint-wrap');
