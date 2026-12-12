@@ -38,14 +38,21 @@ import { buildMeasurementRounds } from './games/measurement.js';
 import { buildTimeRounds } from './games/time_daily.js';
 import { buildPatternMatrixRounds } from './games/patterns.js';
 import { buildTemplateGameRounds } from './games/world_pack.js';
-import { openCertificateModal } from './certificate.js';
+import { buildCertRenderOptions, openCertificateModal } from './certificate.js';
 import {
   openChildFormModal,
   openParentGateModal,
   renderParentDashboard,
 } from './dashboard.js';
 import { renderAdminPortal } from './admin.js';
-import { siteMedia } from './media.js';
+import {
+  EVENT_CATEGORIES,
+  openPointsSheetModal,
+  openProfileMediaModal,
+  renderChildAvatarHtml,
+  renderEventsPage,
+} from './events.js';
+import { siteConfig, siteMedia } from './media.js';
 import { openPaymentCheckoutModal, renderPricingSectionHtml } from './payments.js';
 
 const ACTIVE_CHILD_KEY = 'vtbn_active_child_id';
@@ -55,14 +62,18 @@ const state = {
   children: [],
   activeChildId: Number(localStorage.getItem(ACTIVE_CHILD_KEY)) || null,
   dashboard: null,
-  view: 'landing', // landing | profiles | hub | topic | play | rewards | dashboard | admin
+  view: 'landing', // landing | profiles | hub | topic | play | rewards | events | dashboard | admin
   selectedTopicId: TOPICS[0].id,
   activeGameId: null,
   rewardsTab: 'certs',
   authTab: 'login',
-  selectedRegPlan: 'yearly',
+  selectedRegPlan: '',
   pendingRegisterMsg: '',
   pendingCheckout: null, // { checkoutToken, order, userEmail, userName }
+  lockedState: null, // { reason, checkoutToken }
+  eventsData: { events: [], unread_count: 0, pinned_event: null },
+  dismissedPinnedEventId: null,
+  bellOpen: false,
   selectedStage: 'all', // 'all' | 1 | 2 | 3 | 4 | 'touch'
   selectedDifficulty: 'all',
   topicDiffFilter: 'all',
@@ -70,6 +81,7 @@ const state = {
   adminPendingCount: 0,
   runner: null,
   dashboardLoadSeq: 0,
+  eventsPollTimer: null,
 };
 
 function getActiveChild() {
@@ -109,21 +121,120 @@ async function refreshAdminPendingCount() {
   } catch {}
 }
 
+async function refreshEventsData() {
+  if (!state.user) {
+    state.eventsData = { events: [], unread_count: 0, pinned_event: null };
+    return;
+  }
+  try {
+    state.eventsData = await api.listEvents();
+    const badge = document.querySelector('#bell-unread-badge');
+    if (badge) {
+      const n = state.eventsData?.unread_count || 0;
+      badge.textContent = n > 9 ? '9+' : n > 0 ? String(n) : '';
+      badge.style.display = n > 0 ? 'grid' : 'none';
+    }
+  } catch {}
+}
+
+function startEventsPolling() {
+  if (state.eventsPollTimer) clearInterval(state.eventsPollTimer);
+  state.eventsPollTimer = setInterval(() => {
+    if (state.user && !document.hidden) refreshEventsData();
+  }, 60000);
+}
+
+async function performLogout() {
+  sound.stopBgm();
+  stopRunner();
+  if (state.eventsPollTimer) {
+    clearInterval(state.eventsPollTimer);
+    state.eventsPollTimer = null;
+  }
+  await api.logout().catch(() => {});
+  state.user = null;
+  state.children = [];
+  state.dashboard = null;
+  state.lockedState = null;
+  state.bellOpen = false;
+  state.parentUnlocked = false;
+  state.adminPendingCount = 0;
+  state.eventsData = { events: [], unread_count: 0, pinned_event: null };
+  siteMedia.applyBackground(null);
+  state.view = 'landing';
+  showToast('Đã đăng xuất an toàn.', 'success');
+  renderApp();
+}
+
+function openLockedPaywall(reason, checkoutToken, userObj = null) {
+  stopRunner();
+  const u = userObj || state.user || {};
+  state.lockedState = { reason, checkoutToken };
+  openPaymentCheckoutModal({
+    initialPlan: 'yearly',
+    checkoutToken,
+    userEmail: u.email || '',
+    userName: u.full_name || '',
+    locked: true,
+    lockReason: reason,
+    onLogout: performLogout,
+    showToast,
+    onInstantGranted: () => boot(),
+  });
+}
+
+function handlePaywallError(err) {
+  if (err && (err.code === 'trial_expired' || err.code === 'access_expired' || err.code === 'pending') && err.data?.checkout_token) {
+    openLockedPaywall(err.code, err.data.checkout_token, err.data.user || state.user);
+    return true;
+  }
+  return false;
+}
+
+function renderTrialBannerHtml() {
+  const u = state.user;
+  if (!u || u.role === 'admin' || !u.is_trial || !u.access_expires_at) return '';
+  const diffMs = new Date(u.access_expires_at).getTime() - Date.now();
+  if (diffMs <= 0) return '';
+  const daysLeft = Math.floor(diffMs / 86400000);
+  const hoursLeft = Math.max(1, Math.ceil((diffMs % 86400000) / 3600000));
+  const urgent = diffMs < 36 * 3600000;
+  const tpl = siteConfig.trial?.banner_text || '🎁 Bé đang dùng thử miễn phí {days} ngày trọn bộ 128 trò chơi!';
+  const text = tpl.replace(/\{days\}/g, String(siteConfig.trial?.days || 3));
+  const remText = daysLeft > 0 ? `Còn ${daysLeft} ngày ${hoursLeft} giờ` : `Chỉ còn ${hoursLeft} giờ`;
+  return `
+    <div style="padding:0 16px;">
+      <div class="trial-countdown-bar ${urgent ? 'is-urgent' : ''}">
+        <div>
+          <span>${escapeHtml(text)}</span>
+          <span class="pill" style="margin-left:8px;background:#FFF;color:${urgent ? '#B91C1C' : '#92400E'};font-size:0.78rem;padding:3px 9px;">⏱️ ${remText}</span>
+        </div>
+        <button type="button" class="btn btn-coral btn-sm" id="trial-bar-upgrade-btn">💎 Nâng Cấp Ngay</button>
+      </div>
+    </div>
+  `;
+}
+
 async function loadChildDashboard(childId) {
   if (!childId) return null;
   const seq = ++state.dashboardLoadSeq;
-  const data = await api.getChildDashboard(childId);
-  if (seq !== state.dashboardLoadSeq || state.activeChildId !== childId) {
+  try {
+    const data = await api.getChildDashboard(childId);
+    if (seq !== state.dashboardLoadSeq || state.activeChildId !== childId) {
+      return null;
+    }
+    state.dashboard = data;
+    if (state.dashboard?.child) {
+      const idx = state.children.findIndex((c) => c.id === childId);
+      if (idx >= 0) {
+        state.children[idx] = { ...state.children[idx], ...state.dashboard.child };
+      }
+    }
+    return state.dashboard;
+  } catch (err) {
+    handlePaywallError(err);
     return null;
   }
-  state.dashboard = data;
-  if (state.dashboard?.child) {
-    const idx = state.children.findIndex((c) => c.id === childId);
-    if (idx >= 0) {
-      state.children[idx] = { ...state.children[idx], ...state.dashboard.child };
-    }
-  }
-  return state.dashboard;
 }
 
 async function selectChild(childId, targetView = 'hub') {
@@ -186,14 +297,21 @@ function startGame(gameId) {
 function renderTopbar() {
   const child = getActiveChild();
   const isAdmin = state.user?.role === 'admin';
+  const brandTitle = siteConfig.brand?.site_title || 'Cô Trang Kids';
+  const unread = state.eventsData?.unread_count || 0;
+  const recentEvs = (state.eventsData?.events || []).slice(0, 5);
+  const canCustomMedia = isAdmin || siteConfig.points?.allow_parent_custom_bg !== false || siteConfig.points?.allow_parent_avatar_upload !== false;
+
   return `
     <header class="topbar">
       <div class="topbar-inner">
         <button type="button" class="brand" id="nav-brand-home">
-          <div class="brand-mark">${renderIconSvg('hero-flash', 34)}</div>
+          <div class="brand-mark" style="overflow:hidden;padding:0;">
+            <img src="${escapeHtml(siteMedia.getTeacherAvatar())}" alt="${escapeHtml(brandTitle)}" style="width:100%;height:100%;object-fit:cover;object-position:center top;" />
+          </div>
           <div>
-            <div class="brand-title">Cô Trang Kids</div>
-            <div class="brand-sub">PHÁT TRIỂN TOÀN DIỆN 2–5 TUỔI • ${ALL_GAMES.length} TRÒ CHƠI</div>
+            <div class="brand-title">${escapeHtml(brandTitle)}</div>
+            <div class="brand-sub">2–5 TUỔI • ${ALL_GAMES.length} TRÒ CHƠI</div>
           </div>
         </button>
 
@@ -202,8 +320,9 @@ function renderTopbar() {
             ? `<nav class="nav-links" aria-label="Điều hướng chính">
                 ${
                   child
-                    ? `<button type="button" class="nav-tab ${state.view === 'hub' || state.view === 'topic' || state.view === 'play' ? 'active' : ''}" data-nav="hub">🗺️ Lộ Trình</button>
-                       <button type="button" class="nav-tab ${state.view === 'rewards' ? 'active' : ''}" data-nav="rewards">🏅 Phiếu Bé Ngoan</button>
+                    ? `<button type="button" class="nav-tab ${state.view === 'hub' || state.view === 'topic' || state.view === 'play' ? 'active' : ''}" data-nav="hub">🗺️ Học</button>
+                       <button type="button" class="nav-tab ${state.view === 'rewards' ? 'active' : ''}" data-nav="rewards">🏅 Phiếu</button>
+                       <button type="button" class="nav-tab ${state.view === 'events' ? 'active' : ''}" data-nav="events">📅 Sự Kiện</button>
                        <button type="button" class="nav-tab ${state.view === 'dashboard' ? 'active' : ''}" data-nav="dashboard">👨‍👩‍👧 Phụ Huynh</button>`
                     : ''
                 }
@@ -220,39 +339,85 @@ function renderTopbar() {
         }
 
         <div class="topbar-controls">
+          <div class="bell-wrap">
+            <button type="button" class="bell-btn" id="toggle-bell-btn" title="Thông báo sự kiện từ Cô Trang" aria-label="Thông báo sự kiện">
+              🔔
+              <span id="bell-unread-badge" class="bell-badge" style="display:${unread > 0 ? 'grid' : 'none'};">${unread > 9 ? '9+' : unread || ''}</span>
+            </button>
+            ${
+              state.bellOpen
+                ? `<div class="bell-popover" id="bell-popover">
+                    <div class="bell-popover-head">
+                      <strong style="font-size:0.9rem;">🔔 Thông Báo &amp; Sự Kiện</strong>
+                      ${unread > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="bell-read-all" style="font-size:0.74rem;padding:4px 8px;">✓ Đọc hết</button>` : ''}
+                    </div>
+                    <div>
+                      ${
+                        recentEvs.length === 0
+                          ? `<div style="padding:18px;text-align:center;font-size:0.84rem;color:var(--ink-500);font-weight:700;">Chưa có thông báo mới nào.</div>`
+                          : recentEvs
+                              .map((ev) => {
+                                const cat = EVENT_CATEGORIES[ev.category] || EVENT_CATEGORIES.notice;
+                                return `
+                                  <button type="button" class="bell-popover-item ${!ev.is_read && ev.notify_parents ? 'unread' : ''}" data-bell-open="1">
+                                    <span style="font-size:1.25rem;flex-shrink:0;">${cat.label.split(' ')[0]}</span>
+                                    <div style="flex:1;min-width:0;">
+                                      <div style="font-weight:800;font-size:0.85rem;color:var(--ink-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(ev.title)}</div>
+                                      <div style="font-size:0.75rem;color:var(--ink-500);font-weight:700;">📅 ${formatDateVN(ev.event_date)} ${!ev.is_read && ev.notify_parents ? '• 🔵 Mới' : ''}</div>
+                                    </div>
+                                  </button>`;
+                              })
+                              .join('')
+                      }
+                    </div>
+                    <div style="padding:8px 12px;text-align:center;border-top:1.5px solid var(--border-soft);">
+                      <button type="button" class="btn btn-primary btn-sm" id="bell-view-all-btn" style="width:100%;">📅 Xem Tất Cả Sự Kiện</button>
+                    </div>
+                  </div>`
+                : ''
+            }
+          </div>
+
           <button type="button" class="audio-toggle ${sound.voiceEnabled ? 'is-on' : ''}" id="toggle-voice-btn" title="Bật/tắt giọng đọc Cô Trang">
-            ${sound.voiceEnabled ? '🔊 Cô Trang' : '🔇 Tắt giọng'}
+            ${sound.voiceEnabled ? '🔊' : '🔇'}
           </button>
-          <button type="button" class="audio-toggle" id="open-voice-settings-btn" title="Chọn 6 giọng AI, 13 tốc độ & 5 nhạc nền + âm lượng">
-            🎙️ Giọng &amp; Nhạc
+          <button type="button" class="audio-toggle" id="open-voice-settings-btn" title="6 giọng AI, 13 tốc độ & 5 nhạc nền + âm lượng">
+            🎙️ Giọng
           </button>
-          <button type="button" class="audio-toggle ${sound.bgmEnabled ? 'is-on' : ''}" id="toggle-bgm-btn" title="Bật/tắt nhạc nền vui nhộn cho bé">
-            ${sound.bgmEnabled ? '🎶 Nhạc' : '🔕 Nhạc'}
+          <button type="button" class="audio-toggle ${sound.bgmEnabled ? 'is-on' : ''}" id="toggle-bgm-btn" title="Bật/tắt nhạc nền">
+            ${sound.bgmEnabled ? '🎶' : '🔕'}
           </button>
           ${
+            canCustomMedia && state.user
+              ? `<button type="button" class="audio-toggle" id="open-profile-media-btn" title="Đổi ảnh nền riêng & ảnh đại diện bé">🎨</button>`
+              : ''
+          }
+          ${
             !isAdmin && state.user
-              ? `<button type="button" class="audio-toggle" id="open-upgrade-btn" style="background:#FFF8E1;border-color:#FCD34D;color:#92400E;" title="Gia hạn / Nâng cấp gói học VietQR">💎 Gói Học</button>`
+              ? `<button type="button" class="audio-toggle" id="open-upgrade-btn" style="background:#FFF8E1;border-color:#FCD34D;color:#92400E;" title="Gia hạn / Nâng cấp gói học VietQR">💎 Gói</button>`
               : ''
           }
           ${
             child
               ? `<button type="button" class="child-chip" id="switch-profile-btn" title="Đổi hồ sơ bé">
-                  <span class="child-chip-avatar">${renderIconSvg(child.avatar, 28)}</span>
+                  <span class="child-chip-avatar">${renderChildAvatarHtml(child, 30)}</span>
                   <span class="child-chip-name">${escapeHtml(child.name)}</span>
-                  <span style="font-size:0.72rem;">▼</span>
+                  <span style="font-size:0.7rem;">▼</span>
                 </button>`
               : ''
           }
-          <button type="button" class="btn btn-ghost btn-sm" id="logout-btn">Đăng xuất</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="logout-btn" style="padding:7px 11px;">Thoát</button>
         </div>
       </div>
     </header>
+    ${renderTrialBannerHtml()}
   `;
 }
 
 function bindTopbarEvents(root) {
   root.querySelector('#nav-brand-home')?.addEventListener('click', () => {
     sound.playTap();
+    state.bellOpen = false;
     navigate(getActiveChild() ? 'hub' : state.user?.role === 'admin' ? 'admin' : 'profiles');
   });
 
@@ -260,6 +425,7 @@ function bindTopbarEvents(root) {
     btn.addEventListener('click', () => {
       sound.unlockFromGesture();
       sound.playTap();
+      state.bellOpen = false;
       const target = btn.dataset.nav;
       if (target === 'dashboard' && !state.parentUnlocked && state.user?.role !== 'admin') {
         openParentGateModal(() => {
@@ -272,20 +438,75 @@ function bindTopbarEvents(root) {
     });
   });
 
+  root.querySelector('#toggle-bell-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sound.playTap();
+    state.bellOpen = !state.bellOpen;
+    renderApp();
+  });
+
+  root.querySelector('#bell-read-all')?.addEventListener('click', async () => {
+    try {
+      state.eventsData = await api.markAllEventsRead();
+      showToast('✓ Đã đánh dấu đã đọc tất cả thông báo!', 'success');
+      renderApp();
+    } catch {}
+  });
+
+  root.querySelector('#bell-view-all-btn')?.addEventListener('click', () => {
+    state.bellOpen = false;
+    navigate('events');
+  });
+
+  root.querySelectorAll('[data-bell-open]').forEach((b) =>
+    b.addEventListener('click', () => {
+      state.bellOpen = false;
+      navigate('events');
+    })
+  );
+
+  root.querySelector('#open-profile-media-btn')?.addEventListener('click', () => {
+    sound.playTap();
+    state.bellOpen = false;
+    openProfileMediaModal({
+      user: state.user,
+      children: state.children,
+      showToast,
+      handlePaywallError,
+      onChanged: (nextUser, nextChildren) => {
+        state.user = nextUser;
+        state.children = nextChildren;
+        renderApp();
+      },
+    });
+  });
+
+  root.querySelector('#trial-bar-upgrade-btn')?.addEventListener('click', () => {
+    sound.playTap();
+    openPaymentCheckoutModal({
+      initialPlan: 'yearly',
+      userEmail: state.user?.email || '',
+      userName: state.user?.full_name || '',
+      showToast,
+      onInstantGranted: () => boot(),
+    });
+  });
+
   const voiceBtn = root.querySelector('#toggle-voice-btn');
   if (voiceBtn) {
     voiceBtn.addEventListener('click', () => {
       sound.unlockFromGesture();
       const on = sound.toggleVoice();
       voiceBtn.classList.toggle('is-on', on);
-      voiceBtn.textContent = on ? '🔊 Cô Trang' : '🔇 Tắt giọng';
-      showToast(on ? `🔊 Đã bật giọng đọc dịu dàng của ${TEACHER_NAME}` : '🔇 Đã tắt giọng đọc');
+      voiceBtn.textContent = on ? '🔊' : '🔇';
+      showToast(on ? `🔊 Đã bật giọng đọc dịu dàng của ${siteConfig.brand?.teacher_name || TEACHER_NAME}` : '🔇 Đã tắt giọng đọc');
     });
   }
 
   root.querySelector('#open-voice-settings-btn')?.addEventListener('click', () => {
     sound.unlockFromGesture();
     sound.playTap();
+    state.bellOpen = false;
     openVoiceSettingsModal();
   });
 
@@ -295,7 +516,7 @@ function bindTopbarEvents(root) {
       sound.unlockFromGesture();
       const on = sound.toggleBgm();
       bgmBtn.classList.toggle('is-on', on);
-      bgmBtn.textContent = on ? '🎶 Nhạc' : '🔕 Nhạc';
+      bgmBtn.textContent = on ? '🎶' : '🔕';
       showToast(on ? `🎶 Đang phát nhạc nền: ${sound.getBgmTrack().name}` : '🔕 Đã tắt nhạc nền');
     });
   }
@@ -307,79 +528,120 @@ function bindTopbarEvents(root) {
       userEmail: state.user?.email || '',
       userName: state.user?.full_name || '',
       showToast,
+      onInstantGranted: () => boot(),
     });
   });
 
   root.querySelector('#switch-profile-btn')?.addEventListener('click', () => {
     sound.playTap();
+    state.bellOpen = false;
     navigate('profiles');
   });
 
   root.querySelector('#logout-btn')?.addEventListener('click', async () => {
     sound.playTap();
-    sound.stopBgm();
-    stopRunner();
-    await api.logout().catch(() => {});
-    state.user = null;
-    state.children = [];
-    state.dashboard = null;
-    state.parentUnlocked = false;
-    state.adminPendingCount = 0;
-    state.view = 'landing';
-    showToast('Đã đăng xuất an toàn.', 'success');
-    renderApp();
+    await performLogout();
   });
 }
 
-/* ==================== View 1: Flagship Cover, Pricing (99k/399k/999k) & Secure Auth ==================== */
+/* ==================== View 1: Flagship Cover with Real Cô Trang Photos, 3-Day Trial & Live Pricing ==================== */
 
 function renderLanding(root) {
   const isRegister = state.authTab === 'register';
+  const br = siteConfig.brand;
+  const trial = siteConfig.trial;
+  const bank = siteConfig.bank;
+  const livePlans = (siteConfig.plans || []).filter((p) => p.enabled !== false);
+  const coverBg = siteMedia.getCoverBg();
+  const portraitSrc = siteMedia.getCoverHero1();
+  const classroomSrc = siteMedia.getCoverHero2();
+  const trialEnabled = Boolean(trial.enabled && Number(trial.days) > 0);
+  const trialDays = Number(trial.days || 3);
 
   root.innerHTML = `
     <div class="landing-shell cover-flagship">
+      ${br.announcement_bar ? `<div class="announcement-bar">${escapeHtml(br.announcement_bar)}</div>` : ''}
+
       <header class="landing-header">
         <div class="brand">
-          <div class="brand-mark">${renderIconSvg('hero-flash', 34)}</div>
+          <div class="brand-mark" style="overflow:hidden;padding:0;">
+            <img src="${escapeHtml(siteMedia.getTeacherAvatar())}" alt="${escapeHtml(br.site_title)}" style="width:100%;height:100%;object-fit:cover;object-position:center top;" />
+          </div>
           <div>
-            <div class="brand-title">Cô Trang Kids</div>
-            <div class="brand-sub">LỘ TRÌNH PHÁT TRIỂN TOÀN DIỆN CHO TRẺ 2–5 TUỔI</div>
+            <div class="brand-title">${escapeHtml(br.site_title || 'Cô Trang Kids')}</div>
+            <div class="brand-sub">${escapeHtml((br.school_name || 'LỘ TRÌNH PHÁT TRIỂN TOÀN DIỆN 2–5 TUỔI').toUpperCase())}</div>
           </div>
         </div>
         <div class="trust-strip">
+          ${trialEnabled ? `<span class="pill pill-coral">🎁 Dùng Thử Miễn Phí ${trialDays} Ngày</span>` : ''}
           <span class="pill pill-mint">📱 Vẽ, Lái Xe &amp; Cảm Ứng iPad</span>
           <span class="pill pill-sun">🎮 ${ALL_GAMES.length} Trò Chơi • 13 Thế Giới</span>
-          <span class="pill pill-pink">🎙️ 6 Giọng AI &amp; 5 Nhạc Nền</span>
         </div>
       </header>
 
-      <main class="landing-grid">
+      <!-- Flagship 2-Photo Real Cô Trang Cover Showcase -->
+      <div class="container" style="padding-top:4px;padding-bottom:10px;">
+        <section class="co-trang-showcase ${coverBg ? 'has-cover-bg' : ''} anim-pop" ${coverBg ? `style="background-image:url('${escapeHtml(coverBg)}');"` : ''}>
+          <div>
+            <div class="hero-eyebrow">${escapeHtml(br.hero_badge || '🌸 Lớp Học Mầm Non Cô Trang • 2–5 Tuổi')}</div>
+            <h1 class="hero-title cover-main-title" style="margin-top:10px;">
+              ${escapeHtml(br.hero_title || 'Hãy để bé phát triển toàn diện nhất cùng Cô Trang Kids')}
+            </h1>
+            <p class="hero-desc" style="margin-top:10px;">
+              ${escapeHtml(br.hero_subtitle || '')}
+            </p>
+            <div class="trial-hero-cta-row">
+              <button type="button" class="btn btn-coral btn-lg" id="hero-start-trial-btn">
+                ${trialEnabled ? `🎁 Dùng Thử Miễn Phí ${trialDays} Ngày Ngay` : '🚀 Đăng Ký Cho Bé Học Ngay'}
+              </button>
+              <button type="button" class="btn btn-ghost btn-lg" id="hero-scroll-pricing-btn" style="background:rgba(255,255,255,0.9);">
+                💳 Xem Bảng Giá Gói Học
+              </button>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:16px;padding:10px 14px;border-radius:16px;background:rgba(255,255,255,0.88);border:1.5px solid #FBCFE8;width:fit-content;">
+              <img src="${escapeHtml(siteMedia.getTeacherAvatar())}" alt="${escapeHtml(br.teacher_name)}" style="width:42px;height:42px;border-radius:50%;object-fit:cover;object-position:center top;border:2px solid #EC4899;" />
+              <div>
+                <strong style="font-size:0.92rem;color:#9D174D;display:block;">${escapeHtml(br.teacher_name || 'Cô Trang')}</strong>
+                <span style="font-size:0.78rem;font-weight:800;color:var(--ink-500);">${escapeHtml(br.teacher_title || 'Giáo viên mầm non tận tâm')}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="co-trang-photo-collage" aria-label="Hình ảnh Cô Trang và lớp học thực tế">
+            <div class="co-trang-portrait-frame">
+              <img src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(br.teacher_name || 'Cô Trang')} tại lớp học mầm non" width="320" height="427" />
+            </div>
+            <div class="co-trang-classroom-bubble">
+              <img src="${escapeHtml(classroomSrc)}" alt="Cô Trang hướng dẫn các bé học chữ cái trên lớp" width="184" height="142" />
+              <div class="co-trang-classroom-caption">🏫 Lớp học thực tế ${escapeHtml(br.teacher_name || 'Cô Trang')}</div>
+            </div>
+            <div class="co-trang-floating-tag">
+              <span style="font-size:1.35rem;">🌸</span>
+              <div>
+                <strong>${escapeHtml(br.teacher_name || 'Cô Trang')} đồng hành</strong>
+                <span>${ALL_GAMES.length} trò chơi • Chuẩn 2–5 tuổi</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <main class="landing-grid" style="padding-top:8px;">
         <section class="hero-card cover-hero-panel anim-pop">
-          <div class="hero-eyebrow">✨ Biệt Đội Siêu Nhân 2026 • Khan Kids • Monkey Junior • Babilala • Bé Học Chữ</div>
-
-          <h1 class="hero-title cover-main-title">
-            Hãy để bé phát triển toàn diện nhất cùng <span>Cô Trang Kids</span>
-          </h1>
-
-          <p class="hero-desc">
-            Siêu ứng dụng học tập <strong>${ALL_GAMES.length} trò chơi tương tác</strong> cho trẻ <strong>2 đến 5 tuổi</strong> — mượt mà trên cả <strong>iPad cảm ứng</strong> (Vẽ tô màu, Tập tô chữ/số, Chọn xe &amp; Lái xe, Đập bong bóng, Kéo thả, Đàn cầu vồng) và <strong>Camera nghiêng đầu không chạm máy tính</strong> cùng 6 giọng AI ngọt ngào &amp; 5 bản nhạc nền vui nhộn!
-          </p>
-
           <!-- Floating 2026 Hot Characters Showcase -->
           <div class="cover-mascot-stage" aria-label="Nhân vật Siêu Nhân & Bạn Hot 2026">
-            <div class="cover-mascot-chip anim-float">${renderTeacherSvg(58)}<span>Cô Trang</span></div>
-            <div class="cover-mascot-chip anim-float" style="animation-delay:0.25s;">${renderIconSvg('hero-flash', 56)}<span>Siêu Nhân Chớp</span></div>
-            <div class="cover-mascot-chip anim-float" style="animation-delay:0.5s;">${renderIconSvg('capybara', 56)}<span>Capybara Cam</span></div>
-            <div class="cover-mascot-chip anim-float" style="animation-delay:0.75s;">${renderIconSvg('cloud-bunny', 56)}<span>Thỏ Mây Bông</span></div>
-            <div class="cover-mascot-chip anim-float" style="animation-delay:1s;">${renderIconSvg('car', 56)}<span>Lái Xe &amp; Vẽ</span></div>
-            <div class="cover-mascot-chip anim-float" style="animation-delay:1.25s;">${renderIconSvg('dino', 56)}<span>Khủng Long</span></div>
+            <div class="cover-mascot-chip anim-float">${renderIconSvg('hero-flash', 56)}<span>Siêu Nhân Chớp</span></div>
+            <div class="cover-mascot-chip anim-float" style="animation-delay:0.25s;">${renderIconSvg('capybara', 56)}<span>Capybara Cam</span></div>
+            <div class="cover-mascot-chip anim-float" style="animation-delay:0.5s;">${renderIconSvg('cloud-bunny', 56)}<span>Thỏ Mây Bông</span></div>
+            <div class="cover-mascot-chip anim-float" style="animation-delay:0.75s;">${renderIconSvg('car', 56)}<span>Lái Xe &amp; Vẽ</span></div>
+            <div class="cover-mascot-chip anim-float" style="animation-delay:1s;">${renderIconSvg('dino', 56)}<span>Khủng Long</span></div>
           </div>
 
           <div class="hero-pillars">
             <div class="pillar-card">
               <div style="font-size:1.75rem;">🎨</div>
               <h4>Vẽ, Tô Chữ &amp; Lái Xe iPad</h4>
-              <p>Cảm hứng Khan Kids, Monkey Junior, Bé Học Chữ: vẽ tự do, tô nét, lái xe chọn xe mượt trên iPad.</p>
+              <p>Cảm hứng Khan Kids, Monkey Junior, Bé Học Chữ: vẽ tự do, tô nét, lái xe mượt trên iPad.</p>
             </div>
             <div class="pillar-card">
               <div style="font-size:1.75rem;">📷</div>
@@ -387,9 +649,9 @@ function renderLanding(root) {
               <p>Khung camera 4:3 rộng rõ chống nhầm khi bé xoay đầu, 112 trò chơi 2 đáp án không chạm máy.</p>
             </div>
             <div class="pillar-card">
-              <div style="font-size:1.75rem;">🎶</div>
-              <h4>6 Giọng AI &amp; 5 Nhạc Nền</h4>
-              <p>13 nấc tốc độ đọc chậm riêng từng giọng, 5 nhạc nền kèm thanh âm lượng &amp; vỗ tay hoan hô.</p>
+              <div style="font-size:1.75rem;">🏅</div>
+              <h4>Cộng Điểm &amp; Sự Kiện Lớp</h4>
+              <p>Tích điểm thưởng thăng cấp mỗi ngày, nhận thông báo sự kiện lớp học &amp; Phiếu Bé Ngoan có ảnh bé.</p>
             </div>
           </div>
 
@@ -411,13 +673,13 @@ function renderLanding(root) {
           </div>
         </section>
 
-        <!-- Clean Secure Login / Registration Card (ZERO exposed credentials!) -->
+        <!-- Clean Secure Login / 3-Day Free Trial Registration Card (ZERO exposed credentials!) -->
         <section class="auth-card anim-pop" id="auth-card-panel">
-          <div class="auth-card-badge">🌸 Cổng Học Viên Cô Trang Kids</div>
+          <div class="auth-card-badge">🌸 Cổng Học Viên ${escapeHtml(br.site_title || 'Cô Trang Kids')}</div>
 
           <div class="auth-tabs" role="tablist">
             <button type="button" class="auth-tab ${!isRegister ? 'active' : ''}" data-auth-tab="login">Đăng nhập</button>
-            <button type="button" class="auth-tab ${isRegister ? 'active' : ''}" data-auth-tab="register">Đăng ký học</button>
+            <button type="button" class="auth-tab ${isRegister ? 'active' : ''}" data-auth-tab="register">${trialEnabled ? `Dùng thử ${trialDays} ngày` : 'Đăng ký học'}</button>
           </div>
 
           <div id="auth-error-box"></div>
@@ -450,9 +712,20 @@ function renderLanding(root) {
                     <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">🚀 Đăng Nhập Vào Học</button>
                   </form>
                   <div class="auth-security-note">
-                    🛡️ Chưa có tài khoản? Bấm <strong>“Đăng ký học”</strong> hoặc chọn gói học <strong>99k / 399k / 999k</strong> bên dưới để nhận mã VietQR kích hoạt nhanh qua Zalo <strong>0355346135</strong>!
+                    ${
+                      trialEnabled
+                        ? `🎁 Chưa có tài khoản? Bấm <strong>“Dùng thử ${trialDays} ngày”</strong> để mở khóa ngay 128 trò chơi miễn phí (hết ${trialDays} ngày hệ thống tự hiện bảng nâng cấp qua Zalo <strong>${escapeHtml(bank.zalo_phone)}</strong>)!`
+                        : `🛡️ Chưa có tài khoản? Bấm <strong>“Đăng ký học”</strong> hoặc chọn gói học bên dưới để nhận mã VietQR kích hoạt nhanh qua Zalo <strong>${escapeHtml(bank.zalo_phone)}</strong>!`
+                    }
                   </div>`
                 : `<form id="register-form">
+                    ${
+                      trialEnabled
+                        ? `<div style="padding:10px 12px;border-radius:14px;background:#FFFBEB;border:1.5px solid #F59E0B;font-size:0.82rem;font-weight:800;color:#92400E;margin-bottom:10px;">
+                            🎁 Đăng ký xong bé được <strong>vào học MIỄN PHÍ ${trialDays} ngày</strong> ngay lập tức! Sau ${trialDays} ngày sẽ khóa tính năng để ba mẹ chọn gói nâng cấp.
+                           </div>`
+                        : ''
+                    }
                     <div class="form-row-2">
                       <div class="form-group">
                         <label for="reg-name">Họ tên Phụ huynh / GV</label>
@@ -496,30 +769,50 @@ function renderLanding(root) {
                       </div>
                     </div>
                     <div class="form-group">
-                      <label for="reg-plan">Chọn gói học dự kiến</label>
+                      <label for="reg-plan">Tùy chọn bắt đầu</label>
                       <select id="reg-plan" class="form-control">
-                        <option value="monthly" ${state.selectedRegPlan === 'monthly' ? 'selected' : ''}>🌟 Gói 1 Tháng — 99.000đ / 30 ngày</option>
-                        <option value="yearly" ${state.selectedRegPlan === 'yearly' ? 'selected' : ''}>🔥 Gói 1 Năm — 399.000đ (Tiết kiệm 66%)</option>
-                        <option value="lifetime" ${state.selectedRegPlan === 'lifetime' ? 'selected' : ''}>👑 Gói Vĩnh Viễn (VIP) — 999.000đ trọn đời</option>
-                        <option value="" ${!state.selectedRegPlan ? 'selected' : ''}>⏳ Đăng ký trước, chờ Cô Trang duyệt sau</option>
+                        ${trialEnabled ? `<option value="" ${!state.selectedRegPlan ? 'selected' : ''}>🎁 Dùng thử miễn phí ${trialDays} ngày trước (Vào học ngay)</option>` : `<option value="" ${!state.selectedRegPlan ? 'selected' : ''}>⏳ Đăng ký trước, chờ Cô Trang duyệt sau</option>`}
+                        ${livePlans
+                          .map(
+                            (p) =>
+                              `<option value="${escapeHtml(p.id)}" ${state.selectedRegPlan === p.id ? 'selected' : ''}>💳 ${escapeHtml(p.name)} — ${escapeHtml(p.price_label)} ${escapeHtml(p.period_label)}</option>`
+                          )
+                          .join('')}
                       </select>
                     </div>
-                    <button type="submit" class="btn btn-success btn-lg" style="width:100%;margin-top:4px;">✨ Đăng Ký &amp; Lấy Mã VietQR</button>
+                    <button type="submit" class="btn btn-success btn-lg" style="width:100%;margin-top:4px;">
+                      ${trialEnabled && !state.selectedRegPlan ? `🎁 Bắt Đầu Dùng Thử ${trialDays} Ngày Miễn Phí` : '✨ Đăng Ký & Mở Học / VietQR'}
+                    </button>
                   </form>`
           }
         </section>
       </main>
 
-      <!-- Full 3-Tier Pricing Showcase (99k / 399k / 999k) -->
+      <!-- Live Editable Pricing Showcase -->
       <div class="landing-pricing-wrap">
-        ${renderPricingSectionHtml()}
+        ${renderPricingSectionHtml(siteConfig.data)}
       </div>
 
       <footer class="landing-footer">
-        🌸 <strong>Cô Trang Kids</strong> — Hãy để bé phát triển toàn diện nhất (2–5 tuổi) • ${ALL_GAMES.length} Trò chơi cho iPad &amp; Laptop • Hỗ trợ Zalo: <a href="https://zalo.me/0355346135" target="_blank" rel="noopener" style="color:var(--sky-600);font-weight:900;">0355346135</a>
+        🌸 <strong>${escapeHtml(br.site_title || 'Cô Trang Kids')}</strong> — ${escapeHtml(br.hero_title || '')} • ${ALL_GAMES.length} Trò chơi cho iPad &amp; Laptop • Hỗ trợ Zalo: <a href="${escapeHtml(bank.zalo_url || 'https://zalo.me/0355346135')}" target="_blank" rel="noopener" style="color:var(--sky-600);font-weight:900;">${escapeHtml(bank.zalo_phone || '0355346135')}</a>
+        ${bank.support_facebook ? ` • <a href="${escapeHtml(bank.support_facebook)}" target="_blank" rel="noopener" style="color:var(--sky-600);font-weight:900;">Facebook Lớp Học</a>` : ''}
       </footer>
     </div>
   `;
+
+  root.querySelector('#hero-start-trial-btn')?.addEventListener('click', () => {
+    sound.playTap();
+    state.selectedRegPlan = '';
+    state.authTab = 'register';
+    state.pendingRegisterMsg = '';
+    renderApp();
+    document.getElementById('auth-card-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  root.querySelector('#hero-scroll-pricing-btn')?.addEventListener('click', () => {
+    sound.playTap();
+    document.getElementById('pricing-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 
   root.querySelectorAll('[data-auth-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -571,9 +864,12 @@ function renderLanding(root) {
     state.user = res.user;
     state.children = res.children || [];
     state.pendingCheckout = null;
+    state.lockedState = null;
+    siteMedia.applyBackground(state.user);
     sound.playCorrect();
     showToast(welcomeMsg, 'success');
-    await refreshAdminPendingCount();
+    await Promise.all([refreshAdminPendingCount(), refreshEventsData()]);
+    startEventsPolling();
     if (state.children.length === 1) {
       await selectChild(state.children[0].id, 'hub');
     } else if (state.children.length > 1) {
@@ -594,7 +890,7 @@ function renderLanding(root) {
       const password = root.querySelector('#login-password').value;
       try {
         const res = await api.login(email, password);
-        await handleAuthSuccess(res, `Chào mừng ${res.user.full_name} đến với Cô Trang Kids!`);
+        await handleAuthSuccess(res, `Chào mừng ${res.user.full_name} đến với ${siteConfig.brand.site_title || 'Cô Trang Kids'}!`);
       } catch (err) {
         sound.playRetry();
         if (err.data?.checkout_token) {
@@ -634,7 +930,20 @@ function renderLanding(root) {
           child_avatar: AVATARS[Math.floor(Math.random() * 8)].id,
           plan: chosenPlan || undefined,
         });
-        if (res.pending_approval) {
+        if (res.trial_started && res.user) {
+          await handleAuthSuccess(res, res.message || `🎁 Chào mừng! Bé được dùng thử miễn phí ${res.trial_days || 3} ngày!`);
+          if (chosenPlan && res.order) {
+            openPaymentCheckoutModal({
+              initialPlan: chosenPlan,
+              initialOrder: res.order,
+              checkoutToken: res.checkout_token || '',
+              userEmail: res.user.email,
+              userName: res.user.full_name,
+              showToast,
+              onInstantGranted: () => boot(),
+            });
+          }
+        } else if (res.pending_approval) {
           sound.playCorrect();
           state.pendingRegisterMsg = res.message;
           state.pendingCheckout = res.checkout_token
@@ -676,13 +985,13 @@ function renderProfilesView(root) {
             .map(
               (c) => `
             <button type="button" class="profile-card" data-pick-child="${c.id}">
-              <div class="profile-avatar-lg">${renderIconSvg(c.avatar, 68)}</div>
+              <div class="profile-avatar-lg" style="overflow:hidden;">${renderChildAvatarHtml(c, 68)}</div>
               <h3 style="font-size:1.38rem;">${escapeHtml(c.name)}</h3>
               <span class="pill pill-sky">${c.age} tuổi • ${escapeHtml(c.class_name)}</span>
-              <div style="display:flex;gap:12px;font-weight:800;font-size:0.88rem;color:var(--ink-700);margin-top:4px;">
+              <div style="display:flex;gap:10px;font-weight:800;font-size:0.86rem;color:var(--ink-700);margin-top:4px;flex-wrap:wrap;justify-content:center;">
+                <span>${c.rank?.icon || '🌱'} ${c.bonus_points || 0}đ</span>
                 <span>⭐ ${c.stars}</span>
-                <span>🏅 ${c.certificates_count ?? 0} phiếu</span>
-                <span>🎯 ${c.completed_games ?? 0}/${ALL_GAMES.length}</span>
+                <span>🏅 ${c.certificates_count ?? 0}</span>
               </div>
               <span class="btn btn-primary btn-sm" style="margin-top:8px;">Vào học ngay ▶</span>
             </button>`
@@ -734,22 +1043,45 @@ function renderHubView(root) {
   });
 
   const recommendedStage = child.age <= 2 ? 1 : child.age === 3 ? 2 : child.age === 4 ? 3 : 4;
+  const pinnedEv = state.eventsData?.pinned_event;
+  const showPinnedEv = pinnedEv && pinnedEv.id !== state.dismissedPinnedEventId;
+  const childRank = child.rank || { icon: '🌱', label: 'Mầm Non', points: child.bonus_points || 0, progress_pct: 0 };
+  const tName = siteConfig.brand?.teacher_name || TEACHER_NAME;
 
   root.innerHTML = `
     ${renderTopbar()}
     <main class="container anim-pop">
+      ${
+        showPinnedEv
+          ? `<div class="pinned-event-banner">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <span class="pill pill-sun" style="flex-shrink:0;">📌 Sự kiện mới</span>
+                <strong style="font-size:0.9rem;color:var(--ink-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(pinnedEv.title)} (${formatDateVN(pinnedEv.event_date)})</strong>
+              </div>
+              <div style="display:flex;gap:6px;flex-shrink:0;">
+                <button type="button" class="btn btn-primary btn-sm" id="hub-open-pinned-ev">📖 Xem</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="hub-dismiss-pinned-ev" aria-label="Ẩn thông báo">×</button>
+              </div>
+            </div>`
+          : ''
+      }
+
       <section class="kid-banner">
-        <div class="kid-mascot-wrap anim-float">${renderTeacherSvg(72)}</div>
+        <div class="kid-mascot-wrap anim-float" style="overflow:hidden;border:3px solid #FFF;box-shadow:0 6px 18px rgba(0,0,0,0.14);">
+          <img src="${escapeHtml(siteMedia.getTeacherAvatar())}" alt="${escapeHtml(tName)}" style="width:100%;height:100%;object-fit:cover;object-position:center top;" />
+        </div>
         <div>
-          <h1>${TEACHER_NAME} chào ${escapeHtml(child.name)} (${child.age} tuổi)! Cùng khám phá ${ALL_GAMES.length} trò chơi nhé! 🌸</h1>
+          <h1>${escapeHtml(tName)} chào ${escapeHtml(child.name)} (${child.age} tuổi)! Cùng khám phá ${ALL_GAMES.length} trò chơi nhé! 🌸</h1>
           <p style="opacity:0.95;font-weight:700;">
             ${escapeHtml(child.class_name)} • Trò chơi Vẽ, Tô Chữ, Lái Xe mượt trên iPad &amp; Nghiêng đầu qua Camera Laptop — 5 nhạc nền + vỗ tay khen thưởng!
           </p>
           <div class="kid-stats-row">
+            <button type="button" class="points-rank-pill" id="hub-open-points-btn" title="Xem bảng điểm thưởng & điểm danh hàng ngày">
+              ${childRank.icon} ${escapeHtml(childRank.label)} · ${child.bonus_points || 0}đ
+            </button>
             <span class="kid-stat-badge">⭐ ${child.stars} Sao</span>
             <span class="kid-stat-badge">🎯 ${totalDone}/${ALL_GAMES.length} Trò</span>
-            <span class="kid-stat-badge">🏅 ${certs.length} Phiếu Bé Ngoan</span>
-            <span class="kid-stat-badge">🎁 ${stickers.length}/${STICKERS.length} Sticker</span>
+            <span class="kid-stat-badge">🏅 ${certs.length} Phiếu</span>
             <span class="kid-stat-badge">🔥 ${child.streak_days} ngày</span>
           </div>
         </div>
@@ -878,6 +1210,29 @@ function renderHubView(root) {
   root.querySelector('#hub-open-rewards')?.addEventListener('click', () => {
     sound.playTap();
     navigate('rewards', { rewardsTab: 'certs' });
+  });
+
+  root.querySelector('#hub-open-points-btn')?.addEventListener('click', () => {
+    sound.playTap();
+    openPointsSheetModal({
+      child,
+      showToast,
+      handlePaywallError,
+      onUpdated: async () => {
+        await loadChildDashboard(child.id);
+        renderApp();
+      },
+    });
+  });
+
+  root.querySelector('#hub-open-pinned-ev')?.addEventListener('click', () => {
+    sound.playTap();
+    navigate('events');
+  });
+
+  root.querySelector('#hub-dismiss-pinned-ev')?.addEventListener('click', () => {
+    if (pinnedEv) state.dismissedPinnedEventId = pinnedEv.id;
+    renderApp();
   });
 
   root.querySelector('#hub-match-age-btn')?.addEventListener('click', () => {
@@ -1053,6 +1408,12 @@ function renderPlayView(root) {
 
   const handleComplete = async ({ playId, score, total, firstTryCorrect, durationSec }) => {
     try {
+      const cc = siteConfig.certificate || {};
+      const signerLabel = cc.cert_signer_name
+        ? cc.cert_signer_role
+          ? `${cc.cert_signer_name} • ${cc.cert_signer_role}`
+          : cc.cert_signer_name
+        : TEACHER_SIGNATURE;
       const res = await api.recordSession(child.id, {
         play_id: playId,
         topic_id: topic.id,
@@ -1062,7 +1423,7 @@ function renderPlayView(root) {
         total,
         first_try_correct: firstTryCorrect,
         duration_sec: durationSec,
-        issuer_name: TEACHER_SIGNATURE,
+        issuer_name: signerLabel,
         cert_theme: topic.certTheme,
       });
       if (state.view !== 'play' || state.runner !== runner || state.activeChildId !== child.id) {
@@ -1070,23 +1431,29 @@ function renderPlayView(root) {
       }
       await loadChildDashboard(child.id);
       if (state.view !== 'play' || state.runner !== runner) return;
+      const latestChild = getActiveChild() || child;
 
       if (res.certificate) {
         openCertificateModal({
           cert: res.certificate,
-          childName: child.name,
+          childName: latestChild.name,
+          child: latestChild,
           celebration: true,
           rewardSummary: res,
           showToast,
-          onUpdated: () => loadChildDashboard(child.id),
+          onUpdated: () => loadChildDashboard(latestChild.id),
           onPlayAgain: () => startGame(game.id),
           onBackToTopic: () => navigate('topic', { topicId: topic.id }),
         });
       } else {
-        showToast(`🎉 Bé hoàn thành trò chơi và nhận +${res.stars_earned} sao!`, 'success');
+        showToast(
+          `🎉 Bé hoàn thành trò chơi và nhận +${res.stars_earned} sao${res.points_earned ? ` & +${res.points_earned} điểm thưởng` : ''}!`,
+          'success'
+        );
         navigate('topic', { topicId: topic.id });
       }
     } catch (err) {
+      if (handlePaywallError(err)) return;
       showToast(err.message, 'error');
       navigate('topic', { topicId: topic.id });
     }
@@ -1167,7 +1534,7 @@ function renderRewardsView(root) {
                     (c) => `
                   <article class="cert-thumb-card">
                     <div class="cert-svg-wrap" style="margin:0;cursor:pointer;" data-open-cert="${c.id}">
-                      ${renderCertificateSvg(c, child.name, customCertBg)}
+                      ${renderCertificateSvg(c, child.name, customCertBg, buildCertRenderOptions(child))}
                     </div>
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                       <div>
@@ -1220,6 +1587,7 @@ function renderRewardsView(root) {
       openCertificateModal({
         cert,
         childName: child.name,
+        child,
         celebration: false,
         showToast,
         onUpdated: async () => {
@@ -1279,6 +1647,26 @@ function renderDashboardView(root) {
   );
 }
 
+function renderEventsView(root) {
+  root.innerHTML = `${renderTopbar()}<main id="events-mount"></main>`;
+  bindTopbarEvents(root);
+  const mount = root.querySelector('#events-mount');
+  renderEventsPage(mount, state, {
+    navigate,
+    showToast,
+    handlePaywallError,
+    onEventsUpdated: (nextEvData) => {
+      state.eventsData = nextEvData;
+      const badge = root.querySelector('#bell-unread-badge');
+      if (badge) {
+        const n = nextEvData?.unread_count || 0;
+        badge.textContent = n > 9 ? '9+' : n > 0 ? String(n) : '';
+        badge.style.display = n > 0 ? 'grid' : 'none';
+      }
+    },
+  });
+}
+
 function renderAdminView(root) {
   if (state.user?.role !== 'admin') {
     navigate('hub');
@@ -1290,6 +1678,11 @@ function renderAdminView(root) {
   renderAdminPortal(mount, {
     navigate,
     showToast,
+    onSiteUpdated: () => {
+      siteConfig.applyTheme();
+      siteMedia.applyBackground(state.user);
+    },
+    onEventsRefresh: () => refreshEventsData(),
     onStatsUpdated: (stats) => {
       state.adminPendingCount = stats?.pending || 0;
       const badge = root.querySelector('#admin-pending-badge');
@@ -1604,6 +1997,9 @@ function renderApp() {
     case 'rewards':
       renderRewardsView(root);
       break;
+    case 'events':
+      renderEventsView(root);
+      break;
     case 'dashboard':
       renderDashboardView(root);
       break;
@@ -1613,13 +2009,23 @@ function renderApp() {
 }
 
 async function boot() {
-  await siteMedia.load();
+  await Promise.all([siteConfig.load(), siteMedia.load()]);
   try {
     const me = await api.me();
     if (me.authenticated && me.user) {
       state.user = me.user;
+      siteMedia.applyBackground(state.user);
+      if (me.locked) {
+        state.children = [];
+        state.view = 'landing';
+        renderApp();
+        openLockedPaywall(me.access_state || 'trial_expired', me.checkout_token || '', state.user);
+        return;
+      }
+      state.lockedState = null;
       state.children = me.children || [];
-      await refreshAdminPendingCount();
+      await Promise.all([refreshAdminPendingCount(), refreshEventsData()]);
+      startEventsPolling();
       const active = getActiveChild();
       if (active) {
         state.activeChildId = active.id;
@@ -1631,9 +2037,11 @@ async function boot() {
         state.view = 'profiles';
       }
     } else {
+      siteMedia.applyBackground(null);
       state.view = 'landing';
     }
   } catch {
+    siteMedia.applyBackground(null);
     state.view = 'landing';
   }
   renderApp();

@@ -18,6 +18,7 @@ import {
 } from './curriculum.js';
 import { renderFlowerBadge, renderIconSvg } from './svg-art.js';
 import { openCertificateModal } from './certificate.js';
+import { renderChildAvatarHtml } from './events.js';
 
 export function renderParentDashboard(container, state, callbacks) {
   const { user, children, activeChild, dashboard } = state;
@@ -60,8 +61,8 @@ export function renderParentDashboard(container, state, callbacks) {
           </span>
           <h1>Góc Phụ Huynh &amp; Giáo Viên</h1>
           <p style="color:var(--ink-500);margin-top:4px;">
-            Theo dõi lộ trình toàn diện 2–5 tuổi (112 trò chơi • 12 thế giới), trao Phiếu Bé Ngoan &amp; quản lý hồ sơ các bé.
-            ${user.access_expires_at ? ` • <strong>Hạn sử dụng đến ${formatDateVN(user.access_expires_at)}</strong>` : ''}
+            Theo dõi lộ trình toàn diện 2–5 tuổi (${ALL_GAMES.length} trò chơi • ${TOPICS.length} thế giới), điểm thưởng, trao Phiếu Bé Ngoan &amp; quản lý hồ sơ các bé.
+            ${user.access_expires_at ? ` • <strong>Hạn sử dụng đến ${formatDateVN(user.access_expires_at)}${user.is_trial ? ' (Dùng thử)' : ''}</strong>` : ''}
           </p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -76,7 +77,7 @@ export function renderParentDashboard(container, state, callbacks) {
           .map(
             (c) => `
           <button type="button" class="btn btn-sm ${c.id === activeChild.id ? 'btn-sun' : 'btn-ghost'}" data-switch-child="${c.id}">
-            ${renderIconSvg(c.avatar, 24)}
+            <span style="width:24px;height:24px;border-radius:50%;overflow:hidden;display:inline-grid;place-items:center;">${renderChildAvatarHtml(c, 24)}</span>
             <span>${escapeHtml(c.name)} (${c.age} tuổi)</span>
           </button>`
           )
@@ -85,6 +86,10 @@ export function renderParentDashboard(container, state, callbacks) {
 
       <!-- KPI Row -->
       <div class="dash-grid">
+        <div class="kpi-card" style="border-color:#F59E0B;background:#FFFBEB;">
+          <div class="kpi-label">${activeChild.rank?.icon || '🌱'} Điểm Thưởng (${escapeHtml(activeChild.rank?.label || 'Mầm Non')})</div>
+          <div class="kpi-value" style="color:#B45309;">${activeChild.bonus_points || 0}đ</div>
+        </div>
         <div class="kpi-card">
           <div class="kpi-label">⭐ Tổng Sao Tích Lũy</div>
           <div class="kpi-value" style="color:#D97706;">${activeChild.stars}</div>
@@ -97,16 +102,12 @@ export function renderParentDashboard(container, state, callbacks) {
           <div class="kpi-label">🎯 Trò Chơi Đã Hoàn Thành</div>
           <div class="kpi-value" style="color:#059669;">${totalCompletedGames}/${ALL_GAMES.length}</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">🔥 Chuỗi Ngày Học</div>
-          <div class="kpi-value" style="color:#2563EB;">${activeChild.streak_days} ngày</div>
-        </div>
       </div>
 
       <div class="dash-two-col">
-        <!-- 12-World Mastery Analytics -->
+        <!-- 13-World Mastery Analytics -->
         <div class="panel-card">
-          <h3>📊 Năng Lực 12 Thế Giới Học Tập — ${escapeHtml(activeChild.name)}</h3>
+          <h3>📊 Năng Lực ${TOPICS.length} Thế Giới Học Tập — ${escapeHtml(activeChild.name)}</h3>
           ${topicStats
             .map(
               (st) => `

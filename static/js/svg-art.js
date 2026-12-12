@@ -759,13 +759,18 @@ export function renderAnalogClock(hour = 7, size = 176) {
 
 /**
  * Official Collectible "Phiếu Bé Ngoan" Certificate SVG (Print & PNG Export Ready!).
+ * Supports Admin custom background image, custom org/title/signer, and optional child photo medallion.
  */
-export function renderCertificateSvg(cert, childName, customBgUrl = null) {
+export function renderCertificateSvg(cert, childName, customBgUrl = null, options = null) {
   const theme = CERT_THEMES[cert.theme] || CERT_THEMES.rose;
   const flowers = Math.max(1, Math.min(3, Number(cert.flowers || 3)));
   const dateStr = formatDateVN(cert.awarded_at) || formatDateVN(new Date().toISOString());
+  const opts = options && typeof options === 'object' ? options : {};
 
-  const rawTitle = String(cert.title || 'PHIẾU BÉ NGOAN').trim();
+  const rawOrg = String(opts.certOrg || '🌸 CÔ TRANG KIDS 🌸').trim();
+  const orgSize = rawOrg.length > 28 ? 16 : rawOrg.length > 22 ? 19 : 22;
+
+  const rawTitle = String(cert.title || opts.certTitle || 'PHIẾU BÉ NGOAN').trim();
   const titleSize = rawTitle.length > 34 ? 28 : rawTitle.length > 26 ? 33 : 39;
 
   const rawChild = String(childName || 'Bé Ngoan').trim();
@@ -774,11 +779,16 @@ export function renderCertificateSvg(cert, childName, customBgUrl = null) {
   const rawReason = String(cert.reason || '').trim();
   const reasonSize = rawReason.length > 62 ? 15 : rawReason.length > 48 ? 17 : 19;
 
-  const rawIssuer = String(cert.issuer_name || 'Cô Trang Kids').trim();
+  const defaultSigner = opts.signerName
+    ? opts.signerRole
+      ? `${opts.signerName} • ${opts.signerRole}`
+      : opts.signerName
+    : 'Cô Trang Kids';
+  const rawIssuer = String(cert.issuer_name || defaultSigner).trim();
   const issuerSize = rawIssuer.length > 32 ? 14 : rawIssuer.length > 24 ? 16 : 19;
 
   // Wrap praise note cleanly across up to 3 lines without cutting off user text silently
-  const wrappedLines = wrapSvgLines(cert.praise_note || '', 58, 3);
+  const wrappedLines = wrapSvgLines(cert.praise_note || opts.defaultNote || '', 58, 3);
   const noteSize = wrappedLines.length >= 3 ? 14.5 : 16.5;
   const noteYPositions =
     wrappedLines.length === 1
@@ -815,7 +825,13 @@ export function renderCertificateSvg(cert, childName, customBgUrl = null) {
   const cidKey = esc(cert.id || 'x');
   const customBgLayer = customBgUrl
     ? `<clipPath id="certClip_${cidKey}"><rect x="12" y="12" width="776" height="516" rx="30"/></clipPath>
-       <image href="${esc(customBgUrl)}" x="12" y="12" width="776" height="516" preserveAspectRatio="xMidYMid slice" clip-path="url(#certClip_${cidKey})" opacity="0.32"/>`
+       <image href="${esc(customBgUrl)}" x="12" y="12" width="776" height="516" preserveAspectRatio="xMidYMid slice" clip-path="url(#certClip_${cidKey})" opacity="0.34"/>`
+    : '';
+
+  const childPhotoLayer = opts.childPhotoUrl
+    ? `<clipPath id="childPhotoClip_${cidKey}"><circle cx="104" cy="136" r="44"/></clipPath>
+       <circle cx="104" cy="136" r="49" fill="#FFFFFF" stroke="#FFD43B" stroke-width="4.5"/>
+       <image href="${esc(opts.childPhotoUrl)}" x="60" y="92" width="88" height="88" preserveAspectRatio="xMidYMid slice" clip-path="url(#childPhotoClip_${cidKey})"/>`
     : '';
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 540" width="800" height="540">
@@ -837,8 +853,10 @@ export function renderCertificateSvg(cert, childName, customBgUrl = null) {
     <circle cx="736" cy="476" r="14" fill="#FFD43B" opacity="0.55"/>
 
     <!-- Top Ribbon -->
-    <rect x="215" y="42" width="370" height="42" rx="21" fill="${theme.border}"/>
-    <text x="400" y="69" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="22" font-weight="800" fill="#FFFFFF">🌸 CÔ TRANG KIDS 🌸</text>
+    <rect x="180" y="42" width="440" height="42" rx="21" fill="${theme.border}"/>
+    <text x="400" y="69" text-anchor="middle" font-family="'Baloo 2', 'Arial Rounded MT Bold', sans-serif" font-size="${orgSize}" font-weight="800" fill="#FFFFFF">${esc(rawOrg)}</text>
+
+    ${childPhotoLayer}
 
     <!-- 3 Hoa Bé Ngoan -->
     ${flowerRow}

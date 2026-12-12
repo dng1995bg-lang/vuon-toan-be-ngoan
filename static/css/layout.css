@@ -1419,21 +1419,31 @@ button, a, select, input {
 }
 
 
-/* ========== Cô Trang Kids v5: Playful Animated Kids World Outer Backdrop ========== */
+/* ========== Cô Trang Kids v6: Live Theme + Per-Account Background + Playful Sky ========== */
 body {
-  background: linear-gradient(180deg, #CFEFFF 0%, #E7F7FF 45%, #FFFDF5 82%, #D7F9E1 100%);
+  background: var(--theme-page-bg, linear-gradient(180deg, #CFEFFF 0%, #E7F7FF 45%, #FFFDF5 82%, #D7F9E1 100%));
   position: relative;
 }
 
 body.has-custom-bg {
-  background-image: linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.42)), var(--custom-site-bg);
-  background-size: cover;
+  background-image:
+    linear-gradient(
+      rgba(255, 255, 255, var(--custom-bg-overlay, 0.22)),
+      rgba(255, 255, 255, var(--custom-bg-overlay, 0.22))
+    ),
+    var(--custom-site-bg);
+  background-size: var(--custom-bg-fit, cover);
   background-position: center;
+  background-repeat: no-repeat;
   background-attachment: fixed;
 }
 
 body.has-custom-bg .kids-sky-backdrop {
-  opacity: 0.16;
+  opacity: 0.14;
+}
+
+body.hide-sky-anim .kids-sky-backdrop {
+  display: none !important;
 }
 
 .kids-sky-backdrop {
@@ -1914,5 +1924,472 @@ body.has-custom-bg .kids-sky-backdrop {
     width: 72px;
     height: 72px;
     top: 10px;
+  }
+}
+
+/* ========== Cô Trang Kids v6: Announcement Bar, Real-Photo Cover Showcase, Trial Bar, Bell, Events, Points & 6-Tab Studio ========== */
+.announcement-bar {
+  background: linear-gradient(90deg, #EC4899 0%, #F59E0B 50%, #38BDF8 100%);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 0.88rem;
+  text-align: center;
+  padding: 8px 16px;
+  letter-spacing: 0.01em;
+  position: relative;
+  z-index: 105;
+}
+
+/* Real Cô Trang 2-Photo Cover Showcase */
+.co-trang-showcase {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 28px;
+  align-items: center;
+  background: var(--theme-hero-grad, linear-gradient(135deg, #FFF5F8 0%, #F0F9FF 52%, #FFFBEB 100%));
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  border-radius: 34px;
+  padding: 28px 30px;
+  box-shadow: 0 22px 48px rgba(31, 42, 68, 0.11);
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+
+.co-trang-showcase.has-cover-bg {
+  background-size: cover;
+  background-position: center;
+}
+
+.co-trang-showcase::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0.72) 55%, rgba(255, 255, 255, 0.45) 100%);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+}
+.co-trang-showcase.has-cover-bg::after {
+  opacity: 1;
+}
+.co-trang-showcase > * {
+  position: relative;
+  z-index: 1;
+}
+
+.co-trang-photo-collage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 390px;
+  padding: 10px 8px 26px 26px;
+}
+
+.co-trang-portrait-frame {
+  position: relative;
+  width: min(320px, 100%);
+  aspect-ratio: 3 / 4;
+  border-radius: 170px 170px 34px 34px;
+  border: 6px solid #FFFFFF;
+  box-shadow: 0 22px 44px rgba(236, 72, 153, 0.22), 0 0 0 4px rgba(255, 184, 0, 0.35);
+  overflow: hidden;
+  background: #FFF0F6;
+}
+.co-trang-portrait-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.co-trang-classroom-bubble {
+  position: absolute;
+  left: 0;
+  bottom: 6px;
+  width: 184px;
+  height: 142px;
+  border-radius: 26px;
+  border: 5px solid #FFFFFF;
+  box-shadow: 0 16px 32px rgba(31, 42, 68, 0.22);
+  overflow: hidden;
+  background: #FFFBEB;
+  transform: rotate(-3deg);
+  transition: transform 0.25s var(--ease-bounce);
+}
+.co-trang-classroom-bubble:hover {
+  transform: rotate(0deg) scale(1.04);
+}
+.co-trang-classroom-bubble img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.co-trang-classroom-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 4px 8px;
+  font-size: 0.7rem;
+  font-weight: 900;
+  color: #FFF;
+  background: linear-gradient(180deg, transparent, rgba(15, 23, 42, 0.78));
+  text-align: center;
+}
+
+.co-trang-floating-tag {
+  position: absolute;
+  right: 2px;
+  top: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 2px solid #FBCFE8;
+  border-radius: 18px;
+  padding: 8px 12px;
+  box-shadow: 0 10px 24px rgba(236, 72, 153, 0.16);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 210px;
+}
+.co-trang-floating-tag strong {
+  display: block;
+  font-size: 0.84rem;
+  color: #9D174D;
+  line-height: 1.15;
+}
+.co-trang-floating-tag span {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink-500);
+}
+
+.trial-hero-cta-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+/* Trial Countdown Banner inside App */
+.trial-countdown-bar {
+  max-width: 1220px;
+  margin: 10px auto 0;
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: linear-gradient(90deg, #FEF3C7 0%, #FFE4E6 100%);
+  border: 2px solid #F59E0B;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: #78350F;
+  box-shadow: var(--shadow-sm);
+}
+.trial-countdown-bar.is-urgent {
+  background: linear-gradient(90deg, #FEE2E2 0%, #FFEDD5 100%);
+  border-color: #EF4444;
+  color: #991B1B;
+}
+
+/* Pinned School Event Banner on Hub */
+.pinned-event-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  margin-bottom: 16px;
+  border-radius: 18px;
+  background: linear-gradient(90deg, #EEF2FF 0%, #FDF2F8 100%);
+  border: 2px solid #C7D2FE;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Notification Bell & Popover */
+.bell-wrap {
+  position: relative;
+}
+.bell-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid var(--border-soft);
+  background: #FFF;
+  display: grid;
+  place-items: center;
+  font-size: 1.08rem;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.bell-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--sky-500);
+}
+.bell-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #EF4444;
+  color: #FFF;
+  font-size: 0.7rem;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  border: 2px solid #FFF;
+}
+.bell-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(360px, 90vw);
+  background: #FFF;
+  border: 2.5px solid var(--border-soft);
+  border-radius: 22px;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
+  z-index: 300;
+  overflow: hidden;
+}
+.bell-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: var(--surface-soft);
+  border-bottom: 1.5px solid var(--border-soft);
+}
+.bell-popover-item {
+  display: flex;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid #F1F5F9;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: background 0.14s ease;
+}
+.bell-popover-item:hover {
+  background: #F8FAFC;
+}
+.bell-popover-item.unread {
+  background: #EFF6FF;
+}
+
+/* Points Pill & Progress Bar */
+.points-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #FEF9C3 0%, #FDE68A 100%);
+  border: 2px solid #F59E0B;
+  color: #78350F;
+  font-weight: 900;
+  font-size: 0.88rem;
+  box-shadow: 0 3px 0 #D97706;
+  transition: transform 0.14s ease;
+}
+.points-rank-pill:hover {
+  transform: translateY(-1px);
+}
+
+/* Photo Avatar Circle (Child & User) */
+.avatar-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+/* Events Grid & Cards */
+.events-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+}
+.event-card {
+  background: #FFF;
+  border: 2.5px solid var(--border-soft);
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.event-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+.event-card.is-pinned {
+  border-color: #F59E0B;
+  background: linear-gradient(180deg, #FFFDF5 0%, #FFFFFF 35%);
+}
+.event-card.is-unread {
+  border-color: #38BDF8;
+}
+.event-card-img {
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+  display: block;
+}
+.event-card-body {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+.event-date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sky-100);
+  color: var(--sky-600);
+  font-weight: 900;
+  font-size: 0.8rem;
+}
+
+/* Theme Preset Swatches & 6-Tab Admin Studio */
+.theme-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+.theme-swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: 16px;
+  border: 2.5px solid var(--border-soft);
+  background: #FFF;
+  font-weight: 800;
+  font-size: 0.78rem;
+  color: var(--ink-700);
+}
+.theme-swatch-btn.active {
+  border-color: var(--sky-500);
+  background: var(--sky-100);
+  color: var(--ink-900);
+  box-shadow: 0 4px 12px rgba(31, 42, 68, 0.1);
+}
+.theme-swatch-dot {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid #FFF;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+}
+
+.admin-config-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+.admin-plan-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.admin-child-points-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #F8FAFC;
+  border: 1.5px solid var(--border-soft);
+  margin-top: 8px;
+}
+.points-quick-chips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pts-chip-btn {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #FEF3C7;
+  border: 1.5px solid #F59E0B;
+  color: #92400E;
+  font-weight: 900;
+  font-size: 0.76rem;
+}
+.pts-chip-btn:hover {
+  background: #FDE68A;
+}
+
+.pay-price-strike {
+  text-decoration: line-through;
+  color: var(--ink-400);
+  font-size: 0.9rem;
+  font-weight: 800;
+  margin-right: 6px;
+}
+
+/* Hard Paywall Lock Overlay */
+.paywall-lock-banner {
+  background: linear-gradient(135deg, #FFF1F2 0%, #FEF3C7 100%);
+  border: 2.5px solid #FB7185;
+  border-radius: 20px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  color: #9F1239;
+  font-weight: 800;
+}
+
+@media (max-width: 980px) {
+  .co-trang-showcase {
+    grid-template-columns: 1fr;
+    padding: 22px 18px;
+  }
+  .co-trang-photo-collage {
+    min-height: 340px;
+  }
+  .admin-plan-editor-grid,
+  .events-grid,
+  .admin-config-grid {
+    grid-template-columns: 1fr;
+  }
+  .theme-swatch-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .co-trang-portrait-frame {
+    width: 240px;
+  }
+  .co-trang-classroom-bubble {
+    width: 144px;
+    height: 112px;
+  }
+  .co-trang-floating-tag {
+    right: 0;
+    top: 6px;
+    padding: 6px 9px;
+  }
+  .theme-swatch-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 }

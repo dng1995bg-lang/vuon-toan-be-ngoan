@@ -1,5 +1,5 @@
 /**
- * REST API Client for Cô Trang Kids v5 backend.
+ * REST API Client for Cô Trang Kids v6 backend.
  */
 
 async function request(url, options = {}) {
@@ -29,24 +29,56 @@ async function request(url, options = {}) {
   return data;
 }
 
+async function uploadBinary(url, blob) {
+  const res = await fetch(url, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': blob.type || 'image/jpeg' },
+    body: blob,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Lỗi tải ảnh (${res.status})`);
+    err.status = res.status;
+    err.code = data.code || '';
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
 export const api = {
+  // Public Site Config (Live Pricing, Trial, Brand, Certificate, Points)
+  getSiteConfig: () => request('/api/site-config', { method: 'GET' }),
+
+  // Auth
   me: () => request('/api/auth/me', { method: 'GET' }),
   login: (email, password) => request('/api/auth/login', { method: 'POST', body: { email, password } }),
   register: (payload) => request('/api/auth/register', { method: 'POST', body: payload }),
   logout: () => request('/api/auth/logout', { method: 'POST', body: {} }),
 
+  // Children, Sessions, Points & Certificates
   listChildren: () => request('/api/children', { method: 'GET' }),
   createChild: (payload) => request('/api/children', { method: 'POST', body: payload }),
   updateChild: (childId, payload) => request(`/api/children/${childId}`, { method: 'PUT', body: payload }),
   deleteChild: (childId) => request(`/api/children/${childId}`, { method: 'DELETE' }),
 
   getChildDashboard: (childId) => request(`/api/children/${childId}/dashboard`, { method: 'GET' }),
+  getChildPoints: (childId) => request(`/api/children/${childId}/points`, { method: 'GET' }),
+  dailyCheckin: (childId) => request(`/api/children/${childId}/checkin`, { method: 'POST', body: {} }),
   recordSession: (childId, payload) =>
     request(`/api/children/${childId}/sessions`, { method: 'POST', body: payload }),
   createCertificate: (childId, payload) =>
     request(`/api/children/${childId}/certificates`, { method: 'POST', body: payload }),
   updateCertificate: (certId, payload) =>
     request(`/api/certificates/${certId}`, { method: 'PUT', body: payload }),
+
+  // Events & Parent Notifications
+  listEvents: () => request('/api/events', { method: 'GET' }),
+  markEventRead: (eventId) => request(`/api/events/${eventId}/read`, { method: 'POST', body: {} }),
+  markAllEventsRead: () => request('/api/events/read-all', { method: 'POST', body: {} }),
+  setEventRsvp: (eventId, status) =>
+    request(`/api/events/${eventId}/rsvp`, { method: 'POST', body: { status } }),
 
   // Payments (VietQR BIDV + Zalo + SePay/Casso Webhook)
   getPaymentConfig: () => request('/api/payments/config', { method: 'GET' }),
@@ -63,11 +95,17 @@ export const api = {
       body: { note, checkout_token: checkoutToken || undefined },
     }),
 
-  // Admin Approval, Payments & Settings
+  // Parent Scoped Media (Own Account Background & Own/Child Photo Avatars)
+  uploadMyMedia: (slot, blob) => uploadBinary(`/api/me/media/${encodeURIComponent(slot)}`, blob),
+  deleteMyMedia: (slot) => request(`/api/me/media/${encodeURIComponent(slot)}`, { method: 'DELETE' }),
+
+  // Admin: Users, Trial, Points, Payments, Site Config, Events & Full Media CMS
   adminListUsers: () => request('/api/admin/users', { method: 'GET' }),
   adminUpdateAccess: (userId, payload) =>
     request(`/api/admin/users/${userId}/access`, { method: 'POST', body: payload }),
   adminDeleteUser: (userId) => request(`/api/admin/users/${userId}`, { method: 'DELETE' }),
+  adminAdjustPoints: (childId, delta, reason) =>
+    request(`/api/admin/children/${childId}/points`, { method: 'POST', body: { delta, reason } }),
 
   adminListPayments: () => request('/api/admin/payments', { method: 'GET' }),
   adminResolvePayment: (orderId, payload) =>
@@ -75,19 +113,15 @@ export const api = {
   adminUpdateSettings: (payload) =>
     request('/api/admin/settings', { method: 'POST', body: payload }),
 
-  // Site Media CMS (Background, Certificate Frame, World Cards, Custom QR)
+  adminGetSiteConfig: () => request('/api/admin/site-config', { method: 'GET' }),
+  adminSaveSiteConfig: (patch) => request('/api/admin/site-config', { method: 'PUT', body: patch }),
+
+  adminListEvents: () => request('/api/admin/events', { method: 'GET' }),
+  adminCreateEvent: (payload) => request('/api/admin/events', { method: 'POST', body: payload }),
+  adminUpdateEvent: (eventId, payload) => request(`/api/admin/events/${eventId}`, { method: 'PUT', body: payload }),
+  adminDeleteEvent: (eventId) => request(`/api/admin/events/${eventId}`, { method: 'DELETE' }),
+
   getSiteMedia: () => request('/api/site-media', { method: 'GET' }),
-  adminUploadMedia: async (slot, blob) => {
-    const res = await fetch(`/api/admin/media/${encodeURIComponent(slot)}`, {
-      method: 'PUT',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': blob.type || 'image/webp' },
-      body: blob,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Lỗi tải ảnh (${res.status})`);
-    return data;
-  },
-  adminDeleteMedia: (slot) =>
-    request(`/api/admin/media/${encodeURIComponent(slot)}`, { method: 'DELETE' }),
+  adminUploadMedia: (slot, blob) => uploadBinary(`/api/admin/media/${encodeURIComponent(slot)}`, blob),
+  adminDeleteMedia: (slot) => request(`/api/admin/media/${encodeURIComponent(slot)}`, { method: 'DELETE' }),
 };

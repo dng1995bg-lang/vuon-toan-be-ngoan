@@ -6,13 +6,28 @@ import { api } from './api.js';
 import { sound } from './audio.js';
 import { confetti } from './confetti.js';
 import { escapeHtml, getStickerById } from './curriculum.js';
-import { siteMedia } from './media.js';
+import { siteConfig, siteMedia } from './media.js';
 import { renderCertificateSvg, renderFlowerBadge, renderIconSvg } from './svg-art.js';
 
-export async function downloadCertificatePng(cert, childName) {
-  const customBgDataUri = await siteMedia.getCertBgDataUri(true);
+export function buildCertRenderOptions(child = null, photoOverride = null) {
+  const cc = siteConfig.certificate || {};
+  return {
+    certOrg: cc.cert_org || '🌸 CÔ TRANG KIDS 🌸',
+    certTitle: cc.cert_title || 'PHIẾU BÉ NGOAN',
+    signerName: cc.cert_signer_name || 'Cô Trang',
+    signerRole: cc.cert_signer_role || 'Giáo viên chủ nhiệm',
+    defaultNote: cc.cert_default_note || '',
+    childPhotoUrl: cc.show_child_photo !== false ? photoOverride || child?.avatar_url || null : null,
+  };
+}
+
+export async function downloadCertificatePng(cert, childName, child = null) {
+  const [customBgDataUri, childPhotoDataUri] = await Promise.all([
+    siteMedia.getCertBgDataUri(true),
+    siteConfig.certificate?.show_child_photo !== false ? siteMedia.getChildPhotoDataUri(child) : Promise.resolve(null),
+  ]);
   return new Promise((resolve, reject) => {
-    const svgString = renderCertificateSvg(cert, childName, customBgDataUri);
+    const svgString = renderCertificateSvg(cert, childName, customBgDataUri, buildCertRenderOptions(child, childPhotoDataUri));
     const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const img = new Image();
@@ -56,6 +71,7 @@ export async function downloadCertificatePng(cert, childName) {
 export function openCertificateModal({
   cert,
   childName,
+  child = null,
   celebration = false,
   rewardSummary = null,
   onUpdated = null,
@@ -114,6 +130,7 @@ export function openCertificateModal({
               rewardSummary
                 ? `<div class="reward-summary-pills">
                     <span class="pill pill-sun">⭐ +${rewardSummary.stars_earned} sao thưởng</span>
+                    ${rewardSummary.points_earned ? `<span class="pill" style="background:#FEF3C7;color:#92400E;border:1.5px solid #F59E0B;">🏆 +${rewardSummary.points_earned} điểm thưởng</span>` : ''}
                     <span class="pill pill-pink">🌸 ${rewardSummary.flowers}/3 Hoa Bé Ngoan</span>
                     <span class="pill pill-mint">🔥 Chuỗi ${rewardSummary.streak_days} ngày học</span>
                   </div>`
@@ -124,7 +141,7 @@ export function openCertificateModal({
           ${stickersHtml}
 
           <div class="cert-svg-wrap print-cert-area" id="cert-svg-wrap">
-            ${renderCertificateSvg(currentCert, childName, siteMedia.get('cert_bg'))}
+            ${renderCertificateSvg(currentCert, childName, siteMedia.get('cert_bg'), buildCertRenderOptions(child))}
           </div>
 
           ${
@@ -180,7 +197,7 @@ export function openCertificateModal({
     modalRoot.querySelector('#btn-download-cert').addEventListener('click', async () => {
       sound.playTap();
       try {
-        await downloadCertificatePng(currentCert, childName);
+        await downloadCertificatePng(currentCert, childName, child);
         showToast('📥 Đã tải ảnh Phiếu Bé Ngoan về máy!', 'success');
       } catch {
         showToast('Không thể tạo ảnh PNG trên trình duyệt này.', 'error');

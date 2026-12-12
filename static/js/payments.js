@@ -1,69 +1,74 @@
 /**
- * VietQR BIDV Payment & Zalo 0355346135 Confirmation Flow for Cô Trang Kids v5.
- * Plans: 99k / 1 tháng • 399k / 1 năm • 999k / Vĩnh viễn
+ * Live VietQR & Zalo Payment Flow + Hard Paywall Lock Modal for Cô Trang Kids v6.
+ * Reads live Admin-editable plans, prices, trial days, bank & Zalo from siteConfig / /api/payments/config.
  */
 
 import { api } from './api.js';
 import { sound } from './audio.js';
 import { escapeHtml } from './curriculum.js';
+import { DEFAULT_PUBLIC_CONFIG, siteConfig } from './media.js';
 
-export const DEFAULT_PLANS = [
-  {
-    id: 'monthly',
-    name: 'Gói 1 Tháng',
-    price_label: '99.000đ',
-    period_label: '/ 30 ngày',
-    amount: 99000,
-    badge: '🌟 Linh hoạt',
-    perks: ['Trọn bộ 128 trò chơi (2–5 tuổi)', '6 Giọng AI đọc chậm + 5 nhạc nền', 'Phiếu Bé Ngoan in PNG sắc nét'],
-  },
-  {
-    id: 'yearly',
-    name: 'Gói 1 Năm',
-    price_label: '399.000đ',
-    period_label: '/ 365 ngày',
-    amount: 399000,
-    badge: '🔥 Tiết kiệm 66%',
-    popular: true,
-    perks: ['Chỉ ~33.000đ / tháng học trọn năm', 'Mở khóa toàn bộ iPad Vẽ, Lái Xe & Camera', 'Hỗ trợ nhiều hồ sơ bé trong gia đình'],
-  },
-  {
-    id: 'lifetime',
-    name: 'Gói Vĩnh Viễn',
-    price_label: '999.000đ',
-    period_label: 'trọn đời VIP',
-    amount: 999000,
-    badge: '👑 VIP Trọn Đời',
-    perks: ['Thanh toán 1 lần — Học mãi mãi', 'Miễn phí mọi trò chơi & nhân vật mới', 'Ưu tiên hỗ trợ trực tiếp qua Zalo Cô Trang'],
-  },
-];
+export const DEFAULT_PLANS = DEFAULT_PUBLIC_CONFIG.plans;
 
-export function renderPricingSectionHtml() {
+const PLAN_PERKS = {
+  monthly: [
+    'Trọn bộ 128 trò chơi (2–5 tuổi) cho iPad & Camera',
+    '6 Giọng AI đọc chậm 13 nấc + 5 nhạc nền vui nhộn',
+    'Phiếu Bé Ngoan in PNG sắc nét & Điểm thưởng mỗi ngày',
+  ],
+  yearly: [
+    'Tiết kiệm siêu lớn — học xuyên suốt cả năm học',
+    'Mở khóa toàn bộ Xưởng Vẽ, Lái Xe iPad & Toán Tư Duy',
+    'Hỗ trợ nhiều hồ sơ bé + đổi ảnh nền & ảnh đại diện riêng',
+  ],
+  lifetime: [
+    'Thanh toán 1 lần duy nhất — bé học trọn đời VIP',
+    'Miễn phí toàn bộ trò chơi, sự kiện & cập nhật mới',
+    'Ưu tiên hỗ trợ trực tiếp cùng Cô Trang qua Zalo',
+  ],
+};
+
+export function renderPricingSectionHtml(cfgOverride = null) {
+  const cfg = cfgOverride || siteConfig.data || DEFAULT_PUBLIC_CONFIG;
+  const plans = (cfg.plans && cfg.plans.length ? cfg.plans : DEFAULT_PLANS).filter((p) => p.enabled !== false);
+  const bank = cfg.bank || DEFAULT_PUBLIC_CONFIG.bank;
+  const trial = cfg.trial || DEFAULT_PUBLIC_CONFIG.trial;
+
   return `
     <section class="pricing-showcase anim-pop" id="pricing-section">
       <div class="pricing-head">
-        <span class="pill pill-sun">💳 Gói Học Toàn Diện • Quét Mã VietQR Kích Hoạt Nhanh</span>
+        <span class="pill pill-sun">
+          ${trial.enabled && trial.days > 0 ? `🎁 Miễn phí dùng thử ${Number(trial.days)} ngày • ` : ''}💳 Gói Học Toàn Diện • VietQR Kích Hoạt Nhanh
+        </span>
         <h2>Chọn Gói Học Phù Hợp Cho Bé Yêu</h2>
-        <p>Thanh toán trực tiếp qua mã <strong>VietQR BIDV (THAN VAN DUNG · 2562236522)</strong> &amp; xác nhận siêu tốc qua <strong>Zalo 0355346135</strong>.</p>
+        <p>
+          Thanh toán trực tiếp qua mã <strong>VietQR ${escapeHtml(bank.bank_short || 'BIDV')} (${escapeHtml(bank.account_name)} · ${escapeHtml(bank.account_no)})</strong>
+          &amp; xác nhận siêu tốc qua <strong>Zalo ${escapeHtml(bank.zalo_phone)}</strong>.
+        </p>
       </div>
       <div class="pricing-grid">
-        ${DEFAULT_PLANS.map(
-          (p) => `
+        ${plans
+          .map((p) => {
+            const perks = PLAN_PERKS[p.id] || [p.subtitle || 'Mở khóa trọn bộ 128 trò chơi Cô Trang Kids'];
+            return `
           <article class="pricing-card ${p.popular ? 'is-popular' : ''}">
-            <div class="pricing-badge">${p.badge}</div>
+            <div class="pricing-badge">${escapeHtml(p.badge || 'Gói học')}</div>
             <h3>${escapeHtml(p.name)}</h3>
             <div class="pricing-price">
+              ${p.original_price_label ? `<span class="pay-price-strike">${escapeHtml(p.original_price_label)}</span>` : ''}
               <strong>${escapeHtml(p.price_label)}</strong>
               <span>${escapeHtml(p.period_label)}</span>
             </div>
+            ${p.subtitle ? `<p style="font-size:0.84rem;color:var(--ink-500);font-weight:700;margin-bottom:8px;">${escapeHtml(p.subtitle)}</p>` : ''}
             <ul class="pricing-perks">
-              ${p.perks.map((x) => `<li>✓ ${escapeHtml(x)}</li>`).join('')}
+              ${perks.map((x) => `<li>✓ ${escapeHtml(x)}</li>`).join('')}
             </ul>
-            <button type="button" class="btn ${p.popular ? 'btn-coral' : 'btn-primary'}" data-select-plan="${p.id}" style="width:100%;">
+            <button type="button" class="btn ${p.popular ? 'btn-coral' : 'btn-primary'}" data-select-plan="${escapeHtml(p.id)}" style="width:100%;">
               🚀 Chọn ${escapeHtml(p.name)}
             </button>
-          </article>`
-        ).join('')}
+          </article>`;
+          })
+          .join('')}
       </div>
     </section>
   `;
@@ -75,6 +80,9 @@ export async function openPaymentCheckoutModal({
   checkoutToken = '',
   userEmail = '',
   userName = '',
+  locked = false,
+  lockReason = '',
+  onLogout = null,
   showToast,
   onInstantGranted = null,
 }) {
@@ -86,26 +94,22 @@ export async function openPaymentCheckoutModal({
     cfg = await api.getPaymentConfig();
   } catch {
     cfg = {
-      plans: DEFAULT_PLANS,
-      bank: {
-        bank_name: 'BIDV - CN Kinh Bắc',
-        account_no: '2562236522',
-        account_name: 'THAN VAN DUNG',
-        zalo_phone: '0355346135',
-        zalo_url: 'https://zalo.me/0355346135',
-        static_qr_url: '/images/vietqr-bidv.jpg',
-      },
+      plans: siteConfig.plans || DEFAULT_PLANS,
+      bank: siteConfig.bank || DEFAULT_PUBLIC_CONFIG.bank,
       payment_mode: 'strict',
     };
   }
 
-  let selectedPlan = initialOrder?.plan || initialPlan || 'yearly';
+  const enabledPlans = (cfg.plans && cfg.plans.length ? cfg.plans : DEFAULT_PLANS).filter((p) => p.enabled !== false);
+  let selectedPlan = initialOrder?.plan || initialPlan || enabledPlans[0]?.id || 'yearly';
+  if (!enabledPlans.some((p) => p.id === selectedPlan)) {
+    selectedPlan = enabledPlans[0]?.id || 'monthly';
+  }
   let order = initialOrder || null;
 
   let orderReqSeq = 0;
   let closed = false;
 
-  // Returns the order, or null if a newer request superseded this one (or modal closed).
   const ensureOrder = async (planId) => {
     const mySeq = ++orderReqSeq;
     const res = await api.createPaymentOrder(planId, checkoutToken);
@@ -117,7 +121,7 @@ export async function openPaymentCheckoutModal({
   };
 
   const onKeyDown = (e) => {
-    if (e.key === 'Escape' || e.key === 'Esc') close();
+    if (!locked && (e.key === 'Escape' || e.key === 'Esc')) close();
   };
 
   function close() {
@@ -128,7 +132,6 @@ export async function openPaymentCheckoutModal({
     modalRoot.innerHTML = '';
   }
 
-  // Legacy offscreen-textarea copy: works on iOS Safari when the async Clipboard API is missing/blocked.
   const execCopy = (txt) => {
     const ta = document.createElement('textarea');
     ta.value = txt;
@@ -180,47 +183,63 @@ export async function openPaymentCheckoutModal({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = file.name;
+      a.download = `vietqr-cotrang-kids.${ext}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      if (showToast) showToast('💾 Đã tải mã QR! Mở app ngân hàng → Quét QR từ ảnh nhé.', 'success');
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (showToast) showToast('💾 Đã lưu ảnh mã QR vào máy!', 'success');
+    } catch {
       window.open(src, '_blank', 'noopener');
-      if (showToast) showToast('🖼️ Giữ chạm vào ảnh QR → “Lưu vào Ảnh” rồi nhập trong app ngân hàng nhé!', 'info');
+      if (showToast) showToast('📱 Giữ chạm vào ảnh mã QR để lưu vào thư viện ảnh!', 'info');
     }
   };
 
   document.addEventListener('keydown', onKeyDown);
 
   const render = () => {
-    const bank = cfg.bank;
-    const planMeta = (cfg.plans || DEFAULT_PLANS).find((x) => x.id === selectedPlan) || DEFAULT_PLANS[1];
+    const bank = cfg.bank || siteConfig.bank || DEFAULT_PUBLIC_CONFIG.bank;
+    const plansList = (cfg.plans && cfg.plans.length ? cfg.plans : enabledPlans).filter((p) => p.enabled !== false);
+    const planMeta = plansList.find((p) => p.id === selectedPlan) || plansList[0] || DEFAULT_PLANS[1];
+    const qrSrc = order?.vietqr_url || bank.static_qr_url || '/images/vietqr-bidv.jpg';
+    const amountFmt = order?.price_label || planMeta.price_label;
     const code = order?.code || 'CTK...';
-    const amountFmt = Number(order?.amount || planMeta.amount).toLocaleString('vi-VN') + 'đ';
-    const qrSrc = order?.vietqr_url || bank.static_qr_url;
-    const zaloText = `Chào Cô Trang Kids! Mình vừa chuyển khoản ${amountFmt} (${planMeta.name}). Mã đơn: ${code}. Email tài khoản: ${userEmail || '(đã đăng ký)'}. Nhờ Cô kích hoạt giúp bé nhé!`;
+    const zaloPhone = bank.zalo_phone || '0355346135';
+    const zaloUrl = bank.zalo_url || `https://zalo.me/${zaloPhone}`;
+    const zaloText = `Chào Cô Trang! Mình vừa chuyển khoản ${amountFmt} (${planMeta.name}) cho tài khoản ${userEmail || userName}. Mã đơn: ${code}. Nhờ cô kích hoạt giúp bé nhé!`;
+
+    const lockBannerHtml = locked
+      ? `<div class="paywall-lock-banner">
+          ${
+            lockReason === 'trial_expired'
+              ? '⏳ <strong>Đã hết thời gian dùng thử miễn phí!</strong> Toàn bộ trò chơi & tính năng đã tạm khóa. Ba mẹ vui lòng chọn gói học &amp; quét mã VietQR bên dưới để mở khóa tiếp cho bé nhé!'
+              : '🔒 <strong>Thời hạn học của tài khoản đã kết thúc!</strong> Vui lòng gia hạn gói học qua VietQR bên dưới để bé tiếp tục học tập và lưu giữ Phiếu Bé Ngoan.'
+          }
+        </div>`
+      : '';
 
     modalRoot.innerHTML = `
       <div class="modal-backdrop" id="pay-modal-bg">
-        <div class="modal-box payment-modal-box" role="dialog" aria-modal="true" aria-label="Thanh toán VietQR Cô Trang Kids">
-          <button type="button" class="modal-close" id="pay-modal-close" aria-label="Đóng">×</button>
+        <div class="modal-box pay-modal-box" role="dialog" aria-modal="true" aria-label="Thanh toán VietQR Cô Trang Kids">
+          ${locked ? '' : `<button type="button" class="modal-close" id="pay-modal-close" aria-label="Đóng">×</button>`}
+
+          ${lockBannerHtml}
 
           <div style="text-align:center;margin-bottom:14px;">
-            <span class="pill pill-sun">💳 Thanh Toán VietQR Siêu Nhanh • BIDV</span>
-            <h2 style="font-size:1.48rem;margin-top:6px;">Kích Hoạt Tài Khoản Cô Trang Kids</h2>
+            <span class="pill pill-sun">💳 Thanh Toán VietQR Siêu Nhanh • ${escapeHtml(bank.bank_short || 'BIDV')}</span>
+            <h2 style="font-size:1.48rem;margin-top:6px;">
+              ${locked ? 'Nâng Cấp Gói Học Để Tiếp Tục' : 'Kích Hoạt Tài Khoản Cô Trang Kids'}
+            </h2>
             ${userEmail ? `<p style="font-size:0.86rem;color:var(--ink-500);font-weight:700;">Tài khoản: <strong>${escapeHtml(userEmail)}</strong> ${userName ? `(${escapeHtml(userName)})` : ''}</p>` : ''}
           </div>
 
-          <div class="pay-plan-tabs">
-            ${(cfg.plans || DEFAULT_PLANS)
+          <div class="pay-plan-tabs" style="grid-template-columns:repeat(${Math.max(1, plansList.length)}, 1fr);">
+            ${plansList
               .map(
                 (p) => `
-              <button type="button" class="pay-plan-tab ${p.id === selectedPlan ? 'active' : ''}" data-pay-plan="${p.id}">
+              <button type="button" class="pay-plan-tab ${p.id === selectedPlan ? 'active' : ''}" data-pay-plan="${escapeHtml(p.id)}">
                 <strong>${escapeHtml(p.name)}</strong>
-                <span>${escapeHtml(p.price_label)}</span>
+                <span>${p.original_price_label ? `<s style="opacity:0.6;font-size:0.74rem;margin-right:4px;">${escapeHtml(p.original_price_label)}</s>` : ''}${escapeHtml(p.price_label)}</span>
               </button>`
               )
               .join('')}
@@ -229,15 +248,12 @@ export async function openPaymentCheckoutModal({
           <div class="pay-checkout-grid">
             <div class="pay-qr-col">
               <div class="pay-qr-frame">
-                <img id="pay-qr-img" src="${escapeHtml(qrSrc)}" alt="Mã VietQR BIDV ${escapeHtml(bank.account_no)}" />
+                <img id="pay-qr-img" src="${escapeHtml(qrSrc)}" alt="Mã VietQR ${escapeHtml(bank.bank_short || 'BIDV')} ${escapeHtml(bank.account_no)}" />
               </div>
               <div style="font-size:0.78rem;color:var(--ink-500);font-weight:700;margin-top:6px;">
                 Quét bằng App Ngân hàng bất kỳ (tự điền sẵn số tiền &amp; mã đơn)
               </div>
               <a href="${escapeHtml(qrSrc)}" id="pay-qr-save" download="vietqr-cotrang-kids.png" class="btn btn-ghost btn-sm" style="margin-top:8px;display:inline-block;text-decoration:none;">💾 Lưu / Tải mã QR</a>
-              <div style="font-size:0.74rem;color:var(--ink-500);font-weight:700;margin-top:4px;">
-                📱 Đang dùng chính điện thoại này? Bấm “Lưu / Tải mã QR” (hoặc giữ chạm vào ảnh), rồi mở app BIDV / MB / VCB → Quét QR từ ảnh.
-              </div>
             </div>
 
             <div class="pay-info-col">
@@ -272,19 +288,32 @@ export async function openPaymentCheckoutModal({
                 ${
                   cfg.payment_mode === 'instant24h'
                     ? '⚡ <strong>Chế độ vào học ngay đang BẬT:</strong> Chuyển khoản xong bấm nút xanh bên dưới là bé được <strong>vào học ngay lập tức</strong> trong khi Cô Trang đối soát!'
-                    : '🛡️ <strong>Duyệt siêu tốc:</strong> Bấm “Tôi đã chuyển khoản” và nhắn Zalo <strong>0355346135</strong> (hoặc hệ thống tự duyệt trong 3 giây nếu kết nối SePay) để mở khóa ngay!'
+                    : `🛡️ <strong>Duyệt siêu tốc:</strong> Bấm “Tôi đã chuyển khoản” và nhắn Zalo <strong>${escapeHtml(zaloPhone)}</strong> để Cô Trang mở khóa ngay (hoặc tự động duyệt trong 3 giây qua SePay)!`
                 }
               </div>
 
-              <div id="pay-status-box"></div>
+              <div id="pay-status-box">
+                ${
+                  order?.status === 'reported'
+                    ? `<div class="pending-success-box" style="margin-top:8px;padding:10px;">
+                        <strong style="color:#047857;">📩 Đã ghi nhận báo chuyển khoản (${escapeHtml(code)}). Cô Trang đang kiểm tra và mở khóa ngay!</strong>
+                      </div>`
+                    : ''
+                }
+              </div>
 
               <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
-                <button type="button" class="btn btn-success" id="btn-report-paid" style="width:100%;">
-                  ✅ Tôi Đã Chuyển Khoản Xong
+                <button type="button" class="btn btn-success" id="btn-report-paid" style="width:100%;" ${order?.status === 'reported' ? 'disabled' : ''}>
+                  ${order?.status === 'reported' ? '✓ Đã báo chuyển khoản' : '✅ Tôi Đã Chuyển Khoản Xong'}
                 </button>
                 <button type="button" class="btn btn-sky" id="btn-open-zalo" style="width:100%;">
-                  💬 Copy Nội Dung &amp; Nhắn Zalo 0355346135
+                  💬 Copy Nội Dung &amp; Nhắn Zalo ${escapeHtml(zaloPhone)}
                 </button>
+                ${
+                  locked && typeof onLogout === 'function'
+                    ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-paywall-logout" style="width:100%;margin-top:4px;">🚪 Đăng xuất / Đổi tài khoản khác</button>`
+                    : ''
+                }
               </div>
             </div>
           </div>
@@ -292,7 +321,6 @@ export async function openPaymentCheckoutModal({
       </div>
     `;
 
-    // Fallback to bundled static BIDV VietQR image if dynamic VietQR CDN is offline
     const qrImg = modalRoot.querySelector('#pay-qr-img');
     if (qrImg) {
       qrImg.addEventListener('error', () => {
@@ -303,9 +331,16 @@ export async function openPaymentCheckoutModal({
       });
     }
 
-    modalRoot.querySelector('#pay-modal-close')?.addEventListener('click', close);
-    modalRoot.querySelector('#pay-modal-bg')?.addEventListener('click', (e) => {
-      if (e.target.id === 'pay-modal-bg') close();
+    if (!locked) {
+      modalRoot.querySelector('#pay-modal-close')?.addEventListener('click', close);
+      modalRoot.querySelector('#pay-modal-bg')?.addEventListener('click', (e) => {
+        if (e.target.id === 'pay-modal-bg') close();
+      });
+    }
+
+    modalRoot.querySelector('#btn-paywall-logout')?.addEventListener('click', async () => {
+      close();
+      if (typeof onLogout === 'function') await onLogout();
     });
 
     modalRoot.querySelectorAll('[data-pay-plan]').forEach((btn) => {
@@ -319,7 +354,6 @@ export async function openPaymentCheckoutModal({
           if (o && !closed) render();
         } catch (err) {
           if (closed) return;
-          // Only surface the error if no newer request has taken over.
           if (showToast) showToast(err.message, 'error');
           btn.disabled = false;
         }
@@ -332,17 +366,15 @@ export async function openPaymentCheckoutModal({
     });
 
     modalRoot.querySelector('#copy-stk-btn')?.addEventListener('click', () => {
-      copyText(bank.account_no, `📋 Đã copy số TK BIDV: ${bank.account_no}`);
+      copyText(bank.account_no, `📋 Đã copy số TK ${bank.bank_short || 'BIDV'}: ${bank.account_no}`);
     });
     modalRoot.querySelector('#copy-code-btn')?.addEventListener('click', () => {
       copyText(code, `📋 Đã copy nội dung chuyển khoản: ${code}`);
     });
 
     modalRoot.querySelector('#btn-open-zalo')?.addEventListener('click', () => {
-      // Open synchronously inside the tap so iOS Safari doesn't block the popup,
-      // then copy (the copy starts in the same tick; no await precedes window.open).
-      window.open(bank.zalo_url || 'https://zalo.me/0355346135', '_blank', 'noopener');
-      copyText(zaloText, '📋 Đã copy mẫu tin nhắn! Dán vào Zalo 0355346135 và gửi kèm ảnh chuyển khoản nhé!');
+      window.open(zaloUrl, '_blank', 'noopener');
+      copyText(zaloText, `📋 Đã copy mẫu tin nhắn! Dán vào Zalo ${zaloPhone} và gửi kèm ảnh chuyển khoản nhé!`);
     });
 
     modalRoot.querySelector('#btn-report-paid')?.addEventListener('click', async (e) => {
@@ -352,6 +384,7 @@ export async function openPaymentCheckoutModal({
       try {
         const res = await api.reportPaymentOrder(code, `Đã CK ${amountFmt} gói ${planMeta.name}`, checkoutToken);
         sound.playCorrect();
+        order = res.order || { ...order, status: 'reported' };
         const box = modalRoot.querySelector('#pay-status-box');
         if (box) {
           box.innerHTML = `<div class="pending-success-box" style="margin-top:8px;padding:12px;">
@@ -366,7 +399,7 @@ export async function openPaymentCheckoutModal({
             onInstantGranted();
           }, 1100);
         } else if (showToast) {
-          showToast('📩 Đã báo chuyển khoản! Bấm nút Zalo 0355346135 để Cô Trang duyệt trong 1 phút nhé!', 'success');
+          showToast(`📩 Đã báo chuyển khoản! Bấm nút Zalo ${zaloPhone} để Cô Trang duyệt trong 1 phút nhé!`, 'success');
         }
       } catch (err) {
         sound.playRetry();
