@@ -6,11 +6,13 @@ import { api } from './api.js';
 import { sound } from './audio.js';
 import { confetti } from './confetti.js';
 import { escapeHtml, getStickerById } from './curriculum.js';
+import { siteMedia } from './media.js';
 import { renderCertificateSvg, renderFlowerBadge, renderIconSvg } from './svg-art.js';
 
-export function downloadCertificatePng(cert, childName) {
+export async function downloadCertificatePng(cert, childName) {
+  const customBgDataUri = await siteMedia.getCertBgDataUri();
   return new Promise((resolve, reject) => {
-    const svgString = renderCertificateSvg(cert, childName);
+    const svgString = renderCertificateSvg(cert, childName, customBgDataUri);
     const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const img = new Image();
@@ -122,7 +124,7 @@ export function openCertificateModal({
           ${stickersHtml}
 
           <div class="cert-svg-wrap print-cert-area" id="cert-svg-wrap">
-            ${renderCertificateSvg(currentCert, childName)}
+            ${renderCertificateSvg(currentCert, childName, siteMedia.get('cert_bg'))}
           </div>
 
           ${

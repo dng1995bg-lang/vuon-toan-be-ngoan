@@ -1417,3 +1417,502 @@ button, a, select, input {
   .modal-box { padding: 18px 14px; border-radius: 22px; }
   .voice-persona-grid { grid-template-columns: 1fr; }
 }
+
+
+/* ========== Cô Trang Kids v5: Playful Animated Kids World Outer Backdrop ========== */
+body {
+  background: linear-gradient(180deg, #CFEFFF 0%, #E7F7FF 45%, #FFFDF5 82%, #D7F9E1 100%);
+  position: relative;
+}
+
+body.has-custom-bg {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.42)), var(--custom-site-bg);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+body.has-custom-bg .kids-sky-backdrop {
+  opacity: 0.16;
+}
+
+.kids-sky-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  transition: opacity 0.35s ease;
+}
+
+#app {
+  position: relative;
+  z-index: 1;
+}
+
+.kids-sky-sun {
+  position: absolute;
+  top: 22px;
+  right: 4%;
+  animation: sunSpinFloat 8s ease-in-out infinite;
+  opacity: 0.92;
+}
+
+@keyframes sunSpinFloat {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50% { transform: translateY(-9px) rotate(6deg); }
+}
+
+.kids-cloud {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.86);
+  border-radius: 999px;
+  filter: drop-shadow(0 6px 14px rgba(46, 155, 255, 0.12));
+}
+.kids-cloud::before,
+.kids-cloud::after {
+  content: '';
+  position: absolute;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 50%;
+}
+.kids-cloud.c1 {
+  width: 148px; height: 46px; top: 82px; left: 4%;
+  animation: cloudDrift 28s ease-in-out infinite alternate;
+}
+.kids-cloud.c1::before { width: 62px; height: 62px; top: -28px; left: 20px; }
+.kids-cloud.c1::after { width: 52px; height: 52px; top: -20px; right: 22px; }
+
+.kids-cloud.c2 {
+  width: 118px; height: 38px; top: 175px; right: 16%;
+  animation: cloudDrift 34s ease-in-out infinite alternate-reverse;
+}
+.kids-cloud.c2::before { width: 50px; height: 50px; top: -22px; left: 16px; }
+.kids-cloud.c2::after { width: 42px; height: 42px; top: -15px; right: 18px; }
+
+.kids-cloud.c3 {
+  width: 100px; height: 32px; top: 320px; left: 10%; opacity: 0.72;
+  animation: cloudDrift 38s ease-in-out infinite alternate;
+}
+.kids-cloud.c3::before { width: 42px; height: 42px; top: -18px; left: 14px; }
+.kids-cloud.c3::after { width: 34px; height: 34px; top: -12px; right: 14px; }
+
+@keyframes cloudDrift {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(48px); }
+}
+
+.kids-balloon {
+  position: absolute;
+  font-size: 2.2rem;
+  opacity: 0.75;
+  animation: balloonBob 6.5s ease-in-out infinite;
+}
+.kids-balloon.b1 { top: 26%; left: 2.2%; }
+.kids-balloon.b2 { top: 44%; right: 2.4%; animation-delay: 2.2s; }
+
+@keyframes balloonBob {
+  0%, 100% { transform: translateY(0) rotate(-5deg); }
+  50% { transform: translateY(-16px) rotate(6deg); }
+}
+
+.kids-star {
+  position: absolute;
+  font-size: 1.5rem;
+  opacity: 0.65;
+  animation: twinklePop 4.5s ease-in-out infinite;
+}
+.kids-star.s1 { top: 14%; left: 28%; }
+.kids-star.s2 { top: 18%; right: 26%; animation-delay: 1.4s; }
+.kids-star.s3 { top: 10%; left: 48%; font-size: 2rem; animation-delay: 0.7s; }
+
+@keyframes twinklePop {
+  0%, 100% { transform: scale(0.95); opacity: 0.55; }
+  50% { transform: scale(1.16); opacity: 0.9; }
+}
+
+.kids-hills {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 150px;
+}
+
+/* ========== Pricing Showcase & VietQR Checkout Modal ========== */
+.landing-pricing-wrap {
+  max-width: 1220px;
+  width: 100%;
+  margin: 4px auto 26px;
+  padding: 0 20px;
+}
+
+.pricing-showcase {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  border: 2.5px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  padding: 28px 24px;
+  box-shadow: var(--shadow-lg);
+}
+
+.pricing-head {
+  text-align: center;
+  margin-bottom: 22px;
+}
+.pricing-head h2 {
+  font-size: clamp(1.5rem, 2.8vw, 2.05rem);
+  margin: 8px 0 6px;
+}
+.pricing-head p {
+  color: var(--ink-500);
+  font-weight: 700;
+}
+
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.pricing-card {
+  background: #FAFBFD;
+  border: 2.5px solid var(--border-soft);
+  border-radius: 24px;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+}
+
+.pricing-card.is-popular {
+  background: linear-gradient(180deg, #FFFDF5 0%, #FFF4F8 100%);
+  border-color: #FF5DA2;
+  box-shadow: 0 12px 28px rgba(255, 93, 162, 0.16);
+  transform: translateY(-4px);
+}
+
+.pricing-badge {
+  align-self: flex-start;
+  font-size: 0.78rem;
+  font-weight: 900;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  background: #FFF;
+  border: 1.5px solid #E2E8F0;
+  color: var(--ink-700);
+}
+
+.pricing-price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.pricing-price strong {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 800;
+  color: #E11D48;
+}
+.pricing-price span {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--ink-500);
+}
+
+.pricing-perks {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.87rem;
+  font-weight: 700;
+  color: var(--ink-700);
+  flex: 1;
+}
+
+.payment-modal-box {
+  max-width: 760px;
+}
+
+.pay-plan-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.pay-plan-tab {
+  padding: 10px 8px;
+  border-radius: 16px;
+  border: 2px solid var(--border-soft);
+  background: #FAFBFD;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.pay-plan-tab strong {
+  font-family: var(--font-display);
+  font-size: 0.94rem;
+  color: var(--ink-900);
+}
+.pay-plan-tab span {
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: #E11D48;
+}
+.pay-plan-tab.active {
+  background: #FFF0F6;
+  border-color: #FF5DA2;
+  box-shadow: 0 4px 12px rgba(255, 93, 162, 0.16);
+}
+
+.pay-checkout-grid {
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.pay-qr-col {
+  text-align: center;
+}
+
+.pay-qr-frame {
+  background: #FFFFFF;
+  border: 3px solid #CFE3FA;
+  border-radius: 22px;
+  padding: 10px;
+  box-shadow: var(--shadow-sm);
+}
+.pay-qr-frame img {
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  display: block;
+}
+
+.pay-info-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pay-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #F8FAFD;
+  border: 1.5px solid var(--border-soft);
+  font-size: 0.88rem;
+}
+.pay-info-row.is-highlight {
+  background: #F5F3FF;
+  border-color: #C4B5FD;
+}
+
+.pay-mode-tip {
+  background: #FFFBEB;
+  border: 1.5px solid #FCD34D;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font-size: 0.81rem;
+  font-weight: 700;
+  color: #78350F;
+  line-height: 1.45;
+}
+
+/* ========== 13-Step Voice Speed Bar & 5 BGM Studio ========== */
+.speed-steps-13 {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.bgm-studio-panel {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #F0FDF4 0%, #EFF6FF 100%);
+  border: 2px solid #BBF7D0;
+}
+
+.bgm-tracks-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.bgm-track-card {
+  border: 2px solid #D8E6F7;
+  background: #FFFFFF;
+  border-radius: 14px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  transition: all 0.14s ease;
+}
+.bgm-track-card strong {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--ink-900);
+  line-height: 1.2;
+}
+.bgm-track-card span {
+  display: block;
+  font-size: 0.67rem;
+  color: var(--ink-500);
+  font-weight: 700;
+}
+.bgm-track-card.selected {
+  border-color: #10B981;
+  background: #ECFDF5;
+  box-shadow: 0 3px 0 #10B981;
+}
+
+.bgm-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #FFFFFF;
+  border: 1.5px solid #D1FAE5;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+/* ========== Admin 3-Tab Bar, Payment Mode & Media Upload CMS ========== */
+.admin-main-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.payment-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.payment-mode-card {
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 2.5px solid var(--border-soft);
+  background: #FAFBFD;
+  transition: all 0.16s ease;
+}
+.payment-mode-card strong {
+  display: block;
+  font-size: 0.96rem;
+  color: var(--ink-900);
+  margin-bottom: 4px;
+}
+.payment-mode-card p {
+  font-size: 0.82rem;
+  color: var(--ink-500);
+  margin: 0;
+}
+.payment-mode-card.active {
+  border-color: #10B981;
+  background: #ECFDF5;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.14);
+}
+
+.media-cms-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.media-slot-card {
+  border: 2px solid var(--border-soft);
+  border-radius: 18px;
+  padding: 12px;
+  background: #FAFBFD;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.media-slot-preview {
+  height: 120px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  border: 1.5px dashed #CBD5E1;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.media-slot-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.media-slot-default {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-500);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.topic-custom-banner {
+  margin: -22px -22px 4px;
+  height: 108px;
+  overflow: hidden;
+  border-bottom: 2px solid var(--border-soft);
+}
+.topic-custom-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@media (max-width: 980px) {
+  .pricing-grid,
+  .media-cms-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .bgm-tracks-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .pricing-grid,
+  .pay-checkout-grid,
+  .payment-mode-grid,
+  .media-cms-grid {
+    grid-template-columns: 1fr;
+  }
+  .pay-plan-tabs {
+    grid-template-columns: 1fr;
+  }
+  .bgm-tracks-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .speed-steps-13 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .kids-sky-sun {
+    width: 72px;
+    height: 72px;
+    top: 10px;
+  }
+}

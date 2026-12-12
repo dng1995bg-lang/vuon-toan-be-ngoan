@@ -11,8 +11,10 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
+import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -40,6 +42,68 @@ VALID_AVATARS = {
     "capybara", "cloud-bunny", "astro-cat", "dino", "unicorn", "robot",
 }
 VALID_CERT_THEMES = {"rose", "star", "crown", "garden"}
+
+CROCKFORD_ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+ORDER_CODE_RE = re.compile(r"\bCTK[2-9A-HJ-NP-Z]{6}\b", re.IGNORECASE)
+
+PAYMENT_PLANS: Dict[str, Dict[str, Any]] = {
+    "monthly": {
+        "id": "monthly",
+        "name": "Gói 1 Tháng",
+        "subtitle": "Mở khóa trọn bộ 128 trò chơi & 6 giọng AI trong 30 ngày",
+        "amount": 99000,
+        "price_label": "99.000đ",
+        "period_label": "/ tháng",
+        "days": 30,
+        "badge": "Linh hoạt",
+    },
+    "yearly": {
+        "id": "yearly",
+        "name": "Gói 1 Năm",
+        "subtitle": "Tiết kiệm 66% — chỉ ~33.000đ/tháng học trọn năm",
+        "amount": 399000,
+        "price_label": "399.000đ",
+        "period_label": "/ năm",
+        "days": 365,
+        "badge": "Phổ biến nhất",
+        "popular": True,
+    },
+    "lifetime": {
+        "id": "lifetime",
+        "name": "Gói Vĩnh Viễn (VIP)",
+        "subtitle": "Thanh toán 1 lần — bé học trọn đời + miễn phí mọi bản cập nhật",
+        "amount": 999000,
+        "price_label": "999.000đ",
+        "period_label": "trọn đời",
+        "days": None,
+        "badge": "VIP Trọn Đời",
+    },
+}
+
+
+def get_bank_config() -> Dict[str, str]:
+    return {
+        "bank_bin": os.environ.get("VIETQR_BANK_BIN", "970418"),
+        "bank_short": os.environ.get("VIETQR_BANK_SHORT", "BIDV"),
+        "bank_name": os.environ.get("VIETQR_BANK_NAME", "BIDV - CN Kinh Bắc"),
+        "account_no": os.environ.get("VIETQR_ACCOUNT_NO", "2562236522"),
+        "account_name": os.environ.get("VIETQR_ACCOUNT_NAME", "THAN VAN DUNG"),
+        "zalo_phone": os.environ.get("OWNER_ZALO_PHONE", "0355346135"),
+        "zalo_url": f"https://zalo.me/{os.environ.get('OWNER_ZALO_PHONE', '0355346135')}",
+        "static_qr_url": "/images/vietqr-bidv.jpg",
+    }
+
+
+def build_vietqr_url(amount: int, code: str) -> str:
+    b = get_bank_config()
+    params = urllib.parse.urlencode(
+        {
+            "amount": str(int(amount)),
+            "addInfo": code,
+            "accountName": b["account_name"],
+        }
+    )
+    return f"https://img.vietqr.io/image/{b['bank_bin']}-{b['account_no']}-compact2.png?{params}"
 
 
 def _load_catalog_validation() -> Tuple[Dict[str, set], Dict[str, str]]:
@@ -245,11 +309,52 @@ class Database:
                         PRIMARY KEY(child_id, sticker_id)
                     );
 
+                    CREATE TABLE IF NOT EXISTS site_settings (
+                        key TEXT PRIMARY KEY,
+                        value TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS checkout_tokens (
+                        token_hash TEXT PRIMARY KEY,
+                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        expires_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS payment_orders (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        plan TEXT NOT NULL CHECK(plan IN ('monthly', 'yearly', 'lifetime')),
+                        amount INTEGER NOT NULL,
+                        code TEXT UNIQUE NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'reported', 'paid', 'rejected', 'expired')),
+                        payer_note TEXT NOT NULL DEFAULT '',
+                        admin_note TEXT NOT NULL DEFAULT '',
+                        reported_at TEXT,
+                        paid_at TEXT,
+                        approved_by INTEGER,
+                        provider_txn_id TEXT UNIQUE,
+                        grant_until TEXT,
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS site_media (
+                        slot TEXT PRIMARY KEY,
+                        mime TEXT NOT NULL,
+                        data BLOB NOT NULL,
+                        sha256 TEXT NOT NULL,
+                        size INTEGER NOT NULL,
+                        updated_by INTEGER,
+                        updated_at TEXT NOT NULL
+                    );
+
                     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
                     CREATE INDEX IF NOT EXISTS idx_children_user ON children(user_id);
                     CREATE INDEX IF NOT EXISTS idx_progress_child ON game_progress(child_id);
                     CREATE INDEX IF NOT EXISTS idx_history_child ON play_history(child_id, played_at DESC);
                     CREATE INDEX IF NOT EXISTS idx_certs_child ON certificates(child_id, awarded_at DESC);
+                    CREATE INDEX IF NOT EXISTS idx_orders_user ON payment_orders(user_id, created_at DESC);
+                    CREATE INDEX IF NOT EXISTS idx_orders_status ON payment_orders(status, created_at DESC);
                     """
                 )
                 # Lightweight migration for existing databases missing play_id columns
@@ -1374,5 +1479,503 @@ class Database:
         except Exception:
             conn.execute("ROLLBACK")
             raise
+        finally:
+            conn.close()
+
+    # ---------- Site Settings, Checkout Tokens & Payment Orders (VietQR + Zalo + SePay/Casso) ----------
+
+    def get_setting(self, key: str, default: str = "") -> str:
+        conn = self.connect()
+        try:
+            row = conn.execute("SELECT value FROM site_settings WHERE key = ?", (key,)).fetchone()
+            return row["value"] if row else default
+        finally:
+            conn.close()
+
+    def set_setting(self, key: str, value: str) -> None:
+        now = utc_now_iso()
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                """INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)
+                   ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
+                (key, value, now),
+            )
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def get_payment_mode(self) -> str:
+        val = self.get_setting("payment_mode", "strict")
+        return val if val in ("strict", "instant24h") else "strict"
+
+    def create_checkout_token(self, user_id: int) -> str:
+        raw = secrets.token_urlsafe(24)
+        now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+        exp = (now + datetime.timedelta(hours=2)).isoformat()
+        conn = self.connect()
+        try:
+            with conn:
+                conn.execute("DELETE FROM checkout_tokens WHERE expires_at < ?", (now.isoformat(),))
+                conn.execute(
+                    "INSERT INTO checkout_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+                    (hash_token(raw), user_id, exp),
+                )
+        finally:
+            conn.close()
+        return raw
+
+    def get_user_by_checkout_token(self, raw_token: Optional[str]) -> Optional[Dict[str, Any]]:
+        if not raw_token or len(raw_token) > 128:
+            return None
+        now_iso = utc_now_iso()
+        conn = self.connect()
+        try:
+            row = conn.execute(
+                """SELECT u.id, u.email, u.full_name, u.phone, u.role, u.approval_status, u.access_expires_at, ct.expires_at
+                   FROM checkout_tokens ct
+                   JOIN users u ON u.id = ct.user_id
+                   WHERE ct.token_hash = ?""",
+                (hash_token(raw_token),),
+            ).fetchone()
+            if not row or row["expires_at"] < now_iso:
+                return None
+            return dict(row)
+        finally:
+            conn.close()
+
+    def authenticate_for_checkout(self, email: Any, password: Any) -> Optional[Dict[str, Any]]:
+        """Verify credentials for a pending/expired user to safely issue a payment-only checkout token."""
+        email_clean = clean_str(email, 120).lower()
+        if not email_clean or not isinstance(password, str) or not password or len(password) > 100:
+            return None
+        conn = self.connect()
+        try:
+            row = conn.execute(
+                """SELECT id, email, full_name, phone, role, approval_status, access_expires_at, password_hash
+                   FROM users WHERE email = ?""",
+                (email_clean,),
+            ).fetchone()
+            if not row or not verify_password(password, row["password_hash"]):
+                return None
+            if row["approval_status"] in ("rejected", "suspended"):
+                return None
+            return {
+                "id": row["id"],
+                "email": row["email"],
+                "full_name": row["full_name"],
+                "phone": row["phone"],
+                "role": row["role"],
+                "approval_status": row["approval_status"],
+                "access_expires_at": row["access_expires_at"],
+            }
+        finally:
+            conn.close()
+
+    def get_payment_config(self) -> Dict[str, Any]:
+        bank = get_bank_config()
+        media_map = self.list_site_media()
+        if "payment_qr" in media_map:
+            bank["static_qr_url"] = media_map["payment_qr"]
+        return {
+            "plans": list(PAYMENT_PLANS.values()),
+            "bank": bank,
+            "payment_mode": self.get_payment_mode(),
+            "webhook_configured": bool(os.environ.get("PAYMENT_WEBHOOK_SECRET", "").strip()),
+        }
+
+    def _enrich_order_dict(self, row_dict: Dict[str, Any]) -> Dict[str, Any]:
+        plan_meta = PAYMENT_PLANS.get(row_dict.get("plan", "monthly"), PAYMENT_PLANS["monthly"])
+        out = dict(row_dict)
+        out["plan_name"] = plan_meta["name"]
+        out["price_label"] = plan_meta["price_label"]
+        out["vietqr_url"] = build_vietqr_url(out["amount"], out["code"])
+        return out
+
+    def create_payment_order(self, user_id: int, plan_key: str) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        if plan_key not in PAYMENT_PLANS:
+            return None, "Gói học không hợp lệ (chọn 1 tháng, 1 năm hoặc vĩnh viễn)."
+        plan_meta = PAYMENT_PLANS[plan_key]
+        now = utc_now_iso()
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            u = conn.execute("SELECT id, email, full_name, phone, approval_status FROM users WHERE id = ?", (user_id,)).fetchone()
+            if not u:
+                conn.execute("ROLLBACK")
+                return None, "Không tìm thấy tài khoản."
+            if u["approval_status"] in ("suspended", "rejected"):
+                conn.execute("ROLLBACK")
+                return None, "Tài khoản đang bị tạm khóa. Vui lòng liên hệ Zalo Cô Trang Kids."
+            # Reuse existing open pending/reported order for the exact same plan if recent (<24h)
+            existing = conn.execute(
+                """SELECT * FROM payment_orders
+                   WHERE user_id = ? AND plan = ? AND status IN ('pending', 'reported')
+                   ORDER BY id DESC LIMIT 1""",
+                (user_id, plan_key),
+            ).fetchone()
+            if existing:
+                conn.execute("COMMIT")
+                return self._enrich_order_dict(dict(existing)), None
+
+            code = ""
+            for _ in range(12):
+                cand = "CTK" + "".join(secrets.choice(CROCKFORD_ALPHA) for _ in range(6))
+                taken = conn.execute("SELECT 1 FROM payment_orders WHERE code = ?", (cand,)).fetchone()
+                if not taken:
+                    code = cand
+                    break
+            if not code:
+                conn.execute("ROLLBACK")
+                return None, "Không thể tạo mã đơn hàng lúc này. Vui lòng thử lại."
+
+            cur = conn.execute(
+                """INSERT INTO payment_orders (user_id, plan, amount, code, status, created_at)
+                   VALUES (?, ?, ?, ?, 'pending', ?)""",
+                (user_id, plan_key, plan_meta["amount"], code, now),
+            )
+            row = conn.execute("SELECT * FROM payment_orders WHERE id = ?", (cur.lastrowid,)).fetchone()
+            conn.execute("COMMIT")
+            return self._enrich_order_dict(dict(row)), None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def report_payment_order(
+        self, user_id: int, order_code: str, payer_note: Any = ""
+    ) -> Tuple[Optional[Dict[str, Any]], bool, Optional[str]]:
+        """Marks an order as reported by customer; optionally grants ONE-TIME 24h instant access when payment_mode='instant24h'."""
+        code_clean = clean_str(order_code, 20).upper()
+        note_clean = clean_str(payer_note, 200)
+        now_dt = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+        now_iso = now_dt.isoformat()
+        mode = self.get_payment_mode()
+        instant_granted = False
+
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            order = conn.execute(
+                "SELECT * FROM payment_orders WHERE code = ? AND user_id = ?",
+                (code_clean, user_id),
+            ).fetchone()
+            if not order:
+                conn.execute("ROLLBACK")
+                return None, False, "Không tìm thấy đơn thanh toán này."
+            if order["status"] == "paid":
+                conn.execute("COMMIT")
+                return self._enrich_order_dict(dict(order)), False, None
+            if order["status"] in ("rejected", "expired"):
+                conn.execute("ROLLBACK")
+                return None, False, "Đơn thanh toán này đã bị hủy. Vui lòng tạo đơn mới hoặc liên hệ Zalo 0355346135."
+
+            grant_until = order["grant_until"]
+            if mode == "instant24h" and grant_until is None:
+                # Strict anti-abuse: allow 24h instant preview at most ONCE per account and never after a rejected order
+                prior_used = conn.execute(
+                    """SELECT COUNT(*) AS c FROM payment_orders
+                       WHERE user_id = ? AND (grant_until IS NOT NULL OR status = 'rejected')""",
+                    (user_id,),
+                ).fetchone()["c"]
+                u = conn.execute("SELECT id, role, approval_status, access_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
+                if prior_used == 0 and u and u["role"] != "admin" and u["approval_status"] not in ("suspended", "rejected"):
+                    exp_24h = (now_dt + datetime.timedelta(hours=24)).isoformat()
+                    grant_until = exp_24h
+                    instant_granted = True
+                    # Do not shorten an existing longer or unlimited access
+                    cur_exp = u["access_expires_at"]
+                    if u["approval_status"] != "approved" or (cur_exp is not None and cur_exp < exp_24h):
+                        conn.execute(
+                            """UPDATE users
+                               SET approval_status = 'approved',
+                                   access_expires_at = ?,
+                                   admin_note = 'Tự mở tạm 24h chờ đối soát VietQR'
+                               WHERE id = ?""",
+                            (exp_24h, user_id),
+                        )
+
+            conn.execute(
+                """UPDATE payment_orders
+                   SET status = 'reported',
+                       payer_note = CASE WHEN ? != '' THEN ? ELSE payer_note END,
+                       reported_at = COALESCE(reported_at, ?),
+                       grant_until = ?
+                   WHERE id = ?""",
+                (note_clean, note_clean, now_iso, grant_until, order["id"]),
+            )
+            updated = conn.execute("SELECT * FROM payment_orders WHERE id = ?", (order["id"],)).fetchone()
+            conn.execute("COMMIT")
+            return self._enrich_order_dict(dict(updated)), instant_granted, None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def _grant_plan_in_tx(self, conn: sqlite3.Connection, user_id: int, plan_key: str, admin_id: Optional[int], note: str) -> None:
+        plan_meta = PAYMENT_PLANS[plan_key]
+        now_dt = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+        now_iso = now_dt.isoformat()
+        u = conn.execute("SELECT id, role, approval_status, access_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not u or u["role"] == "admin":
+            return
+        if plan_meta["days"] is None:
+            new_exp = None
+        else:
+            base_dt = now_dt
+            if u["approval_status"] == "approved" and u["access_expires_at"] is None:
+                # Already lifetime — keep lifetime!
+                new_exp = None
+            else:
+                if u["approval_status"] == "approved" and u["access_expires_at"] and u["access_expires_at"] > now_iso:
+                    try:
+                        parsed = datetime.datetime.fromisoformat(u["access_expires_at"])
+                        if parsed.tzinfo is None:
+                            parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+                        # Ignore temporary 24h grant when extending into full paid plan
+                        if (parsed - now_dt).total_seconds() > 36 * 3600:
+                            base_dt = parsed
+                    except Exception:
+                        base_dt = now_dt
+                new_exp = (base_dt + datetime.timedelta(days=int(plan_meta["days"]))).isoformat()
+
+        conn.execute(
+            """UPDATE users
+               SET approval_status = 'approved',
+                   access_expires_at = ?,
+                   approved_by = COALESCE(?, approved_by),
+                   approved_at = ?,
+                   admin_note = ?
+               WHERE id = ?""",
+            (new_exp, admin_id, now_iso, clean_str(note, 200), user_id),
+        )
+
+    def admin_list_payments(self) -> Dict[str, Any]:
+        conn = self.connect()
+        try:
+            rows = conn.execute(
+                """SELECT o.*, u.email AS user_email, u.full_name AS user_name, u.phone AS user_phone,
+                          u.approval_status AS user_status, u.access_expires_at AS user_expires_at
+                   FROM payment_orders o
+                   JOIN users u ON u.id = o.user_id
+                   ORDER BY
+                     CASE o.status WHEN 'reported' THEN 0 WHEN 'pending' THEN 1 WHEN 'paid' THEN 2 ELSE 3 END,
+                     o.id DESC
+                   LIMIT 200"""
+            ).fetchall()
+            orders = [self._enrich_order_dict(dict(r)) for r in rows]
+            stats = {"total": len(orders), "reported": 0, "pending": 0, "paid": 0, "revenue": 0}
+            for o in orders:
+                st = o["status"]
+                if st in ("reported", "pending", "paid"):
+                    stats[st] += 1
+                if st == "paid":
+                    stats["revenue"] += int(o["amount"] or 0)
+            return {
+                "stats": stats,
+                "orders": orders,
+                "payment_mode": self.get_payment_mode(),
+                "webhook_configured": bool(os.environ.get("PAYMENT_WEBHOOK_SECRET", "").strip()),
+            }
+        finally:
+            conn.close()
+
+    def admin_resolve_payment_order(
+        self, admin_id: int, order_id: int, action: str, note: Optional[str] = None
+    ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        if action not in ("approve", "reject"):
+            return None, "Hành động xử lý đơn không hợp lệ."
+        now_iso = utc_now_iso()
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            order = conn.execute("SELECT * FROM payment_orders WHERE id = ?", (order_id,)).fetchone()
+            if not order:
+                conn.execute("ROLLBACK")
+                return None, "Không tìm thấy đơn thanh toán."
+            if order["status"] == "paid":
+                conn.execute("ROLLBACK")
+                return None, "Đơn thanh toán này đã được xác nhận trước đó."
+
+            note_clean = clean_str(note, 200) if note is not None else order["admin_note"]
+            if action == "approve":
+                conn.execute(
+                    """UPDATE payment_orders
+                       SET status = 'paid', paid_at = ?, approved_by = ?, admin_note = ?
+                       WHERE id = ?""",
+                    (now_iso, admin_id, note_clean or "Đã xác nhận thanh toán VietQR", order_id),
+                )
+                self._grant_plan_in_tx(
+                    conn,
+                    order["user_id"],
+                    order["plan"],
+                    admin_id,
+                    f"Đã thanh toán {PAYMENT_PLANS[order['plan']]['name']} ({order['code']})",
+                )
+            else:
+                conn.execute(
+                    """UPDATE payment_orders
+                       SET status = 'rejected', approved_by = ?, admin_note = ?
+                       WHERE id = ?""",
+                    (admin_id, note_clean or "Không tìm thấy giao dịch chuyển khoản", order_id),
+                )
+                # Revoke any instant24h temporary access immediately!
+                if order["grant_until"] is not None:
+                    conn.execute(
+                        "UPDATE users SET approval_status = 'suspended', admin_note = 'Thu hồi do đơn thanh toán bị từ chối' WHERE id = ? AND role != 'admin'",
+                        (order["user_id"],),
+                    )
+                    conn.execute("DELETE FROM sessions WHERE user_id = ?", (order["user_id"],))
+
+            updated = conn.execute("SELECT * FROM payment_orders WHERE id = ?", (order_id,)).fetchone()
+            conn.execute("COMMIT")
+            return self._enrich_order_dict(dict(updated)), None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def process_payment_webhook(
+        self, txn_id: str, transfer_amount: int, content: str, transfer_type: str = "in"
+    ) -> Tuple[Optional[Dict[str, Any]], str]:
+        """Idempotent automatic bank transfer matching (SePay / Casso compatible)."""
+        if str(transfer_type).lower() not in ("in", "credit", "+"):
+            return None, "ignored_outgoing"
+        txn_clean = clean_str(str(txn_id), 120)
+        if not txn_clean:
+            return None, "missing_txn_id"
+        m = ORDER_CODE_RE.search(str(content or ""))
+        if not m:
+            return None, "no_order_code"
+        code = m.group(0).upper()
+        now_iso = utc_now_iso()
+
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            dup = conn.execute("SELECT id, code FROM payment_orders WHERE provider_txn_id = ?", (txn_clean,)).fetchone()
+            if dup:
+                conn.execute("COMMIT")
+                return {"id": dup["id"], "code": dup["code"], "deduplicated": True}, "already_processed"
+
+            order = conn.execute("SELECT * FROM payment_orders WHERE code = ?", (code,)).fetchone()
+            if not order:
+                conn.execute("ROLLBACK")
+                return None, "order_not_found"
+            if order["status"] not in ("pending", "reported"):
+                conn.execute("COMMIT")
+                return {"id": order["id"], "code": code, "deduplicated": True}, "already_settled"
+            if int(transfer_amount) < int(order["amount"]):
+                conn.execute("ROLLBACK")
+                return None, "insufficient_amount"
+
+            conn.execute(
+                """UPDATE payment_orders
+                   SET status = 'paid', paid_at = ?, provider_txn_id = ?, admin_note = 'Tự động khớp Webhook VietQR BIDV'
+                   WHERE id = ?""",
+                (now_iso, txn_clean, order["id"]),
+            )
+            self._grant_plan_in_tx(
+                conn,
+                order["user_id"],
+                order["plan"],
+                None,
+                f"Tự động kích hoạt {PAYMENT_PLANS[order['plan']]['name']} ({code})",
+            )
+            updated = conn.execute("SELECT * FROM payment_orders WHERE id = ?", (order["id"],)).fetchone()
+            conn.execute("COMMIT")
+            return self._enrich_order_dict(dict(updated)), "paid"
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    # ---------- Admin Custom Media Upload CMS (site_bg, cert_bg, payment_qr, world_card:<id>) ----------
+
+    def is_valid_media_slot(self, slot: str) -> bool:
+        if slot in ("site_bg", "cert_bg", "payment_qr"):
+            return True
+        if slot.startswith("world_card:"):
+            tid = slot.split(":", 1)[1]
+            return tid in VALID_GAMES_BY_TOPIC
+        return False
+
+    def list_site_media(self) -> Dict[str, str]:
+        conn = self.connect()
+        try:
+            rows = conn.execute("SELECT slot, sha256 FROM site_media").fetchall()
+            return {
+                r["slot"]: f"/media/{urllib.parse.quote(r['slot'], safe=':')}?v={r['sha256'][:10]}"
+                for r in rows
+            }
+        finally:
+            conn.close()
+
+    def get_site_media(self, slot: str) -> Optional[Dict[str, Any]]:
+        if not self.is_valid_media_slot(slot):
+            return None
+        conn = self.connect()
+        try:
+            row = conn.execute(
+                "SELECT slot, mime, data, sha256, size, updated_at FROM site_media WHERE slot = ?",
+                (slot,),
+            ).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    def put_site_media(self, slot: str, mime: str, data_bytes: bytes, admin_id: int) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        if not self.is_valid_media_slot(slot):
+            return None, "Vị trí ảnh không hợp lệ."
+        if mime not in ("image/png", "image/jpeg", "image/webp"):
+            return None, "Chỉ hỗ trợ định dạng ảnh PNG, JPG hoặc WebP."
+        if not data_bytes or len(data_bytes) > 1_600_000:
+            return None, "Ảnh tải lên phải nhỏ hơn 1.5 MB."
+        digest = hashlib.sha256(data_bytes).hexdigest()
+        now_iso = utc_now_iso()
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                """INSERT INTO site_media (slot, mime, data, sha256, size, updated_by, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(slot) DO UPDATE SET
+                     mime = excluded.mime,
+                     data = excluded.data,
+                     sha256 = excluded.sha256,
+                     size = excluded.size,
+                     updated_by = excluded.updated_by,
+                     updated_at = excluded.updated_at""",
+                (slot, mime, sqlite3.Binary(data_bytes), digest, len(data_bytes), admin_id, now_iso),
+            )
+            conn.execute("COMMIT")
+            return {
+                "slot": slot,
+                "url": f"/media/{urllib.parse.quote(slot, safe=':')}?v={digest[:10]}",
+                "size": len(data_bytes),
+                "mime": mime,
+            }, None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def delete_site_media(self, slot: str) -> bool:
+        if not self.is_valid_media_slot(slot):
+            return False
+        conn = self.connect()
+        try:
+            with conn:
+                conn.execute("DELETE FROM site_media WHERE slot = ?", (slot,))
+            return True
         finally:
             conn.close()

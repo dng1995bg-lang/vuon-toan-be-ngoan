@@ -1,14 +1,14 @@
 /**
- * Main SPA Application Controller — Cô Trang Kids v4
- * Comprehensive Vietnamese Preschool Platform (Ages 2–5):
- * - Flagship Cover Page ("Hãy để bé phát triển toàn diện nhất cùng Cô Trang Kids")
- * - Zero exposed demo credentials + Admin approval & time-limited access quota workflow
- * - 4-Stage Learning Roadmap (2–5 tuổi) × 12 Learning Worlds = 112 Hands-Free Games
- * - 6 Studio AI Voices with independent Per-Voice 7-Step Speed Bar + Playful Kids BGM + Applause
+ * Main SPA Application Controller — Cô Trang Kids v5
+ * - Flagship Cover Page ("Hãy để bé phát triển toàn diện nhất cùng Cô Trang Kids") + Playful Kids World Backdrop
+ * - 3 Pricing Plans (99k/tháng • 399k/năm • 999k Vĩnh viễn) + VietQR BIDV + Zalo 0355346135
+ * - 4-Stage Learning Roadmap (2–5 tuổi) × 13 Learning Worlds = 128 Games (112 Camera 2-Choice + 16 iPad Touch Arcade)
+ * - 6 Studio AI Voices × 13 Per-Voice Speed Steps (0.50x–1.20x) + 5 Playful Kids BGM Tracks + Volume Slider
+ * - Admin Portal: Users Approval/Quotas + VietQR Payment Orders + One-Click Media Upload CMS
  */
 
 import { api } from './api.js';
-import { sound, SPEED_STEPS, VOICE_PERSONAS } from './audio.js';
+import { BGM_TRACKS, sound, SPEED_STEPS, VOICE_PERSONAS } from './audio.js';
 import {
   ALL_GAMES,
   AVATARS,
@@ -28,8 +28,9 @@ import {
   renderIconSvg,
   renderTeacherSvg,
 } from './svg-art.js';
-import { COACH_LINES, TEACHER_NAME, TEACHER_SIGNATURE } from './coach-lines.js';
+import { TEACHER_NAME, TEACHER_SIGNATURE } from './coach-lines.js';
 import { GameSessionRunner } from './games/engine.js';
+import { TouchArcadeRunner } from './games/touch_arcade.js';
 import { buildNumberGameRounds } from './games/numbers.js';
 import { buildSplitMergeRounds } from './games/split_merge.js';
 import { buildThinkingRounds } from './games/thinking.js';
@@ -44,6 +45,8 @@ import {
   renderParentDashboard,
 } from './dashboard.js';
 import { renderAdminPortal } from './admin.js';
+import { siteMedia } from './media.js';
+import { openPaymentCheckoutModal, renderPricingSectionHtml } from './payments.js';
 
 const ACTIVE_CHILD_KEY = 'vtbn_active_child_id';
 
@@ -55,12 +58,14 @@ const state = {
   view: 'landing', // landing | profiles | hub | topic | play | rewards | dashboard | admin
   selectedTopicId: TOPICS[0].id,
   activeGameId: null,
-  rewardsTab: 'certs', // certs | stickers
+  rewardsTab: 'certs',
   authTab: 'login',
+  selectedRegPlan: 'yearly',
   pendingRegisterMsg: '',
-  selectedStage: 'all', // 'all' | 1 | 2 | 3 | 4
-  selectedDifficulty: 'all', // 'all' | 'easy' | 'medium' | 'hard'
-  topicDiffFilter: 'all', // inside topic view
+  pendingCheckout: null, // { checkoutToken, order, userEmail, userName }
+  selectedStage: 'all', // 'all' | 1 | 2 | 3 | 4 | 'touch'
+  selectedDifficulty: 'all',
+  topicDiffFilter: 'all',
   parentUnlocked: false,
   adminPendingCount: 0,
   runner: null,
@@ -94,8 +99,8 @@ async function refreshAdminPendingCount() {
     return;
   }
   try {
-    const res = await api.adminListUsers();
-    state.adminPendingCount = res?.stats?.pending || 0;
+    const [uRes, pRes] = await Promise.all([api.adminListUsers(), api.adminListPayments()]);
+    state.adminPendingCount = (uRes?.stats?.pending || 0) + (pRes?.stats?.reported || 0);
     const badge = document.querySelector('#admin-pending-badge');
     if (badge) {
       badge.textContent = state.adminPendingCount > 0 ? String(state.adminPendingCount) : '';
@@ -188,7 +193,7 @@ function renderTopbar() {
           <div class="brand-mark">${renderIconSvg('hero-flash', 34)}</div>
           <div>
             <div class="brand-title">Cô Trang Kids</div>
-            <div class="brand-sub">PHÁT TRIỂN TOÀN DIỆN 2–5 TUỔI • 112 TRÒ CHƠI</div>
+            <div class="brand-sub">PHÁT TRIỂN TOÀN DIỆN 2–5 TUỔI • ${ALL_GAMES.length} TRÒ CHƠI</div>
           </div>
         </button>
 
@@ -218,12 +223,17 @@ function renderTopbar() {
           <button type="button" class="audio-toggle ${sound.voiceEnabled ? 'is-on' : ''}" id="toggle-voice-btn" title="Bật/tắt giọng đọc Cô Trang">
             ${sound.voiceEnabled ? '🔊 Cô Trang' : '🔇 Tắt giọng'}
           </button>
-          <button type="button" class="audio-toggle" id="open-voice-settings-btn" title="Chọn 6 giọng đọc AI & tốc độ từng giọng">
-            🎙️ Giọng
+          <button type="button" class="audio-toggle" id="open-voice-settings-btn" title="Chọn 6 giọng AI, 13 tốc độ & 5 nhạc nền + âm lượng">
+            🎙️ Giọng &amp; Nhạc
           </button>
           <button type="button" class="audio-toggle ${sound.bgmEnabled ? 'is-on' : ''}" id="toggle-bgm-btn" title="Bật/tắt nhạc nền vui nhộn cho bé">
-            ${sound.bgmEnabled ? '🎶 Nhạc nền' : '🔕 Tắt nhạc'}
+            ${sound.bgmEnabled ? '🎶 Nhạc' : '🔕 Nhạc'}
           </button>
+          ${
+            !isAdmin && state.user
+              ? `<button type="button" class="audio-toggle" id="open-upgrade-btn" style="background:#FFF8E1;border-color:#FCD34D;color:#92400E;" title="Gia hạn / Nâng cấp gói học VietQR">💎 Gói Học</button>`
+              : ''
+          }
           ${
             child
               ? `<button type="button" class="child-chip" id="switch-profile-btn" title="Đổi hồ sơ bé">
@@ -241,13 +251,10 @@ function renderTopbar() {
 }
 
 function bindTopbarEvents(root) {
-  const brandBtn = root.querySelector('#nav-brand-home');
-  if (brandBtn) {
-    brandBtn.addEventListener('click', () => {
-      sound.playTap();
-      navigate(getActiveChild() ? 'hub' : state.user?.role === 'admin' ? 'admin' : 'profiles');
-    });
-  }
+  root.querySelector('#nav-brand-home')?.addEventListener('click', () => {
+    sound.playTap();
+    navigate(getActiveChild() ? 'hub' : state.user?.role === 'admin' ? 'admin' : 'profiles');
+  });
 
   root.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -276,14 +283,11 @@ function bindTopbarEvents(root) {
     });
   }
 
-  const voiceSettingsBtn = root.querySelector('#open-voice-settings-btn');
-  if (voiceSettingsBtn) {
-    voiceSettingsBtn.addEventListener('click', () => {
-      sound.unlockFromGesture();
-      sound.playTap();
-      openVoiceSettingsModal();
-    });
-  }
+  root.querySelector('#open-voice-settings-btn')?.addEventListener('click', () => {
+    sound.unlockFromGesture();
+    sound.playTap();
+    openVoiceSettingsModal();
+  });
 
   const bgmBtn = root.querySelector('#toggle-bgm-btn');
   if (bgmBtn) {
@@ -291,39 +295,43 @@ function bindTopbarEvents(root) {
       sound.unlockFromGesture();
       const on = sound.toggleBgm();
       bgmBtn.classList.toggle('is-on', on);
-      bgmBtn.textContent = on ? '🎶 Nhạc nền' : '🔕 Tắt nhạc';
-      showToast(on ? '🎶 Đã bật nhạc nền vui nhộn cho bé!' : '🔕 Đã tắt nhạc nền');
+      bgmBtn.textContent = on ? '🎶 Nhạc' : '🔕 Nhạc';
+      showToast(on ? `🎶 Đang phát nhạc nền: ${sound.getBgmTrack().name}` : '🔕 Đã tắt nhạc nền');
     });
   }
 
-  const switchBtn = root.querySelector('#switch-profile-btn');
-  if (switchBtn) {
-    switchBtn.addEventListener('click', () => {
-      sound.playTap();
-      navigate('profiles');
+  root.querySelector('#open-upgrade-btn')?.addEventListener('click', () => {
+    sound.playTap();
+    openPaymentCheckoutModal({
+      initialPlan: 'yearly',
+      userEmail: state.user?.email || '',
+      userName: state.user?.full_name || '',
+      showToast,
     });
-  }
+  });
 
-  const logoutBtn = root.querySelector('#logout-btn');
-  if (logoutBtn) {
-    logoutBtn.addEventListener('click', async () => {
-      sound.playTap();
-      sound.stopBgm();
-      stopRunner();
-      await api.logout().catch(() => {});
-      state.user = null;
-      state.children = [];
-      state.dashboard = null;
-      state.parentUnlocked = false;
-      state.adminPendingCount = 0;
-      state.view = 'landing';
-      showToast('Đã đăng xuất an toàn.', 'success');
-      renderApp();
-    });
-  }
+  root.querySelector('#switch-profile-btn')?.addEventListener('click', () => {
+    sound.playTap();
+    navigate('profiles');
+  });
+
+  root.querySelector('#logout-btn')?.addEventListener('click', async () => {
+    sound.playTap();
+    sound.stopBgm();
+    stopRunner();
+    await api.logout().catch(() => {});
+    state.user = null;
+    state.children = [];
+    state.dashboard = null;
+    state.parentUnlocked = false;
+    state.adminPendingCount = 0;
+    state.view = 'landing';
+    showToast('Đã đăng xuất an toàn.', 'success');
+    renderApp();
+  });
 }
 
-/* ==================== View 1: Flagship Cover & Clean Auth (Zero Exposed Credentials) ==================== */
+/* ==================== View 1: Flagship Cover, Pricing (99k/399k/999k) & Secure Auth ==================== */
 
 function renderLanding(root) {
   const isRegister = state.authTab === 'register';
@@ -339,22 +347,22 @@ function renderLanding(root) {
           </div>
         </div>
         <div class="trust-strip">
-          <span class="pill pill-mint">📷 Camera nghiêng đầu chuẩn</span>
-          <span class="pill pill-sun">🎮 112 Trò Chơi Từ Dễ Đến Khó</span>
-          <span class="pill pill-pink">🎙️ 6 Giọng AI &amp; Nhạc Vui</span>
+          <span class="pill pill-mint">📱 Vẽ, Lái Xe &amp; Cảm Ứng iPad</span>
+          <span class="pill pill-sun">🎮 ${ALL_GAMES.length} Trò Chơi • 13 Thế Giới</span>
+          <span class="pill pill-pink">🎙️ 6 Giọng AI &amp; 5 Nhạc Nền</span>
         </div>
       </header>
 
       <main class="landing-grid">
         <section class="hero-card cover-hero-panel anim-pop">
-          <div class="hero-eyebrow">✨ Biệt Đội Siêu Nhân 2026 • Tiếng Anh Babilala • Toán Tư Duy • Chữ Việt • EQ</div>
+          <div class="hero-eyebrow">✨ Biệt Đội Siêu Nhân 2026 • Khan Kids • Monkey Junior • Babilala • Bé Học Chữ</div>
 
           <h1 class="hero-title cover-main-title">
             Hãy để bé phát triển toàn diện nhất cùng <span>Cô Trang Kids</span>
           </h1>
 
           <p class="hero-desc">
-            Nền tảng học tập tương tác <strong>112 trò chơi 2 đáp án không chạm máy tính</strong> thiết kế khoa học cho trẻ từ <strong>2 đến 5 tuổi</strong>. Bé chỉ cần nghiêng đầu nhẹ sang <strong>Trái ⬅️</strong> hoặc <strong>Phải ➡️</strong> trước camera (hoặc chạm mượt trên iPhone/iPad) cùng giọng đọc 6 nhân vật AI ngọt ngào, nhạc nền vui nhộn và tiếng vỗ tay khen thưởng!
+            Siêu ứng dụng học tập <strong>${ALL_GAMES.length} trò chơi tương tác</strong> cho trẻ <strong>2 đến 5 tuổi</strong> — mượt mà trên cả <strong>iPad cảm ứng</strong> (Vẽ tô màu, Tập tô chữ/số, Chọn xe &amp; Lái xe, Đập bong bóng, Kéo thả, Đàn cầu vồng) và <strong>Camera nghiêng đầu không chạm máy tính</strong> cùng 6 giọng AI ngọt ngào &amp; 5 bản nhạc nền vui nhộn!
           </p>
 
           <!-- Floating 2026 Hot Characters Showcase -->
@@ -363,25 +371,25 @@ function renderLanding(root) {
             <div class="cover-mascot-chip anim-float" style="animation-delay:0.25s;">${renderIconSvg('hero-flash', 56)}<span>Siêu Nhân Chớp</span></div>
             <div class="cover-mascot-chip anim-float" style="animation-delay:0.5s;">${renderIconSvg('capybara', 56)}<span>Capybara Cam</span></div>
             <div class="cover-mascot-chip anim-float" style="animation-delay:0.75s;">${renderIconSvg('cloud-bunny', 56)}<span>Thỏ Mây Bông</span></div>
-            <div class="cover-mascot-chip anim-float" style="animation-delay:1s;">${renderIconSvg('hero-ice', 56)}<span>Siêu Nhân Băng</span></div>
+            <div class="cover-mascot-chip anim-float" style="animation-delay:1s;">${renderIconSvg('car', 56)}<span>Lái Xe &amp; Vẽ</span></div>
             <div class="cover-mascot-chip anim-float" style="animation-delay:1.25s;">${renderIconSvg('dino', 56)}<span>Khủng Long</span></div>
           </div>
 
           <div class="hero-pillars">
             <div class="pillar-card">
-              <div style="font-size:1.75rem;">🦸</div>
-              <h4>112 Trò • 12 Thế Giới</h4>
-              <p>Toán 1–10, Tách Gộp, Ma trận, Tiếng Anh Babilala, Chữ Việt &amp; Siêu Nhân 2026.</p>
+              <div style="font-size:1.75rem;">🎨</div>
+              <h4>Vẽ, Tô Chữ &amp; Lái Xe iPad</h4>
+              <p>Cảm hứng Khan Kids, Monkey Junior, Bé Học Chữ: vẽ tự do, tô nét, lái xe chọn xe mượt trên iPad.</p>
             </div>
             <div class="pillar-card">
               <div style="font-size:1.75rem;">📷</div>
-              <h4>Camera Chuẩn Mượt</h4>
-              <p>Khung camera 4:3 rộng rõ, chống nhầm khi bé xoay đầu, tối ưu cực tốt trên iPhone.</p>
+              <h4>Camera 4:3 Nghiêng Đầu</h4>
+              <p>Khung camera 4:3 rộng rõ chống nhầm khi bé xoay đầu, 112 trò chơi 2 đáp án không chạm máy.</p>
             </div>
             <div class="pillar-card">
-              <div style="font-size:1.75rem;">🎙️</div>
-              <h4>6 Giọng AI &amp; Vỗ Tay</h4>
-              <p>Tùy chỉnh thanh tốc độ chậm riêng cho từng giọng đọc, nhạc nền êm &amp; vỗ tay hoan hô.</p>
+              <div style="font-size:1.75rem;">🎶</div>
+              <h4>6 Giọng AI &amp; 5 Nhạc Nền</h4>
+              <p>13 nấc tốc độ đọc chậm riêng từng giọng, 5 nhạc nền kèm thanh âm lượng &amp; vỗ tay hoan hô.</p>
             </div>
           </div>
 
@@ -404,7 +412,7 @@ function renderLanding(root) {
         </section>
 
         <!-- Clean Secure Login / Registration Card (ZERO exposed credentials!) -->
-        <section class="auth-card anim-pop">
+        <section class="auth-card anim-pop" id="auth-card-panel">
           <div class="auth-card-badge">🌸 Cổng Học Viên Cô Trang Kids</div>
 
           <div class="auth-tabs" role="tablist">
@@ -417,10 +425,17 @@ function renderLanding(root) {
           ${
             state.pendingRegisterMsg
               ? `<div class="pending-success-box">
-                  <div style="font-size:2.1rem;margin-bottom:6px;">📩</div>
-                  <h3 style="color:#0E6B3E;margin-bottom:6px;">Đăng ký thành công — Đang chờ duyệt!</h3>
-                  <p style="font-size:0.9rem;color:#1F2A44;margin-bottom:12px;">${escapeHtml(state.pendingRegisterMsg)}</p>
-                  <button type="button" class="btn btn-primary btn-sm" id="back-to-login-after-reg">Quay lại Đăng nhập</button>
+                  <div style="font-size:2.1rem;margin-bottom:6px;">🎉</div>
+                  <h3 style="color:#0E6B3E;margin-bottom:6px;">Đăng ký tài khoản thành công!</h3>
+                  <p style="font-size:0.89rem;color:#1F2A44;margin-bottom:12px;">${escapeHtml(state.pendingRegisterMsg)}</p>
+                  <div style="display:flex;flex-direction:column;gap:8px;">
+                    ${
+                      state.pendingCheckout
+                        ? `<button type="button" class="btn btn-coral" id="open-pending-qr-btn">💳 Mở Mã VietQR Thanh Toán Ngay</button>`
+                        : ''
+                    }
+                    <button type="button" class="btn btn-primary btn-sm" id="back-to-login-after-reg">Quay lại Đăng nhập</button>
+                  </div>
                 </div>`
               : !isRegister
                 ? `<form id="login-form" autocomplete="on">
@@ -435,7 +450,7 @@ function renderLanding(root) {
                     <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">🚀 Đăng Nhập Vào Học</button>
                   </form>
                   <div class="auth-security-note">
-                    🛡️ Tài khoản học viên được bảo mật và kích hoạt theo thời hạn bởi Quản trị viên <strong>Cô Trang Kids</strong>. Phụ huynh chưa có tài khoản hãy chọn mục <strong>“Đăng ký học”</strong> bên trên để gửi yêu cầu duyệt nhé!
+                    🛡️ Chưa có tài khoản? Bấm <strong>“Đăng ký học”</strong> hoặc chọn gói học <strong>99k / 399k / 999k</strong> bên dưới để nhận mã VietQR kích hoạt nhanh qua Zalo <strong>0355346135</strong>!
                   </div>`
                 : `<form id="register-form">
                     <div class="form-row-2">
@@ -480,17 +495,28 @@ function renderLanding(root) {
                         </select>
                       </div>
                     </div>
-                    <button type="submit" class="btn btn-success btn-lg" style="width:100%;margin-top:4px;">📩 Gửi Đăng Ký Chờ Duyệt</button>
-                    <p style="font-size:0.8rem;color:var(--ink-500);text-align:center;margin-top:10px;font-weight:700;">
-                      Sau khi đăng ký, Cô Trang sẽ phê duyệt và cấp thời hạn học (1 tháng, 3 tháng, 1 năm...) cho bé.
-                    </p>
+                    <div class="form-group">
+                      <label for="reg-plan">Chọn gói học dự kiến</label>
+                      <select id="reg-plan" class="form-control">
+                        <option value="monthly" ${state.selectedRegPlan === 'monthly' ? 'selected' : ''}>🌟 Gói 1 Tháng — 99.000đ / 30 ngày</option>
+                        <option value="yearly" ${state.selectedRegPlan === 'yearly' ? 'selected' : ''}>🔥 Gói 1 Năm — 399.000đ (Tiết kiệm 66%)</option>
+                        <option value="lifetime" ${state.selectedRegPlan === 'lifetime' ? 'selected' : ''}>👑 Gói Vĩnh Viễn (VIP) — 999.000đ trọn đời</option>
+                        <option value="" ${!state.selectedRegPlan ? 'selected' : ''}>⏳ Đăng ký trước, chờ Cô Trang duyệt sau</option>
+                      </select>
+                    </div>
+                    <button type="submit" class="btn btn-success btn-lg" style="width:100%;margin-top:4px;">✨ Đăng Ký &amp; Lấy Mã VietQR</button>
                   </form>`
           }
         </section>
       </main>
 
+      <!-- Full 3-Tier Pricing Showcase (99k / 399k / 999k) -->
+      <div class="landing-pricing-wrap">
+        ${renderPricingSectionHtml()}
+      </div>
+
       <footer class="landing-footer">
-        🌸 <strong>Cô Trang Kids</strong> — Hãy để bé phát triển toàn diện nhất (2–5 tuổi) • 112 Trò chơi tương tác an toàn, không quảng cáo
+        🌸 <strong>Cô Trang Kids</strong> — Hãy để bé phát triển toàn diện nhất (2–5 tuổi) • ${ALL_GAMES.length} Trò chơi cho iPad &amp; Laptop • Hỗ trợ Zalo: <a href="https://zalo.me/0355346135" target="_blank" rel="noopener" style="color:var(--sky-600);font-weight:900;">0355346135</a>
       </footer>
     </div>
   `;
@@ -503,21 +529,48 @@ function renderLanding(root) {
     });
   });
 
+  root.querySelectorAll('[data-select-plan]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playTap();
+      state.selectedRegPlan = btn.dataset.selectPlan;
+      state.authTab = 'register';
+      state.pendingRegisterMsg = '';
+      renderApp();
+      document.getElementById('auth-card-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  });
+
   root.querySelector('#back-to-login-after-reg')?.addEventListener('click', () => {
     state.authTab = 'login';
     state.pendingRegisterMsg = '';
     renderApp();
   });
 
-  const showAuthErr = (msg) => {
+  const openPendingCheckout = () => {
+    if (!state.pendingCheckout) return;
+    openPaymentCheckoutModal({
+      initialPlan: state.pendingCheckout.order?.plan || state.selectedRegPlan || 'yearly',
+      initialOrder: state.pendingCheckout.order || null,
+      checkoutToken: state.pendingCheckout.checkoutToken,
+      userEmail: state.pendingCheckout.userEmail,
+      userName: state.pendingCheckout.userName,
+      showToast,
+      onInstantGranted: () => boot(),
+    });
+  };
+
+  root.querySelector('#open-pending-qr-btn')?.addEventListener('click', openPendingCheckout);
+
+  const showAuthErr = (msg, extraHtml = '') => {
     const box = root.querySelector('#auth-error-box');
-    if (box) box.innerHTML = `<div class="form-error">⚠️ ${escapeHtml(msg)}</div>`;
+    if (box) box.innerHTML = `<div class="form-error">⚠️ ${escapeHtml(msg)}${extraHtml}</div>`;
   };
 
   const handleAuthSuccess = async (res, welcomeMsg) => {
     sound.unlockFromGesture();
     state.user = res.user;
     state.children = res.children || [];
+    state.pendingCheckout = null;
     sound.playCorrect();
     showToast(welcomeMsg, 'success');
     await refreshAdminPendingCount();
@@ -544,7 +597,21 @@ function renderLanding(root) {
         await handleAuthSuccess(res, `Chào mừng ${res.user.full_name} đến với Cô Trang Kids!`);
       } catch (err) {
         sound.playRetry();
-        showAuthErr(err.message);
+        if (err.data?.checkout_token) {
+          state.pendingCheckout = {
+            checkoutToken: err.data.checkout_token,
+            order: null,
+            userEmail: err.data.user?.email || email,
+            userName: err.data.user?.full_name || '',
+          };
+          showAuthErr(
+            err.message,
+            `<div style="margin-top:10px;"><button type="button" class="btn btn-coral btn-sm" id="login-pay-now-btn" style="width:100%;">💳 Quét Mã VietQR Kích Hoạt / Gia Hạn Ngay</button></div>`
+          );
+          root.querySelector('#login-pay-now-btn')?.addEventListener('click', openPendingCheckout);
+        } else {
+          showAuthErr(err.message);
+        }
       }
     });
   }
@@ -554,6 +621,7 @@ function renderLanding(root) {
     regForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       sound.unlockFromGesture();
+      const chosenPlan = root.querySelector('#reg-plan')?.value || '';
       try {
         const res = await api.register({
           full_name: root.querySelector('#reg-name').value.trim(),
@@ -564,13 +632,23 @@ function renderLanding(root) {
           child_name: root.querySelector('#reg-child-name').value.trim(),
           child_age: Number(root.querySelector('#reg-child-age').value),
           child_avatar: AVATARS[Math.floor(Math.random() * 8)].id,
+          plan: chosenPlan || undefined,
         });
         if (res.pending_approval) {
           sound.playCorrect();
-          state.pendingRegisterMsg =
-            res.message ||
-            'Tài khoản đã được gửi tới Quản trị viên Cô Trang Kids! Vui lòng chờ phê duyệt và cấp thời gian học.';
+          state.pendingRegisterMsg = res.message;
+          state.pendingCheckout = res.checkout_token
+            ? {
+                checkoutToken: res.checkout_token,
+                order: res.order || null,
+                userEmail: res.user?.email || '',
+                userName: res.user?.full_name || '',
+              }
+            : null;
           renderApp();
+          if (chosenPlan && state.pendingCheckout) {
+            openPendingCheckout();
+          }
         } else {
           await handleAuthSuccess(res, `Tạo tài khoản thành công! Chào mừng ${res.user.full_name}!`);
         }
@@ -637,7 +715,7 @@ function renderProfilesView(root) {
   });
 }
 
-/* ==================== View 3: Kid Hub (4-Stage 2–5yo Roadmap & 12 Learning Worlds) ==================== */
+/* ==================== View 3: Kid Hub (4-Stage Roadmap & 13 Worlds • 128 Games) ==================== */
 
 function renderHubView(root) {
   const child = getActiveChild();
@@ -645,10 +723,12 @@ function renderHubView(root) {
   const certs = state.dashboard?.certificates || [];
   const stickers = state.dashboard?.stickers || [];
   const totalDone = ALL_GAMES.filter((g) => (progressMap.get(g.id)?.best_flowers || 0) >= 1).length;
+  const touchCount = ALL_GAMES.filter((g) => g.input === 'touch').length;
 
   const isFiltered = state.selectedStage !== 'all' || state.selectedDifficulty !== 'all';
   const filteredGames = ALL_GAMES.filter((g) => {
-    if (state.selectedStage !== 'all' && g.stage !== Number(state.selectedStage)) return false;
+    if (state.selectedStage === 'touch' && g.input !== 'touch') return false;
+    if (state.selectedStage !== 'all' && state.selectedStage !== 'touch' && g.stage !== Number(state.selectedStage)) return false;
     if (state.selectedDifficulty !== 'all' && g.difficultyKey !== state.selectedDifficulty) return false;
     return true;
   });
@@ -661,9 +741,9 @@ function renderHubView(root) {
       <section class="kid-banner">
         <div class="kid-mascot-wrap anim-float">${renderTeacherSvg(72)}</div>
         <div>
-          <h1>${TEACHER_NAME} chào ${escapeHtml(child.name)} (${child.age} tuổi)! Cùng khám phá 112 trò chơi nhé! 🌸</h1>
+          <h1>${TEACHER_NAME} chào ${escapeHtml(child.name)} (${child.age} tuổi)! Cùng khám phá ${ALL_GAMES.length} trò chơi nhé! 🌸</h1>
           <p style="opacity:0.95;font-weight:700;">
-            ${escapeHtml(child.class_name)} • Nghiêng đầu 2 đáp án qua Camera hoặc chạm trực tiếp trên iPhone — có nhạc nền vui &amp; vỗ tay khen thưởng!
+            ${escapeHtml(child.class_name)} • Trò chơi Vẽ, Tô Chữ, Lái Xe mượt trên iPad &amp; Nghiêng đầu qua Camera Laptop — 5 nhạc nền + vỗ tay khen thưởng!
           </p>
           <div class="kid-stats-row">
             <span class="kid-stat-badge">⭐ ${child.stars} Sao</span>
@@ -684,7 +764,7 @@ function renderHubView(root) {
         <div class="section-head" style="margin-bottom:12px;">
           <div>
             <h2>🗺️ Lộ Trình Học Tập Toàn Diện (2 – 5 Tuổi • Từ Dễ Đến Khó)</h2>
-            <p style="color:var(--ink-500);">Chọn 1 trong 4 chặng độ tuổi hoặc xem tất cả 12 Thế Giới Học Tập bên dưới!</p>
+            <p style="color:var(--ink-500);">Chọn 1 trong 4 chặng độ tuổi, chọn lọc Cảm Ứng iPad hoặc xem đủ ${TOPICS.length} Thế Giới Học Tập!</p>
           </div>
         </div>
 
@@ -710,9 +790,9 @@ function renderHubView(root) {
           }).join('')}
         </div>
 
-        <!-- Difficulty & Reset Filter Bar -->
         <div class="filter-strip">
-          <button type="button" class="stage-filter-pill ${state.selectedStage === 'all' && state.selectedDifficulty === 'all' ? 'active' : ''}" data-reset-filters="1">🌈 Tất cả 12 Thế Giới (${ALL_GAMES.length} trò)</button>
+          <button type="button" class="stage-filter-pill ${state.selectedStage === 'all' && state.selectedDifficulty === 'all' ? 'active' : ''}" data-reset-filters="1">🌈 Tất cả ${TOPICS.length} Thế Giới (${ALL_GAMES.length} trò)</button>
+          <button type="button" class="stage-filter-pill ${state.selectedStage === 'touch' ? 'active' : ''}" data-pick-stage="touch">🎨 Cảm Ứng iPad: Vẽ &amp; Lái Xe (${touchCount} trò)</button>
           <button type="button" class="stage-filter-pill ${state.selectedDifficulty === 'easy' ? 'active' : ''}" data-pick-diff="easy">🍼 Mức Dễ</button>
           <button type="button" class="stage-filter-pill ${state.selectedDifficulty === 'medium' ? 'active' : ''}" data-pick-diff="medium">🌟 Trung Bình</button>
           <button type="button" class="stage-filter-pill ${state.selectedDifficulty === 'hard' ? 'active' : ''}" data-pick-diff="hard">👑 Nâng Cao</button>
@@ -725,13 +805,13 @@ function renderHubView(root) {
               <div class="section-head">
                 <div>
                   <h2>
-                    ${state.selectedStage !== 'all' ? escapeHtml(getStageById(state.selectedStage)?.title || '') : 'Bộ Lọc Trò Chơi'}
+                    ${state.selectedStage === 'touch' ? '🎨 Xưởng Vẽ, Lái Xe & Cảm Ứng iPad' : state.selectedStage !== 'all' ? escapeHtml(getStageById(state.selectedStage)?.title || '') : 'Bộ Lọc Trò Chơi'}
                     ${state.selectedDifficulty !== 'all' ? ` • ${escapeHtml(DIFFICULTY_META[state.selectedDifficulty]?.label || '')}` : ''}
                     (${filteredGames.length} trò)
                   </h2>
                   <p style="color:var(--ink-500);">Chạm vào bất kỳ trò chơi nào để bắt đầu học ngay cùng Cô Trang!</p>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm" data-reset-filters="1">← Xem lại 12 Thế Giới</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-reset-filters="1">← Xem lại ${TOPICS.length} Thế Giới</button>
               </div>
               <div class="games-grid">
                 ${filteredGames.map((g, idx) => renderGameCardHtml(g, idx, progressMap)).join('')}
@@ -740,8 +820,8 @@ function renderHubView(root) {
           : `<section style="margin-top:24px;">
               <div class="section-head">
                 <div>
-                  <h2>🌍 12 Thế Giới Học Tập Cô Trang Kids (${ALL_GAMES.length} Trò Chơi)</h2>
-                  <p style="color:var(--ink-500);">Bao gồm <strong>Biệt Đội Siêu Nhân 2026</strong>, <strong>Tiếng Anh chuẩn Babilala</strong>, Toán Tư Duy, Chữ Việt &amp; Cảm Xúc EQ!</p>
+                  <h2>🌍 ${TOPICS.length} Thế Giới Học Tập Cô Trang Kids (${ALL_GAMES.length} Trò Chơi)</h2>
+                  <p style="color:var(--ink-500);">Nổi bật: <strong>Xưởng Vẽ &amp; Lái Xe iPad (Khan Kids / Monkey / Bé Học Chữ)</strong>, <strong>Siêu Nhân 2026</strong> &amp; <strong>Tiếng Anh Babilala</strong>!</p>
                 </div>
               </div>
 
@@ -758,10 +838,12 @@ function renderHubView(root) {
                   });
                   const pct = topic.games.length ? Math.round((done / topic.games.length) * 100) : 0;
                   const maxFl = topic.games.length * 3;
+                  const customCardImg = siteMedia.getWorldCardImage(topic.id);
 
                   return `
-                    <button type="button" class="topic-card ${topic.featured ? 'topic-featured' : ''}" data-open-topic="${topic.id}" style="border-color:${topic.border};">
-                      ${topic.featured ? '<span class="featured-ribbon">🔥 HOT 2026</span>' : ''}
+                    <button type="button" class="topic-card ${topic.featured ? 'topic-featured' : ''} ${customCardImg ? 'has-custom-cover' : ''}" data-open-topic="${topic.id}" style="border-color:${topic.border};">
+                      ${topic.touchWorld ? '<span class="featured-ribbon" style="background:linear-gradient(135deg,#FF6B35,#FF9F1C);">📱 IPAD HOT</span>' : topic.featured ? '<span class="featured-ribbon">🔥 HOT 2026</span>' : ''}
+                      ${customCardImg ? `<div class="topic-custom-banner"><img src="${escapeHtml(customCardImg)}" alt="${escapeHtml(topic.title)}" /></div>` : ''}
                       <div class="topic-top">
                         <div class="topic-icon-box" style="background:${topic.softBg};border:2px solid ${topic.border};">
                           ${renderIconSvg(topic.icon, 48)}
@@ -808,8 +890,8 @@ function renderHubView(root) {
   root.querySelectorAll('[data-pick-stage]').forEach((btn) => {
     btn.addEventListener('click', () => {
       sound.playTap();
-      const s = Number(btn.dataset.pickStage);
-      state.selectedStage = Number(state.selectedStage) === s ? 'all' : s;
+      const val = btn.dataset.pickStage === 'touch' ? 'touch' : Number(btn.dataset.pickStage);
+      state.selectedStage = state.selectedStage === val ? 'all' : val;
       renderApp();
     });
   });
@@ -852,9 +934,11 @@ function renderGameCardHtml(g, idx, progressMap) {
   const p = progressMap.get(g.id);
   const bestFl = p?.best_flowers || 0;
   const plays = p?.plays_count || 0;
+  const isTouch = g.input === 'touch';
   return `
     <article class="game-select-card">
-      <div class="game-art-preview" style="background:${g.bg};">
+      <div class="game-art-preview" style="background:${g.bg};position:relative;">
+        ${isTouch ? '<span class="pill pill-sun" style="position:absolute;top:8px;left:8px;font-size:0.7rem;padding:3px 8px;">📱 Cảm ứng iPad</span>' : ''}
         ${renderIconSvg(g.art, 84)}
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -865,19 +949,19 @@ function renderGameCardHtml(g, idx, progressMap) {
           ${[0, 1, 2].map((i) => renderFlowerBadge(i < bestFl, 22)).join('')}
         </div>
       </div>
-      <h3 style="font-size:1.22rem;">${escapeHtml(g.title)}</h3>
-      <p style="font-size:0.9rem;color:var(--ink-500);flex:1;">${escapeHtml(g.shortDesc)}</p>
-      <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.82rem;font-weight:800;color:var(--ink-500);">
+      <h3 style="font-size:1.2rem;">${escapeHtml(g.title)}</h3>
+      <p style="font-size:0.89rem;color:var(--ink-500);flex:1;">${escapeHtml(g.shortDesc)}</p>
+      <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.81rem;font-weight:800;color:var(--ink-500);">
         <span>${plays > 0 ? `Đã chơi ${plays} lượt • ${p.best_score}/5` : `Chặng ${g.stage} • ${escapeHtml(g.skillTag || '')}`}</span>
       </div>
       <button type="button" class="btn btn-success" data-play-game="${g.id}" style="width:100%;">
-        ▶ Chơi Ngay
+        ${isTouch ? '👆 Chơi Cảm Ứng' : '▶ Chơi Ngay'}
       </button>
     </article>
   `;
 }
 
-/* ==================== View 4: Topic Detail (World Games Sorted Easy → Hard) ==================== */
+/* ==================== View 4: Topic Detail ==================== */
 
 function renderTopicView(root) {
   const topic = getTopicById(state.selectedTopicId);
@@ -892,7 +976,7 @@ function renderTopicView(root) {
     ${renderTopbar()}
     <main class="container anim-pop">
       <div style="margin-bottom:14px;">
-        <button type="button" class="btn btn-ghost btn-sm" id="topic-back-hub">← Quay lại 12 Thế Giới Học Tập</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="topic-back-hub">← Quay lại ${TOPICS.length} Thế Giới Học Tập</button>
       </div>
 
       <section class="topic-hero" style="background:${topic.softBg};border-color:${topic.border};">
@@ -922,7 +1006,7 @@ function renderTopicView(root) {
         ${
           shownGames.length
             ? shownGames.map((g, idx) => renderGameCardHtml(g, idx, progressMap)).join('')
-            : `<div class="panel-card" style="grid-column:1/-1;text-align:center;color:var(--ink-500);font-weight:700;">Chưa có trò chơi ở mức độ này trong thế giới ${escapeHtml(topic.shortTitle)}. Hãy chọn "Tất cả" nhé!</div>`
+            : `<div class="panel-card" style="grid-column:1/-1;text-align:center;color:var(--ink-500);font-weight:700;">Chưa có trò chơi ở mức độ này. Hãy chọn "Tất cả" nhé!</div>`
         }
       </section>
     </main>
@@ -951,7 +1035,7 @@ function renderTopicView(root) {
   });
 }
 
-/* ==================== View 5: Live Interactive Game Stage ==================== */
+/* ==================== View 5: Live Interactive Game Stage (Camera 2-Choice OR iPad Touch Arcade) ==================== */
 
 function renderPlayView(root) {
   stopRunner();
@@ -966,55 +1050,68 @@ function renderPlayView(root) {
   bindTopbarEvents(root);
 
   const mount = root.querySelector('#game-mount-point');
-  const rounds = buildRoundsForGame(game.id, child.age);
 
-  const runner = new GameSessionRunner(mount, {
-    game,
-    topic,
-    child,
-    rounds,
-    onExit: () => navigate('topic', { topicId: topic.id }),
-    onComplete: async ({ playId, score, total, firstTryCorrect, durationSec }) => {
-      try {
-        const res = await api.recordSession(child.id, {
-          play_id: playId,
-          topic_id: topic.id,
-          game_id: game.id,
-          game_title: game.title,
-          score,
-          total,
-          first_try_correct: firstTryCorrect,
-          duration_sec: durationSec,
-          issuer_name: TEACHER_SIGNATURE,
-          cert_theme: topic.certTheme,
+  const handleComplete = async ({ playId, score, total, firstTryCorrect, durationSec }) => {
+    try {
+      const res = await api.recordSession(child.id, {
+        play_id: playId,
+        topic_id: topic.id,
+        game_id: game.id,
+        game_title: game.title,
+        score,
+        total,
+        first_try_correct: firstTryCorrect,
+        duration_sec: durationSec,
+        issuer_name: TEACHER_SIGNATURE,
+        cert_theme: topic.certTheme,
+      });
+      if (state.view !== 'play' || state.runner !== runner || state.activeChildId !== child.id) {
+        return;
+      }
+      await loadChildDashboard(child.id);
+      if (state.view !== 'play' || state.runner !== runner) return;
+
+      if (res.certificate) {
+        openCertificateModal({
+          cert: res.certificate,
+          childName: child.name,
+          celebration: true,
+          rewardSummary: res,
+          showToast,
+          onUpdated: () => loadChildDashboard(child.id),
+          onPlayAgain: () => startGame(game.id),
+          onBackToTopic: () => navigate('topic', { topicId: topic.id }),
         });
-        if (state.view !== 'play' || state.runner !== runner || state.activeChildId !== child.id) {
-          return;
-        }
-        await loadChildDashboard(child.id);
-        if (state.view !== 'play' || state.runner !== runner) return;
-
-        if (res.certificate) {
-          openCertificateModal({
-            cert: res.certificate,
-            childName: child.name,
-            celebration: true,
-            rewardSummary: res,
-            showToast,
-            onUpdated: () => loadChildDashboard(child.id),
-            onPlayAgain: () => startGame(game.id),
-            onBackToTopic: () => navigate('topic', { topicId: topic.id }),
-          });
-        } else {
-          showToast(`🎉 Bé hoàn thành trò chơi và nhận +${res.stars_earned} sao!`, 'success');
-          navigate('topic', { topicId: topic.id });
-        }
-      } catch (err) {
-        showToast(err.message, 'error');
+      } else {
+        showToast(`🎉 Bé hoàn thành trò chơi và nhận +${res.stars_earned} sao!`, 'success');
         navigate('topic', { topicId: topic.id });
       }
-    },
-  });
+    } catch (err) {
+      showToast(err.message, 'error');
+      navigate('topic', { topicId: topic.id });
+    }
+  };
+
+  let runner;
+  if (game.input === 'touch') {
+    runner = new TouchArcadeRunner(mount, {
+      game,
+      topic,
+      child,
+      onExit: () => navigate('topic', { topicId: topic.id }),
+      onComplete: handleComplete,
+    });
+  } else {
+    const rounds = buildRoundsForGame(game.id, child.age);
+    runner = new GameSessionRunner(mount, {
+      game,
+      topic,
+      child,
+      rounds,
+      onExit: () => navigate('topic', { topicId: topic.id }),
+      onComplete: handleComplete,
+    });
+  }
 
   state.runner = runner;
   runner.start();
@@ -1027,6 +1124,7 @@ function renderRewardsView(root) {
   const certs = state.dashboard?.certificates || [];
   const ownedStickers = new Set(state.dashboard?.stickers || []);
   const isStickers = state.rewardsTab === 'stickers';
+  const customCertBg = siteMedia.get('cert_bg');
 
   root.innerHTML = `
     ${renderTopbar()}
@@ -1035,7 +1133,7 @@ function renderRewardsView(root) {
         <div>
           <h1>🏅 Sổ Phiếu Bé Ngoan &amp; Kho Sticker của ${escapeHtml(child.name)}</h1>
           <p style="color:var(--ink-500);margin-top:4px;">
-            Mỗi lần hoàn thành trò chơi, bé nhận ngay Phiếu Bé Ngoan Cô Trang Kids có thể tải ảnh PNG hoặc in tặng bé!
+            Mỗi lần hoàn thành trò chơi, bé nhận ngay Phiếu Bé Ngoan Cô Trang Kids có thể tải ảnh PNG sắc nét!
           </p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -1069,7 +1167,7 @@ function renderRewardsView(root) {
                     (c) => `
                   <article class="cert-thumb-card">
                     <div class="cert-svg-wrap" style="margin:0;cursor:pointer;" data-open-cert="${c.id}">
-                      ${renderCertificateSvg(c, child.name)}
+                      ${renderCertificateSvg(c, child.name, customCertBg)}
                     </div>
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                       <div>
@@ -1112,8 +1210,7 @@ function renderRewardsView(root) {
     });
   });
 
-  const goPlay = root.querySelector('#rewards-go-play');
-  if (goPlay) goPlay.addEventListener('click', () => navigate('hub'));
+  root.querySelector('#rewards-go-play')?.addEventListener('click', () => navigate('hub'));
 
   root.querySelectorAll('[data-open-cert]').forEach((el) => {
     el.addEventListener('click', () => {
@@ -1204,7 +1301,7 @@ function renderAdminView(root) {
   });
 }
 
-/* ==================== 6-Voice Studio Modal with Independent Per-Voice 7-Step Speed Bar ==================== */
+/* ==================== 6-Voice Studio (13 Speeds) + 5 BGM Tracks + Volume Slider Modal ==================== */
 
 async function openVoiceSettingsModal() {
   const modalRoot = document.getElementById('modal-root');
@@ -1214,7 +1311,7 @@ async function openVoiceSettingsModal() {
   const activeName = sound.preferredVoiceName || '';
   const activePersona = sound.getPersona();
   const currentRate = sound.getRateForPersona(activePersona.id);
-  const vbee = sound.vbeeStatus || { connected: false, can_configure: false };
+  const volPct = Math.round(sound.bgmVolume * 100);
 
   const close = () => {
     sound.stopSpeech();
@@ -1223,18 +1320,14 @@ async function openVoiceSettingsModal() {
 
   modalRoot.innerHTML = `
     <div class="modal-backdrop" id="voice-modal-bg">
-      <div class="modal-box" style="max-width:720px;" role="dialog" aria-modal="true" aria-label="Cài đặt 6 giọng đọc AI & tốc độ từng giọng">
+      <div class="modal-box" style="max-width:760px;" role="dialog" aria-modal="true" aria-label="Cài đặt 6 giọng đọc AI 13 mức tốc độ & 5 nhạc nền">
         <button type="button" class="modal-close" id="voice-modal-close">×</button>
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
           <div class="teacher-avatar">${renderTeacherSvg(52)}</div>
           <div>
-            <h2 style="font-size:1.38rem;">🎙️ 6 Giọng Đọc AI Phòng Thu &amp; Tốc Độ Riêng Từng Giọng</h2>
-            <p style="font-size:0.86rem;color:var(--ink-500);">
-              ${
-                vbee.engine === 'local_neural'
-                  ? '✨ <strong style="color:#0E6B3E;">Đang bật 6 giọng AI phòng thu MIỄN PHÍ 100%</strong> — mỗi giọng lưu tốc độ chậm riêng từ 0.55× đến 1.15×!'
-                  : 'Chọn 1 trong 6 phong cách giọng đọc & chỉnh tốc độ đọc chậm riêng cho từng giọng.'
-              }
+            <h2 style="font-size:1.35rem;">🎙️ 6 Giọng AI (13 Mức Tốc Độ) &amp; 5 Nhạc Nền Trẻ Em</h2>
+            <p style="font-size:0.84rem;color:var(--ink-500);">
+              Mỗi giọng lưu tốc độ chậm riêng từ <strong>0.50× (cực chậm)</strong> đến <strong>1.20×</strong>, kèm 5 bản nhạc nền &amp; thanh chỉnh âm lượng riêng!
             </p>
           </div>
         </div>
@@ -1253,7 +1346,7 @@ async function openVoiceSettingsModal() {
                 </div>
                 <div class="voice-persona-sub">${escapeHtml(p.subtitle)}</div>
                 <div class="voice-card-speed-row">
-                  <span class="voice-rate-chip" data-rate-badge="${p.id}">🐢 ${pRate.toFixed(2)}×</span>
+                  <span class="voice-rate-chip" data-rate-badge="${p.id}">${pRate <= 0.75 ? '🐢' : '✨'} ${pRate.toFixed(2)}×</span>
                   <button type="button" class="btn btn-ghost btn-sm voice-preview-btn" data-preview="${p.id}">▶ Nghe thử</button>
                 </div>
               </div>
@@ -1261,45 +1354,69 @@ async function openVoiceSettingsModal() {
           }).join('')}
         </div>
 
-        <!-- Dedicated Per-Voice Multi-Step Speed Bar -->
+        <!-- 13-Step Per-Voice Speed Control -->
         <div class="per-voice-speed-panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-            <label for="voice-rate" style="font-weight:900;font-size:0.95rem;color:var(--ink-900);margin:0;">
-              🐢 Tốc độ riêng cho <span id="speed-persona-name" style="color:var(--sky-600);">${escapeHtml(activePersona.name)}</span>:
+            <label for="voice-rate" style="font-weight:900;font-size:0.94rem;color:var(--ink-900);margin:0;">
+              🐢 13 Mức tốc độ riêng cho <span id="speed-persona-name" style="color:var(--sky-600);">${escapeHtml(activePersona.name)}</span>:
               <strong id="voice-rate-val" style="color:#E11D48;">${currentRate.toFixed(2)}×</strong>
-              <span id="voice-rate-desc" style="font-size:0.84rem;color:var(--ink-500);">(${escapeHtml(sound.getSpeedLabel(currentRate))})</span>
+              <span id="voice-rate-desc" style="font-size:0.82rem;color:var(--ink-500);">(${escapeHtml(sound.getSpeedLabel(currentRate))})</span>
             </label>
           </div>
 
-          <div class="speed-steps-bar" id="speed-steps-bar">
+          <div class="speed-steps-bar speed-steps-13" id="speed-steps-bar">
             ${SPEED_STEPS.map(
               (s) => `
-              <button type="button" class="speed-step-btn ${Math.abs(currentRate - s.val) < 0.03 ? 'active' : ''}" data-step-val="${s.val}">
+              <button type="button" class="speed-step-btn ${Math.abs(currentRate - s.val) < 0.02 ? 'active' : ''}" data-step-val="${s.val}" title="${escapeHtml(s.label)}">
                 <strong>${s.short}</strong>
-                <span>${s.val <= 0.65 ? 'Rất chậm' : s.val <= 0.75 ? 'Chậm dịu' : s.val <= 0.85 ? 'Vừa dịu' : s.val <= 0.95 ? 'Tự nhiên' : s.val <= 1.05 ? 'Nhanh' : 'Hoạt bát'}</span>
               </button>`
             ).join('')}
           </div>
 
-          <input id="voice-rate" type="range" min="0.55" max="1.15" step="0.05" value="${currentRate.toFixed(2)}" style="width:100%;margin-top:8px;" />
-          <div style="display:flex;justify-content:space-between;font-size:0.76rem;color:var(--ink-500);font-weight:700;">
-            <span>🐢 Siêu chậm cho bé 2–3t (0.55×)</span>
-            <span>✨ Dịu dàng (0.85×)</span>
-            <span>⚡ Hoạt bát (1.15×)</span>
+          <input id="voice-rate" type="range" min="0.50" max="1.20" step="0.05" value="${currentRate.toFixed(2)}" style="width:100%;margin-top:8px;" />
+          <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:var(--ink-500);font-weight:700;">
+            <span>🐢 0.50× Cực chậm (2t)</span>
+            <span>✨ 0.85× Vừa dịu</span>
+            <span>⚡ 1.20× Hoạt bát</span>
           </div>
         </div>
 
-        <!-- Audio Toggles Inside Modal -->
-        <div class="modal-audio-switches">
-          <button type="button" class="audio-toggle ${sound.bgmEnabled ? 'is-on' : ''}" id="modal-toggle-bgm">
-            ${sound.bgmEnabled ? '🎶 Nhạc nền trẻ em: BẬT' : '🔕 Nhạc nền trẻ em: TẮT'}
-          </button>
-          <button type="button" class="audio-toggle ${sound.sfxEnabled ? 'is-on' : ''}" id="modal-toggle-sfx">
-            ${sound.sfxEnabled ? '👏 Tiếng vỗ tay & Hiệu ứng: BẬT' : '🔕 Hiệu ứng: TẮT'}
-          </button>
+        <!-- 5 Kids BGM Tracks + Continuous Volume Slider -->
+        <div class="bgm-studio-panel">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong style="font-size:0.95rem;color:var(--ink-900);">🎶 Chọn 1 Trong 5 Nhạc Nền Trẻ Em &amp; Mức Âm Lượng</strong>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="audio-toggle ${sound.bgmEnabled ? 'is-on' : ''}" id="modal-toggle-bgm">
+                ${sound.bgmEnabled ? '🎶 Nhạc nền: BẬT' : '🔕 Nhạc nền: TẮT'}
+              </button>
+              <button type="button" class="audio-toggle ${sound.sfxEnabled ? 'is-on' : ''}" id="modal-toggle-sfx">
+                ${sound.sfxEnabled ? '👏 Vỗ tay: BẬT' : '🔕 Vỗ tay: TẮT'}
+              </button>
+            </div>
+          </div>
+
+          <div class="bgm-tracks-grid" id="bgm-tracks-grid">
+            ${BGM_TRACKS.map(
+              (tr) => `
+              <button type="button" class="bgm-track-card ${sound.bgmTrackId === tr.id ? 'selected' : ''}" data-bgm-track="${tr.id}">
+                <span style="font-size:1.35rem;">${tr.icon}</span>
+                <div>
+                  <strong>${escapeHtml(tr.name)}</strong>
+                  <span>${escapeHtml(tr.desc)}</span>
+                </div>
+              </button>`
+            ).join('')}
+          </div>
+
+          <div class="bgm-volume-row">
+            <label for="bgm-volume-slider" style="font-weight:800;font-size:0.86rem;color:var(--ink-700);white-space:nowrap;">
+              🔊 Âm lượng nhạc nền: <strong id="bgm-vol-val" style="color:var(--sky-600);">${volPct}%</strong>
+            </label>
+            <input id="bgm-volume-slider" type="range" min="0" max="100" step="5" value="${volPct}" style="flex:1;" />
+          </div>
         </div>
 
-        <details style="margin-top:10px;margin-bottom:14px;font-size:0.84rem;">
+        <details style="margin-top:10px;margin-bottom:14px;font-size:0.82rem;">
           <summary style="cursor:pointer;font-weight:800;color:var(--ink-700);">⚙️ Giọng trình duyệt dự phòng (${voices.length} giọng tiếng Việt)</summary>
           <div class="form-group" style="margin-top:8px;margin-bottom:0;">
             <select id="voice-select" class="form-control">
@@ -1316,7 +1433,7 @@ async function openVoiceSettingsModal() {
         </details>
 
         <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-sun btn-sm" id="btn-test-voice">🔊 Nghe thử tốc độ này</button>
+          <button type="button" class="btn btn-sun btn-sm" id="btn-test-voice">🔊 Nghe thử giọng &amp; tốc độ này</button>
           <button type="button" class="btn btn-success btn-sm" id="btn-save-voice">✅ Lưu &amp; Đóng</button>
         </div>
       </div>
@@ -1328,6 +1445,8 @@ async function openVoiceSettingsModal() {
   const rateDesc = modalRoot.querySelector('#voice-rate-desc');
   const personaNameEl = modalRoot.querySelector('#speed-persona-name');
   const voiceSelect = modalRoot.querySelector('#voice-select');
+  const bgmVolSlider = modalRoot.querySelector('#bgm-volume-slider');
+  const bgmVolVal = modalRoot.querySelector('#bgm-vol-val');
 
   const syncSpeedUi = (pid) => {
     const p = VOICE_PERSONAS.find((x) => x.id === pid) || sound.getPersona();
@@ -1338,7 +1457,7 @@ async function openVoiceSettingsModal() {
     if (rateDesc) rateDesc.textContent = `(${sound.getSpeedLabel(r)})`;
     modalRoot.querySelectorAll('.speed-step-btn').forEach((btn) => {
       const v = Number(btn.dataset.stepVal);
-      btn.classList.toggle('active', Math.abs(v - r) < 0.03);
+      btn.classList.toggle('active', Math.abs(v - r) < 0.02);
     });
     const badge = modalRoot.querySelector(`[data-rate-badge="${p.id}"]`);
     if (badge) badge.textContent = `${r <= 0.75 ? '🐢' : '✨'} ${r.toFixed(2)}×`;
@@ -1388,26 +1507,49 @@ async function openVoiceSettingsModal() {
     syncSpeedUi(sound.personaId);
   });
 
+  modalRoot.querySelectorAll('[data-bgm-track]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.unlockFromGesture();
+      if (!sound.bgmEnabled) sound.toggleBgm();
+      const tr = sound.setBgmTrack(btn.dataset.bgmTrack);
+      modalRoot.querySelectorAll('[data-bgm-track]').forEach((b) => b.classList.toggle('selected', b.dataset.bgmTrack === tr.id));
+      const bgmToggle = modalRoot.querySelector('#modal-toggle-bgm');
+      if (bgmToggle) {
+        bgmToggle.classList.add('is-on');
+        bgmToggle.textContent = '🎶 Nhạc nền: BẬT';
+      }
+      showToast(`🎶 Đang phát nhạc nền: ${tr.name}`, 'info');
+    });
+  });
+
+  bgmVolSlider?.addEventListener('input', () => {
+    sound.unlockFromGesture();
+    const pct = Number(bgmVolSlider.value);
+    if (bgmVolVal) bgmVolVal.textContent = `${pct}%`;
+    sound.setBgmVolume(pct / 100);
+    if (pct > 0 && !sound.bgmEnabled) {
+      sound.toggleBgm();
+    }
+  });
+
   modalRoot.querySelector('#modal-toggle-bgm')?.addEventListener('click', (e) => {
     sound.unlockFromGesture();
     const on = sound.toggleBgm();
     e.currentTarget.classList.toggle('is-on', on);
-    e.currentTarget.textContent = on ? '🎶 Nhạc nền trẻ em: BẬT' : '🔕 Nhạc nền trẻ em: TẮT';
+    e.currentTarget.textContent = on ? '🎶 Nhạc nền: BẬT' : '🔕 Nhạc nền: TẮT';
   });
 
   modalRoot.querySelector('#modal-toggle-sfx')?.addEventListener('click', (e) => {
     sound.unlockFromGesture();
     const on = sound.toggleSfx();
     e.currentTarget.classList.toggle('is-on', on);
-    e.currentTarget.textContent = on ? '👏 Tiếng vỗ tay & Hiệu ứng: BẬT' : '🔕 Hiệu ứng: TẮT';
+    e.currentTarget.textContent = on ? '👏 Vỗ tay: BẬT' : '🔕 Vỗ tay: TẮT';
     if (on) sound.playApplause(false);
   });
 
-  if (voiceSelect) {
-    voiceSelect.addEventListener('change', () => {
-      sound.setPreferredVoice(voiceSelect.value);
-    });
-  }
+  voiceSelect?.addEventListener('change', () => {
+    sound.setPreferredVoice(voiceSelect.value);
+  });
 
   modalRoot.querySelector('#btn-test-voice').addEventListener('click', () => {
     sound.unlockFromGesture();
@@ -1421,7 +1563,7 @@ async function openVoiceSettingsModal() {
     if (voiceSelect) sound.setPreferredVoice(voiceSelect.value);
     const saved = sound.setRateForPersona(sound.personaId, Number(rateInput.value));
     const p = sound.getPersona();
-    showToast(`✨ Đã lưu giọng ${p.name} tốc độ ${saved.toFixed(2)}×!`, 'success');
+    showToast(`✨ Đã lưu ${p.name} (${saved.toFixed(2)}×) & nhạc ${sound.getBgmTrack().name}!`, 'success');
     close();
   });
 
@@ -1471,6 +1613,7 @@ function renderApp() {
 }
 
 async function boot() {
+  await siteMedia.load();
   try {
     const me = await api.me();
     if (me.authenticated && me.user) {

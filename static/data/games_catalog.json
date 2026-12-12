@@ -59,6 +59,19 @@
       "desc": "Phiêu lưu cùng 4 Siêu Nhân, Capybara Cam, Thỏ Mây Bông, Mèo Vũ Trụ, Khủng Long & Robot Thông Minh!"
     },
     {
+      "id": "touch_arcade",
+      "title": "Xưởng Vẽ, Lái Xe & Cảm Ứng iPad",
+      "subtitle": "Vẽ tô màu, Tập tô chữ, Lái xe chọn xe, Đập bóng, Kéo thả & Đàn cầu vồng",
+      "ageTag": "2–5 tuổi",
+      "color": "#FF6B35",
+      "bg": "#FFF3EC",
+      "icon": "🎨",
+      "theme": "star",
+      "featured": true,
+      "touchWorld": true,
+      "desc": "16 trò chơi cảm ứng mượt mà cho iPad & điện thoại (cảm hứng Khan Kids, Monkey Junior, Babilala, Bé Học Chữ): Vẽ tự do, Tập tô nét, Chọn xe & Lái xe, Đập bong bóng, Kéo thả phân loại và Đàn cầu vồng!"
+    },
+    {
       "id": "numbers",
       "title": "Số & Lượng (Phạm vi 1–10)",
       "subtitle": "Đếm, nhận mặt số, liền trước – liền sau",
@@ -2066,6 +2079,298 @@
       "template": "visual_quiz",
       "params": {
         "pack": "home_safety"
+      }
+    },
+    {
+      "id": "touch-paint-heroes",
+      "topicId": "touch_arcade",
+      "title": "Xưởng Vẽ & Tô Màu Siêu Nhân 2026",
+      "shortDesc": "Vẽ tự do & tô màu Capybara Cam, Siêu Nhân Tia Chớp, Thỏ Mây Bông, Khủng Long, Ô Tô trên iPad!",
+      "skillTag": "Sáng tạo & Tô màu",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "cloud-bunny",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "paint",
+      "params": {
+        "pack": "heroes"
+      }
+    },
+    {
+      "id": "touch-paint-shapes",
+      "topicId": "touch_arcade",
+      "title": "Tô Màu Cầu Vồng & Hình Khối",
+      "shortDesc": "Bé chọn bút màu cầu vồng tô hình ngôi sao, trái tim, tên lửa, lâu đài cực vui mắt!",
+      "skillTag": "Màu sắc & Vẽ",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "unicorn",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "paint",
+      "params": {
+        "pack": "shapes"
+      }
+    },
+    {
+      "id": "touch-trace-abc",
+      "topicId": "touch_arcade",
+      "title": "Bé Học Chữ: Tập Tô Chữ Cái Việt",
+      "shortDesc": "Lấy ngón tay tô theo nét đứt to rõ các chữ A, Ă, Â, B, C, O, Ô, M cùng ngôi sao dẫn đường!",
+      "skillTag": "Tập tô chữ Việt",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "owl",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "trace",
+      "params": {
+        "pack": "abc"
+      }
+    },
+    {
+      "id": "touch-trace-123",
+      "topicId": "touch_arcade",
+      "title": "Tập Tô Chữ Số 1 – 10 Trên iPad",
+      "shortDesc": "Tô nét chữ số từ 1 đến 10 theo hướng dẫn phát sáng, hoàn thành mỗi số nhận ngay pháo hoa!",
+      "skillTag": "Tập viết số",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "hero-flash",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "trace",
+      "params": {
+        "pack": "123"
+      }
+    },
+    {
+      "id": "touch-trace-shapes",
+      "topicId": "touch_arcade",
+      "title": "Bé 2–3 Tuổi Tô Đường Nét Hình Khối",
+      "shortDesc": "Tập tô vòng tròn, tam giác, hình vuông, sóng lượn rèn khéo tay đầu đời!",
+      "skillTag": "Vận động tinh",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "capybara",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "trace",
+      "params": {
+        "pack": "shapes"
+      }
+    },
+    {
+      "id": "touch-drive-numbers",
+      "topicId": "touch_arcade",
+      "title": "Chọn Xe & Lái Xe Săn Số (1–10)",
+      "shortDesc": "Chọn Xe Đua, Xe Cứu Hỏa, Xe Cảnh Sát hay Tên Lửa rồi chạm làn lái xe ăn đúng số Cô Trang đọc!",
+      "skillTag": "Lái xe & Số đếm",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "hero-flash",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "drive",
+      "params": {
+        "mode": "numbers"
+      }
+    },
+    {
+      "id": "touch-drive-colors",
+      "topicId": "touch_arcade",
+      "title": "Lái Xe Siêu Nhân Săn Màu Cầu Vồng",
+      "shortDesc": "Chọn chiếc xe yêu thích và điều khiển ăn đúng quả bóng màu Đỏ, Vàng, Xanh, Tím!",
+      "skillTag": "Lái xe & Màu sắc",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "hero-ice",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "drive",
+      "params": {
+        "mode": "colors"
+      }
+    },
+    {
+      "id": "touch-drive-abc",
+      "topicId": "touch_arcade",
+      "title": "Đường Đua Siêu Tốc Chữ Cái",
+      "shortDesc": "Chuyển làn mượt mà trên iPad để thu thập đúng chữ cái Tiếng Việt và tránh tảng đá!",
+      "skillTag": "Lái xe & Chữ cái",
+      "stage": 3,
+      "minAge": 4,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "hero-astro",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "drive",
+      "params": {
+        "mode": "abc"
+      }
+    },
+    {
+      "id": "touch-drive-fruits",
+      "topicId": "touch_arcade",
+      "title": "Xe Tải Capybara Hứng Hoa Quả",
+      "shortDesc": "Chọn xe tải dễ thương và lái đi thu hoạch đúng quả cam, táo, dâu tây, chuối ngọt!",
+      "skillTag": "Phản xạ & Hoa quả",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "capybara",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "drive",
+      "params": {
+        "mode": "fruits"
+      }
+    },
+    {
+      "id": "touch-bubble-monkey-en",
+      "topicId": "touch_arcade",
+      "title": "Monkey Junior: Đập Bong Bóng Tiếng Anh",
+      "shortDesc": "Chạm nổ quả bóng chứa đúng từ Tiếng Anh (Apple, Cat, Sun, Star, Dog...) nghe phát âm siêu vui!",
+      "skillTag": "Monkey English",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "astro-cat",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "bubble",
+      "params": {
+        "pack": "en_monkey"
+      }
+    },
+    {
+      "id": "touch-bubble-viet-abc",
+      "topicId": "touch_arcade",
+      "title": "Bé Học Chữ: Đập Bong Bóng Chữ Việt",
+      "shortDesc": "Bong bóng chữ cái bay bồng bềnh — chạm thật nhanh vào đúng chữ Cô Trang vừa đọc!",
+      "skillTag": "Nhận mặt chữ",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "bunny",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "bubble",
+      "params": {
+        "pack": "vi_abc"
+      }
+    },
+    {
+      "id": "touch-bubble-numbers",
+      "topicId": "touch_arcade",
+      "title": "Babilala: Đập Bong Bóng Số Đếm 1–10",
+      "shortDesc": "Bong bóng số rực rỡ bay lên bầu trời, bé chạm đập đúng chữ số mục tiêu!",
+      "skillTag": "Phản xạ số 1–10",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "duck",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "bubble",
+      "params": {
+        "pack": "numbers"
+      }
+    },
+    {
+      "id": "touch-sort-vehicles",
+      "topicId": "touch_arcade",
+      "title": "Khan Kids: Chọn Xe Về Đúng Bến",
+      "shortDesc": "Kéo thả hoặc chạm đưa Máy Bay lên Bầu Trời, Thuyền xuống Biển, Ô Tô ra Đường Bộ!",
+      "skillTag": "Phân loại xe cộ",
+      "stage": 2,
+      "minAge": 3,
+      "maxAge": 5,
+      "difficulty": "medium",
+      "hero": "robot",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "sort",
+      "params": {
+        "pack": "vehicles"
+      }
+    },
+    {
+      "id": "touch-sort-animals",
+      "topicId": "touch_arcade",
+      "title": "Khan Kids: Đưa Thú Về Đúng Nhà",
+      "shortDesc": "Kéo thả các bạn Cá, Voi, Chim, Cua, Mèo về đúng nhà Trên Cạn hay Dưới Nước!",
+      "skillTag": "Phân loại động vật",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 4,
+      "difficulty": "easy",
+      "hero": "dino",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "sort",
+      "params": {
+        "pack": "animals"
+      }
+    },
+    {
+      "id": "touch-sort-colors",
+      "topicId": "touch_arcade",
+      "title": "Bé 2 Tuổi Xếp Đồ Chơi Theo Màu",
+      "shortDesc": "Kéo hoặc chạm xếp táo đỏ, chuối vàng, lá xanh, cá xanh về đúng giỏ màu tương ứng!",
+      "skillTag": "Phân loại màu sắc",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 3,
+      "difficulty": "easy",
+      "hero": "bear",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "sort",
+      "params": {
+        "pack": "colors"
+      }
+    },
+    {
+      "id": "touch-xylo-studio",
+      "topicId": "touch_arcade",
+      "title": "Khan Kids: Đàn Cầu Vồng & Giai Điệu Nhí",
+      "shortDesc": "Chạm 8 phím đàn cầu vồng theo đèn sáng để chơi bài Một Con Vịt, Kìa Con Bướm Vàng hoặc tự sáng tác!",
+      "skillTag": "Âm nhạc & Nhịp điệu",
+      "stage": 1,
+      "minAge": 2,
+      "maxAge": 5,
+      "difficulty": "easy",
+      "hero": "hero-eco",
+      "engine": "touch",
+      "input": "touch",
+      "kind": "xylo",
+      "params": {
+        "songs": [
+          "vit",
+          "buom",
+          "sao"
+        ]
       }
     }
   ]

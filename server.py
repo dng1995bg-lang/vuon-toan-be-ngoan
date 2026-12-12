@@ -11,6 +11,7 @@ Zero external dependencies — Python 3 stdlib ThreadingHTTPServer with:
 from __future__ import annotations
 
 import collections
+import hmac
 import http.cookies
 import http.server
 import json
@@ -24,15 +25,28 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
-from db import Database, MAX_SQLITE_INT, VALID_AGES
+from db import Database, MAX_SQLITE_INT, PAYMENT_PLANS, VALID_AGES
 from vbee_tts import VbeeTTSService
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 SESSION_COOKIE = "vtbn_session"
 MAX_BODY_BYTES = 128 * 1024
+MAX_MEDIA_UPLOAD_BYTES = 1_600_000
 SOCKET_TIMEOUT_SEC = 15.0
 MAX_CONCURRENT_REQUESTS = 48
+
+
+def _sniff_image_mime(raw: bytes) -> Optional[str]:
+    if len(raw) < 12:
+        return None
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
@@ -178,8 +192,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     def _current_user(self) -> Optional[Dict[str, Any]]:
         return self.server.db.get_user_by_session(self._get_session_token())
 
-    def _read_json(self) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[int, str]]]:
-        if not self._check_same_origin():
+    def _read_json(self, skip_origin: bool = False) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[int, str]]]:
+        if not skip_origin and not self._check_same_origin():
             return None, (403, "Yêu cầu bị từ chối do khác nguồn (Origin mismatch).")
 
         if self.headers.get("Transfer-Encoding"):
@@ -221,6 +235,42 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             return data, None
         except Exception:
             return None, (400, "Định dạng JSON không hợp lệ.")
+
+    def _read_binary_image(self) -> Tuple[Optional[bytes], Optional[str], Optional[Tuple[int, str]]]:
+        if not self._check_same_origin():
+            return None, None, (403, "Yêu cầu bị từ chối do khác nguồn (Origin mismatch).")
+        if self.headers.get("Transfer-Encoding"):
+            return None, None, (400, "Không hỗ trợ Transfer-Encoding cho tải ảnh.")
+        cl_headers = self.headers.get_all("Content-Length") or []
+        if len(cl_headers) > 1 and len(set(cl_headers)) > 1:
+            return None, None, (400, "Header Content-Length không hợp lệ.")
+        try:
+            length = int(cl_headers[0]) if cl_headers else 0
+        except ValueError:
+            return None, None, (400, "Content-Length không hợp lệ.")
+        if length <= 0:
+            return None, None, (400, "Ảnh tải lên bị rỗng.")
+        if length > MAX_MEDIA_UPLOAD_BYTES:
+            return None, None, (413, "Ảnh tải lên vượt quá 1.5 MB. Vui lòng chọn ảnh nhẹ hơn.")
+        try:
+            raw = self.rfile.read(length)
+        except Exception:
+            return None, None, (408, "Hết thời gian đọc dữ liệu ảnh.")
+        if len(raw) != length:
+            return None, None, (400, "Dữ liệu ảnh bị cắt cụt.")
+        mime = _sniff_image_mime(raw)
+        if not mime:
+            return None, None, (415, "Chỉ chấp nhận ảnh thật định dạng PNG, JPG hoặc WebP (không hỗ trợ SVG).")
+        return raw, mime, None
+
+    def _resolve_payment_user(self, body: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+        user = self._current_user()
+        if user:
+            return user
+        tok = self.headers.get("X-Checkout-Token") or (body.get("checkout_token") if isinstance(body, dict) else None)
+        if isinstance(tok, str) and tok.strip():
+            return self.server.db.get_user_by_checkout_token(tok.strip())
+        return None
 
     def _is_hf_space(self) -> bool:
         return os.environ.get("HF_SPACE", "0") == "1"
@@ -320,7 +370,31 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/health":
-            self._send_json({"ok": True, "app": "Cô Trang Kids", "version": "4.0"})
+            self._send_json({"ok": True, "app": "Cô Trang Kids", "version": "5.0"})
+            return
+
+        if path == "/api/payments/config":
+            self._send_json(self.server.db.get_payment_config())
+            return
+
+        if path == "/api/site-media":
+            self._send_json({"media": self.server.db.list_site_media()})
+            return
+
+        if path.startswith("/media/"):
+            slot = urllib.parse.unquote(path[len("/media/"):]).strip()
+            item = self.server.db.get_site_media(slot)
+            if not item:
+                self._send_json({"error": "Không tìm thấy ảnh tùy chỉnh."}, status=404)
+                return
+            data_bytes = bytes(item["data"])
+            self.send_response(200)
+            self.send_header("Content-Type", item["mime"])
+            self.send_header("Content-Length", str(len(data_bytes)))
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            self._send_security_headers()
+            self.end_headers()
+            self.wfile.write(data_bytes)
             return
 
         if path == "/api/admin/users":
@@ -332,6 +406,17 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"error": "Chỉ Quản trị viên (Cô Trang) mới có quyền truy cập mục này."}, status=403)
                 return
             self._send_json(self.server.db.admin_list_users())
+            return
+
+        if path == "/api/admin/payments":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền xem đơn thanh toán."}, status=403)
+                return
+            self._send_json(self.server.db.admin_list_payments())
             return
 
         if path == "/api/tts/status":
@@ -411,11 +496,18 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if rerr or not user:
                 self._send_json({"error": rerr or "Không thể đăng ký."}, status=400)
                 return
+            checkout_token = self.server.db.create_checkout_token(user["id"])
+            plan_req = str(body.get("plan") or "").strip().lower()
+            created_order = None
+            if plan_req in PAYMENT_PLANS:
+                created_order, _ = self.server.db.create_payment_order(user["id"], plan_req)
             self._send_json(
                 {
                     "pending_approval": True,
-                    "message": "Đăng ký thành công! Tài khoản đã gửi tới Cô Trang (Quản trị viên). Sau khi Cô duyệt và cấp thời hạn học, bạn có thể đăng nhập ngay nhé!",
+                    "message": "Đăng ký thành công! Bạn có thể quét mã VietQR để thanh toán & kích hoạt ngay, hoặc chờ Cô Trang (Quản trị viên) duyệt tài khoản nhé!",
                     "user": user,
+                    "checkout_token": checkout_token,
+                    "order": created_order,
                 },
                 status=201,
             )
@@ -432,7 +524,16 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             user, auth_code, auth_msg = self.server.db.authenticate_user_detailed(body.get("email"), body.get("password"))
             if not user:
                 status_code = 403 if auth_code in ("pending", "expired", "suspended") else 401
-                self._send_json({"error": auth_msg or "Email hoặc mật khẩu chưa đúng.", "code": auth_code or "invalid"}, status=status_code)
+                payload: Dict[str, Any] = {
+                    "error": auth_msg or "Email hoặc mật khẩu chưa đúng.",
+                    "code": auth_code or "invalid",
+                }
+                if auth_code in ("pending", "expired"):
+                    chk_user = self.server.db.authenticate_for_checkout(body.get("email"), body.get("password"))
+                    if chk_user:
+                        payload["checkout_token"] = self.server.db.create_checkout_token(chk_user["id"])
+                        payload["user"] = chk_user
+                self._send_json(payload, status=status_code)
                 return
             token = self.server.db.create_session(user["id"])
             children = self.server.db.list_children(user["id"])
@@ -647,6 +748,160 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._send_json({"user": updated, **self.server.db.admin_list_users()})
             return
 
+        if path == "/api/payments/orders":
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            puser = self._resolve_payment_user(body)
+            if not puser:
+                self._send_json({"error": "Vui lòng đăng nhập hoặc đăng ký tài khoản trước khi thanh toán."}, status=401)
+                return
+            plan_key = str(body.get("plan") or "monthly").strip().lower()
+            order, oerr = self.server.db.create_payment_order(puser["id"], plan_key)
+            if oerr or not order:
+                self._send_json({"error": oerr or "Không tạo được đơn thanh toán."}, status=400)
+                return
+            self._send_json({"order": order, "config": self.server.db.get_payment_config()}, status=201)
+            return
+
+        m_report = re.fullmatch(r"/api/payments/orders/([A-Za-z0-9]+)/report", path)
+        if m_report:
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            puser = self._resolve_payment_user(body)
+            if not puser:
+                self._send_json({"error": "Vui lòng đăng nhập hoặc dùng phiên đăng ký để báo chuyển khoản."}, status=401)
+                return
+            order, instant_granted, rerr = self.server.db.report_payment_order(
+                user_id=puser["id"],
+                order_code=m_report.group(1),
+                payer_note=body.get("note", ""),
+            )
+            if rerr or not order:
+                self._send_json({"error": rerr or "Không thể báo chuyển khoản."}, status=400)
+                return
+            set_tok = None
+            children = None
+            if instant_granted:
+                set_tok = self.server.db.create_session(puser["id"])
+                children = self.server.db.list_children(puser["id"])
+            self._send_json(
+                {
+                    "order": order,
+                    "instant_granted": instant_granted,
+                    "children": children,
+                    "message": (
+                        "🎉 Đã mở khóa tạm thời 24h để bé vào học NGAY! Cô Trang sẽ đối soát giao dịch BIDV và kích hoạt trọn gói cho bạn."
+                        if instant_granted
+                        else "📩 Đã ghi nhận thông báo chuyển khoản! Bạn hãy nhắn kèm mã đơn qua Zalo 0355346135 để Cô Trang duyệt siêu tốc nhé!"
+                    ),
+                },
+                status=200,
+                set_cookie=set_tok,
+            )
+            return
+
+        if path == "/api/payments/webhook":
+            secret = os.environ.get("PAYMENT_WEBHOOK_SECRET", "").strip()
+            if not secret:
+                self._send_json({"error": "Webhook secret chưa được cấu hình trên máy chủ."}, status=503)
+                return
+            auth_hdr = (self.headers.get("Authorization") or "").strip()
+            provided = ""
+            if auth_hdr.lower().startswith("apikey "):
+                provided = auth_hdr[7:].strip()
+            elif auth_hdr.lower().startswith("bearer "):
+                provided = auth_hdr[7:].strip()
+            else:
+                provided = (self.headers.get("X-Webhook-Secret") or self.headers.get("secure-token") or "").strip()
+            if not provided or not hmac.compare_digest(provided, secret):
+                self._send_json({"error": "Unauthorized webhook signature."}, status=401)
+                return
+            body, err = self._read_json(skip_origin=True)
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            txns = []
+            if isinstance(body.get("data"), list):
+                for item in body["data"]:
+                    if isinstance(item, dict):
+                        txns.append({
+                            "txn_id": str(item.get("tid") or item.get("id") or ""),
+                            "amount": _parse_int(item.get("amount"), default=0) or 0,
+                            "content": str(item.get("description") or item.get("content") or ""),
+                            "transfer_type": "in" if (_parse_int(item.get("amount"), default=0) or 0) > 0 else "out",
+                        })
+            else:
+                txns.append({
+                    "txn_id": str(body.get("referenceCode") or body.get("id") or body.get("transactionId") or ""),
+                    "amount": _parse_int(body.get("transferAmount") or body.get("amount"), default=0) or 0,
+                    "content": str(body.get("content") or body.get("description") or ""),
+                    "transfer_type": str(body.get("transferType") or "in"),
+                })
+            results = []
+            for tx in txns:
+                ord_res, reason = self.server.db.process_payment_webhook(
+                    txn_id=tx["txn_id"],
+                    transfer_amount=tx["amount"],
+                    content=tx["content"],
+                    transfer_type=tx["transfer_type"],
+                )
+                results.append({"txn_id": tx["txn_id"], "status": reason, "order_code": ord_res["code"] if ord_res else None})
+            self._send_json({"success": True, "results": results}, status=200)
+            return
+
+        m_pay_res = re.fullmatch(r"/api/admin/payments/(\d+)/resolve", path)
+        if m_pay_res:
+            oid = _valid_id(m_pay_res.group(1))
+            if oid is None:
+                self._send_json({"error": "Mã đơn không hợp lệ."}, status=400)
+                return
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền xác nhận đơn thanh toán."}, status=403)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            updated, perr = self.server.db.admin_resolve_payment_order(
+                admin_id=user["id"],
+                order_id=oid,
+                action=str(body.get("action") or ""),
+                note=body.get("note") if isinstance(body.get("note"), str) else None,
+            )
+            if perr or not updated:
+                self._send_json({"error": perr or "Không thể xử lý đơn thanh toán."}, status=400)
+                return
+            self._send_json({"order": updated, **self.server.db.admin_list_payments()})
+            return
+
+        if path == "/api/admin/settings":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền đổi cài đặt."}, status=403)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            pmode = str(body.get("payment_mode") or "").strip()
+            if pmode not in ("strict", "instant24h"):
+                self._send_json({"error": "Chế độ thanh toán không hợp lệ."}, status=400)
+                return
+            self.server.db.set_setting("payment_mode", pmode)
+            self._send_json({"ok": True, "payment_mode": self.server.db.get_payment_mode()})
+            return
+
         self._send_json({"error": "API endpoint không tồn tại."}, status=404)
 
     def do_PUT(self) -> None:
@@ -710,6 +965,25 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._send_json({"certificate": cert})
             return
 
+        if path.startswith("/api/admin/media/"):
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền tải ảnh lên."}, status=403)
+                return
+            slot = urllib.parse.unquote(path[len("/api/admin/media/"):]).strip()
+            if not self.server.db.is_valid_media_slot(slot):
+                self._send_json({"error": "Vị trí ảnh không hợp lệ."}, status=400)
+                return
+            raw_bytes, mime, merr = self._read_binary_image()
+            if merr or not raw_bytes or not mime:
+                self._send_json({"error": merr[1] if merr else "Ảnh không hợp lệ."}, status=merr[0] if merr else 400)
+                return
+            saved, serr = self.server.db.put_site_media(slot, mime, raw_bytes, user["id"])
+            if serr or not saved:
+                self._send_json({"error": serr or "Không lưu được ảnh."}, status=400)
+                return
+            self._send_json({"saved": saved, "media": self.server.db.list_site_media()}, status=200)
+            return
+
         self._send_json({"error": "API endpoint không tồn tại."}, status=404)
 
     def do_DELETE(self) -> None:
@@ -752,6 +1026,17 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"error": derr or "Không thể xóa tài khoản."}, status=400)
                 return
             self._send_json({"ok": True, **self.server.db.admin_list_users()})
+            return
+
+        if path.startswith("/api/admin/media/"):
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền xóa ảnh."}, status=403)
+                return
+            slot = urllib.parse.unquote(path[len("/api/admin/media/"):]).strip()
+            if not self.server.db.delete_site_media(slot):
+                self._send_json({"error": "Vị trí ảnh không hợp lệ."}, status=400)
+                return
+            self._send_json({"ok": True, "media": self.server.db.list_site_media()})
             return
 
         self._send_json({"error": "API endpoint không tồn tại."}, status=404)

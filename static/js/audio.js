@@ -15,20 +15,29 @@ import { COACH_LINES, VN_NUMBERS, cleanForSpeech, pickCoachLine } from './coach-
 const STORAGE_SFX = 'vtbn_sfx_enabled';
 const STORAGE_VOICE = 'vtbn_voice_enabled';
 const STORAGE_BGM = 'vtbn_bgm_enabled';
+const STORAGE_BGM_TRACK = 'vtbn_bgm_track';
+const STORAGE_BGM_VOL = 'vtbn_bgm_vol';
 const STORAGE_VOICE_NAME = 'vtbn_voice_name';
 const STORAGE_PERSONA = 'vtbn_voice_persona';
-const STORAGE_RATE_PREFIX = 'vtbn_rate_v4_';
+const STORAGE_RATE_PREFIX = 'vtbn_rate_v5_';
+const STORAGE_RATE_LEGACY = 'vtbn_rate_v4_';
 
 const PENTATONIC = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
 
 export const SPEED_STEPS = [
-  { val: 0.55, short: '0.55×', label: 'Siêu chậm (2–3 tuổi)' },
-  { val: 0.65, short: '0.65×', label: 'Rất chậm' },
+  { val: 0.50, short: '0.50×', label: 'Cực chậm (2 tuổi)' },
+  { val: 0.55, short: '0.55×', label: 'Siêu chậm' },
+  { val: 0.60, short: '0.60×', label: 'Rất chậm' },
+  { val: 0.65, short: '0.65×', label: 'Chậm sâu' },
+  { val: 0.70, short: '0.70×', label: 'Chậm êm' },
   { val: 0.75, short: '0.75×', label: 'Chậm dịu' },
+  { val: 0.80, short: '0.80×', label: 'Nhẹ nhàng' },
   { val: 0.85, short: '0.85×', label: 'Vừa dịu' },
+  { val: 0.90, short: '0.90×', label: 'Êm ái' },
   { val: 0.95, short: '0.95×', label: 'Tự nhiên' },
-  { val: 1.05, short: '1.05×', label: 'Hơi nhanh' },
-  { val: 1.15, short: '1.15×', label: 'Hoạt bát' },
+  { val: 1.00, short: '1.00×', label: 'Chuẩn vừa' },
+  { val: 1.10, short: '1.10×', label: 'Nhanh vui' },
+  { val: 1.20, short: '1.20×', label: 'Hoạt bát' },
 ];
 
 export const VOICE_PERSONAS = [
@@ -112,19 +121,113 @@ export const VOICE_PERSONAS = [
   },
 ];
 
-// Playful 32-step xylophone kids melody (C-major pentatonic, bright & soothing)
-const BGM_MELODY = [
-  523.25, 0, 659.25, 0, 783.99, 659.25, 880.0, 0,
-  783.99, 0, 659.25, 587.33, 523.25, 0, 0, 0,
-  587.33, 0, 659.25, 783.99, 880.0, 0, 783.99, 659.25,
-  587.33, 659.25, 523.25, 0, 392.0, 0, 523.25, 0,
+// 5 Joyful Kid-Friendly Synthesized Background Tracks
+export const BGM_TRACKS = [
+  {
+    id: 'garden',
+    name: 'Vườn Cổ Tích',
+    icon: '🌸',
+    desc: 'Hộp nhạc dịu vui',
+    stepMs: 280,
+    wave: 'sine',
+    melody: [
+      523.25, 0, 659.25, 0, 783.99, 659.25, 880.0, 0,
+      783.99, 0, 659.25, 587.33, 523.25, 0, 0, 0,
+      587.33, 0, 659.25, 783.99, 880.0, 0, 783.99, 659.25,
+      587.33, 659.25, 523.25, 0, 392.0, 0, 523.25, 0,
+    ],
+    bass: [
+      261.63, 0, 0, 0, 196.0, 0, 0, 0,
+      220.0, 0, 0, 0, 261.63, 0, 196.0, 0,
+      174.61, 0, 0, 0, 261.63, 0, 0, 0,
+      196.0, 0, 0, 0, 261.63, 0, 0, 0,
+    ],
+  },
+  {
+    id: 'rainbow',
+    name: 'Cầu Vồng Nhảy Múa',
+    icon: '🌈',
+    desc: 'Xylophone rộn ràng',
+    stepMs: 235,
+    wave: 'triangle',
+    melody: [
+      587.33, 659.25, 783.99, 0, 987.77, 880.0, 783.99, 0,
+      659.25, 783.99, 880.0, 0, 783.99, 659.25, 587.33, 0,
+      523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 0,
+      783.99, 0, 659.25, 0, 587.33, 0, 0, 0,
+    ],
+    bass: [
+      196.0, 0, 293.66, 0, 246.94, 0, 196.0, 0,
+      261.63, 0, 220.0, 0, 196.0, 0, 293.66, 0,
+      261.63, 0, 293.66, 0, 220.0, 0, 261.63, 0,
+      196.0, 0, 246.94, 0, 196.0, 0, 0, 0,
+    ],
+  },
+  {
+    id: 'cars',
+    name: 'Chuyến Xe Vui Vẻ',
+    icon: '🚗',
+    desc: 'Hành khúc nhí sôi động',
+    stepMs: 225,
+    wave: 'triangle',
+    melody: [
+      523.25, 523.25, 659.25, 783.99, 0, 783.99, 659.25, 523.25,
+      587.33, 587.33, 659.25, 783.99, 659.25, 0, 0, 0,
+      880.0, 0, 783.99, 659.25, 783.99, 0, 659.25, 587.33,
+      523.25, 659.25, 783.99, 0, 523.25, 0, 0, 0,
+    ],
+    bass: [
+      261.63, 0, 196.0, 0, 261.63, 0, 196.0, 0,
+      293.66, 0, 196.0, 0, 261.63, 0, 196.0, 0,
+      220.0, 0, 261.63, 0, 174.61, 0, 196.0, 0,
+      261.63, 0, 196.0, 0, 261.63, 0, 0, 0,
+    ],
+  },
+  {
+    id: 'lullaby',
+    name: 'Ngôi Sao Dịu Êm',
+    icon: '🌙',
+    desc: 'Êm ái giúp bé tập trung',
+    stepMs: 360,
+    wave: 'sine',
+    melody: [
+      523.25, 0, 523.25, 0, 783.99, 0, 783.99, 0,
+      880.0, 0, 880.0, 0, 783.99, 0, 0, 0,
+      698.46, 0, 698.46, 0, 659.25, 0, 659.25, 0,
+      587.33, 0, 587.33, 0, 523.25, 0, 0, 0,
+    ],
+    bass: [
+      261.63, 0, 0, 0, 261.63, 0, 0, 0,
+      220.0, 0, 0, 0, 261.63, 0, 0, 0,
+      174.61, 0, 0, 0, 261.63, 0, 0, 0,
+      196.0, 0, 0, 0, 261.63, 0, 0, 0,
+    ],
+  },
+  {
+    id: 'heroes',
+    name: 'Biệt Đội Siêu Nhân',
+    icon: '🦸',
+    desc: 'Phiêu lưu hào hứng',
+    stepMs: 215,
+    wave: 'triangle',
+    melody: [
+      523.25, 0, 659.25, 783.99, 1046.5, 0, 880.0, 783.99,
+      659.25, 783.99, 880.0, 0, 783.99, 0, 0, 0,
+      698.46, 0, 880.0, 783.99, 659.25, 587.33, 523.25, 0,
+      587.33, 659.25, 783.99, 880.0, 1046.5, 0, 0, 0,
+    ],
+    bass: [
+      261.63, 0, 261.63, 0, 196.0, 0, 220.0, 0,
+      174.61, 0, 220.0, 0, 196.0, 0, 196.0, 0,
+      174.61, 0, 220.0, 0, 261.63, 0, 196.0, 0,
+      293.66, 0, 196.0, 0, 261.63, 0, 0, 0,
+    ],
+  },
 ];
-const BGM_BASS = [
-  261.63, 0, 0, 0, 196.0, 0, 0, 0,
-  220.0, 0, 0, 0, 261.63, 0, 196.0, 0,
-  174.61, 0, 0, 0, 261.63, 0, 0, 0,
-  196.0, 0, 0, 0, 261.63, 0, 0, 0,
-];
+
+function getBgmTrackById(id) {
+  return BGM_TRACKS.find((t) => t.id === id) || BGM_TRACKS[0];
+}
 
 function getPersonaById(id) {
   return VOICE_PERSONAS.find((p) => p.id === id) || VOICE_PERSONAS[0];
@@ -133,7 +236,16 @@ function getPersonaById(id) {
 function snapToValidRate(rate) {
   const num = Number(rate);
   if (!Number.isFinite(num)) return 0.85;
-  return Math.max(0.55, Math.min(1.15, Math.round(num * 20) / 20));
+  let best = SPEED_STEPS[7].val;
+  let minDiff = 99;
+  for (const s of SPEED_STEPS) {
+    const d = Math.abs(s.val - num);
+    if (d < minDiff) {
+      minDiff = d;
+      best = s.val;
+    }
+  }
+  return best;
 }
 
 function scoreVietnameseVoice(v, preferGender = 'female') {
@@ -163,16 +275,20 @@ class SoundManager {
     this.sfxEnabled = localStorage.getItem(STORAGE_SFX) !== '0';
     this.voiceEnabled = localStorage.getItem(STORAGE_VOICE) !== '0';
     this.bgmEnabled = localStorage.getItem(STORAGE_BGM) !== '0';
+    this.bgmTrackId = getBgmTrackById(localStorage.getItem(STORAGE_BGM_TRACK) || 'garden').id;
+    const rawVol = Number(localStorage.getItem(STORAGE_BGM_VOL));
+    this.bgmVolume = Number.isFinite(rawVol) ? Math.max(0, Math.min(1, rawVol)) : 0.72;
+    this._bgmDucked = false;
     this.preferredVoiceName = localStorage.getItem(STORAGE_VOICE_NAME) || '';
     const savedPersona = localStorage.getItem(STORAGE_PERSONA) || 'ngoc_huyen';
     this.personaId = getPersonaById(savedPersona).id;
 
-    // Independent per-voice rates
+    // Independent per-voice rates (13 steps, auto-migrated from v4)
     this.personaRates = {};
     for (const p of VOICE_PERSONAS) {
-      const raw = localStorage.getItem(`${STORAGE_RATE_PREFIX}${p.id}`);
+      const raw = localStorage.getItem(`${STORAGE_RATE_PREFIX}${p.id}`) ?? localStorage.getItem(`${STORAGE_RATE_LEGACY}${p.id}`);
       const num = Number(raw);
-      this.personaRates[p.id] = Number.isFinite(num) && num >= 0.55 && num <= 1.15 ? snapToValidRate(num) : p.defaultRate;
+      this.personaRates[p.id] = Number.isFinite(num) && num >= 0.45 && num <= 1.25 ? snapToValidRate(num) : p.defaultRate;
     }
 
     // Web Audio buses (master -> sfxBus + bgmBus)
@@ -234,7 +350,45 @@ class SoundManager {
 
   getEffectiveRate(gentle = false) {
     const base = this.getRateForPersona(this.personaId);
-    return gentle ? Math.max(0.55, Math.round((base - 0.05) * 100) / 100) : base;
+    return gentle ? snapToValidRate(Math.max(0.50, base - 0.05)) : base;
+  }
+
+  getBgmTrack() {
+    return getBgmTrackById(this.bgmTrackId);
+  }
+
+  setBgmTrack(trackId) {
+    const tr = getBgmTrackById(trackId);
+    this.bgmTrackId = tr.id;
+    localStorage.setItem(STORAGE_BGM_TRACK, tr.id);
+    this._bgmStep = 0;
+    if (this.bgmEnabled) {
+      this.stopBgm();
+      this._ensureCtx(true);
+      this.startBgm();
+    }
+    return tr;
+  }
+
+  setBgmVolume(vol01) {
+    const num = Number(vol01);
+    this.bgmVolume = Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : 0.72;
+    localStorage.setItem(STORAGE_BGM_VOL, this.bgmVolume.toFixed(2));
+    this._applyBgmGain();
+    return this.bgmVolume;
+  }
+
+  _baseBgmGain() {
+    return this.bgmVolume * this.bgmVolume * 0.36;
+  }
+
+  _applyBgmGain() {
+    if (!this.ctx || !this.bgmBus) return;
+    try {
+      const base = this._baseBgmGain();
+      const target = this._bgmDucked ? base * 0.25 : base;
+      this.bgmBus.gain.setTargetAtTime(Math.max(0.0001, target), this.ctx.currentTime, 0.12);
+    } catch {}
   }
 
   getSpeedLabel(rate = this.getRateForPersona(this.personaId)) {
@@ -357,7 +511,7 @@ class SoundManager {
       this.sfxBus.connect(this.masterGain);
 
       this.bgmBus = this.ctx.createGain();
-      this.bgmBus.gain.value = 0.22;
+      this.bgmBus.gain.value = Math.max(0.0001, this._baseBgmGain());
       this.bgmBus.connect(this.masterGain);
     }
     if (this.ctx.state !== 'running') {
@@ -378,14 +532,11 @@ class SoundManager {
     }
   }
 
-  /* ==================== Playful Kids BGM + Auto Voice Ducking ==================== */
+  /* ==================== 5 Playful Kids BGM Tracks + Volume + Voice Ducking ==================== */
 
   _duckBgm(ducked) {
-    if (!this.ctx || !this.bgmBus) return;
-    try {
-      const target = ducked ? 0.05 : 0.22;
-      this.bgmBus.gain.setTargetAtTime(target, this.ctx.currentTime, 0.14);
-    } catch {}
+    this._bgmDucked = Boolean(ducked);
+    this._applyBgmGain();
   }
 
   startBgm() {
@@ -393,31 +544,33 @@ class SoundManager {
     const ctx = this._ensureCtx(true);
     if (!ctx) return;
     this._bgmRunning = true;
-    const stepMs = 280; // Cheerful gentle ~107 BPM kids music box
+    this._applyBgmGain();
+    const track = this.getBgmTrack();
     const tick = () => {
       if (!this._bgmRunning || !this.bgmEnabled || !this.ctx || !this.bgmBus) return;
+      if (this.bgmVolume <= 0.01) return;
       if (this.ctx.state !== 'running') {
         this.ctx.resume().catch(() => {});
         return;
       }
       const now = this.ctx.currentTime;
-      const idx = this._bgmStep % BGM_MELODY.length;
-      const mel = BGM_MELODY[idx];
-      const bass = BGM_BASS[idx];
+      const idx = this._bgmStep % track.melody.length;
+      const mel = track.melody[idx];
+      const bass = track.bass[idx];
       this._bgmStep += 1;
 
       if (mel > 0) {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
-        osc.type = 'sine';
+        osc.type = track.wave || 'sine';
         osc.frequency.setValueAtTime(mel, now);
         g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(0.14, now + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
+        g.gain.linearRampToValueAtTime(0.15, now + 0.016);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + Math.max(0.22, track.stepMs / 1000));
         osc.connect(g);
         g.connect(this.bgmBus);
         osc.start(now);
-        osc.stop(now + 0.28);
+        osc.stop(now + Math.max(0.24, track.stepMs / 1000 + 0.03));
       }
       if (bass > 0) {
         const osc2 = this.ctx.createOscillator();
@@ -426,14 +579,14 @@ class SoundManager {
         osc2.frequency.setValueAtTime(bass, now);
         g2.gain.setValueAtTime(0.0001, now);
         g2.gain.linearRampToValueAtTime(0.09, now + 0.02);
-        g2.gain.exponentialRampToValueAtTime(0.0008, now + 0.45);
+        g2.gain.exponentialRampToValueAtTime(0.0008, now + 0.44);
         osc2.connect(g2);
         g2.connect(this.bgmBus);
         osc2.start(now);
-        osc2.stop(now + 0.48);
+        osc2.stop(now + 0.47);
       }
     };
-    this._bgmTimer = setInterval(tick, stepMs);
+    this._bgmTimer = setInterval(tick, track.stepMs || 280);
   }
 
   stopBgm() {
@@ -559,6 +712,21 @@ class SoundManager {
   playPitchNote(high = true) {
     this._tone(high ? 880 : 220, 0, 0.45, 'triangle', 0.22, true);
     this._tone(high ? 1046.5 : 261.63, 0.18, 0.42, 'sine', 0.18, true);
+  }
+
+  playXyloNote(freq) {
+    this._tone(freq, 0, 0.36, 'triangle', 0.22, true);
+    this._tone(freq * 2, 0.01, 0.18, 'sine', 0.07, true);
+  }
+
+  playPop() {
+    this._tone(420, 0, 0.06, 'sine', 0.16);
+    this._tone(780, 0.04, 0.09, 'triangle', 0.18);
+  }
+
+  playCarHorn() {
+    this._tone(440, 0, 0.11, 'triangle', 0.14);
+    this._tone(554.37, 0.11, 0.15, 'triangle', 0.15);
   }
 
   playCorrect() {
@@ -690,7 +858,14 @@ class SoundManager {
       // Combine neural server pacing with pitch-preserved playbackRate at ultra-slow toddler steps!
       if ('preservesPitch' in audio) audio.preservesPitch = true;
       if ('webkitPreservesPitch' in audio) audio.webkitPreservesPitch = true;
-      audio.playbackRate = snapped <= 0.58 ? 0.84 : snapped <= 0.68 ? 0.90 : snapped <= 0.78 ? 0.95 : 1.0;
+      audio.playbackRate =
+        snapped <= 0.52 ? 0.80 :
+        snapped <= 0.57 ? 0.84 :
+        snapped <= 0.62 ? 0.88 :
+        snapped <= 0.67 ? 0.91 :
+        snapped <= 0.72 ? 0.94 :
+        snapped <= 0.77 ? 0.97 :
+        1.0;
 
       this._audioEl = audio;
       this._duckBgm(true);

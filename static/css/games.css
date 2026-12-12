@@ -1069,3 +1069,390 @@
     background: #FFF !important;
   }
 }
+
+
+/* ========== Cô Trang Kids v5: iPad & Touch Arcade Games (Paint, Trace, Drive, Bubble, Sort, Xylo) ========== */
+.touch-arcade-stage {
+  overscroll-behavior: none;
+}
+
+.touch-board {
+  padding: 18px 20px;
+}
+
+.touch-canvas {
+  display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  border-radius: 20px;
+  cursor: crosshair;
+}
+
+/* 1. Paint Studio */
+.paint-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.paint-template-strip {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.paint-canvas-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 724px;
+  display: flex;
+  justify-content: center;
+  border-radius: 22px;
+  border: 3px solid #CFE3FA;
+  background: #FFFFFF;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.paint-guide-overlay {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+}
+
+.paint-palette-bar {
+  width: 100%;
+  max-width: 724px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #F8FAFD;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 2px solid var(--border-soft);
+}
+
+.paint-colors {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.paint-swatch {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.16);
+  display: grid;
+  place-items: center;
+  font-size: 1.15rem;
+  transition: transform 0.14s var(--ease-bounce);
+}
+.paint-swatch.is-rainbow {
+  background: conic-gradient(#FF4D6D, #FFD43B, #25C27A, #2E9BFF, #A855F7, #FF4D6D);
+}
+.paint-swatch.is-eraser {
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+}
+.paint-swatch.active {
+  transform: scale(1.2);
+  border-color: #1E293B;
+  box-shadow: 0 0 0 3px #FFD43B;
+}
+
+.paint-tools-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.paint-sizes {
+  display: flex;
+  gap: 6px;
+}
+
+/* 2. Dotted Tracing */
+.trace-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.trace-status-row {
+  width: 100%;
+  max-width: 540px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.trace-progress-wrap {
+  flex: 1;
+}
+
+.trace-canvas-box {
+  width: 100%;
+  max-width: 548px;
+  display: flex;
+  justify-content: center;
+  border-radius: 24px;
+  border: 3px solid #7DD3FC;
+  background: #FFFDF7;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+/* 3. Car Picker & 3-Lane Driving */
+.car-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 660px;
+  margin: 0 auto;
+}
+
+.car-choice-card {
+  background: #FFFFFF;
+  border: 3px solid var(--border-soft);
+  border-radius: 22px;
+  padding: 16px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s var(--ease-bounce), border-color 0.15s ease;
+}
+.car-choice-card:hover { transform: translateY(-3px); }
+.car-choice-card.selected {
+  border-color: var(--car-col, #2E9BFF);
+  background: #F0F9FF;
+  box-shadow: 0 8px 18px rgba(46, 155, 255, 0.2);
+}
+.car-choice-emoji {
+  font-size: 3rem;
+  line-height: 1;
+}
+
+.drive-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.drive-target-banner {
+  background: #FFF9E6;
+  border: 2.5px solid #FCD34D;
+  border-radius: var(--radius-pill);
+  padding: 8px 18px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: var(--ink-900);
+  text-align: center;
+}
+
+.drive-canvas-wrap {
+  width: 100%;
+  max-width: 604px;
+  display: flex;
+  justify-content: center;
+  border-radius: 24px;
+  border: 4px solid #34D399;
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.drive-controls-row {
+  width: 100%;
+  max-width: 604px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.drive-steer-btn {
+  padding: 14px 8px;
+  font-size: 1rem;
+  touch-action: manipulation;
+}
+
+/* 4. Bubble Pop Sky */
+.bubble-sky {
+  min-height: 310px;
+  border-radius: 26px;
+  padding: 20px;
+  background: linear-gradient(180deg, #CBEBFF 0%, #EAF8FF 70%, #FFF8EC 100%);
+  border: 3px solid #93C5FD;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  place-items: center;
+}
+
+.pop-bubble-btn {
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, 0.85);
+  box-shadow: inset -10px -10px 20px rgba(0, 0, 0, 0.12), inset 8px 8px 16px rgba(255, 255, 255, 0.45), 0 10px 20px rgba(31, 42, 68, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #FFFFFF;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.18s var(--ease-bounce), opacity 0.2s ease;
+}
+.pop-bubble-btn:active { transform: scale(0.92); }
+.pop-bubble-btn.is-popped { transform: scale(1.45); opacity: 0; pointer-events: none; }
+.pop-bubble-btn.is-wiggle { animation: shakeX 0.35s ease; }
+.pop-bubble-emoji { font-size: 2rem; line-height: 1; }
+.pop-bubble-label { font-family: var(--font-display); font-size: 1.35rem; font-weight: 800; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2); }
+
+/* 5. Drag & Tap Basket Sorting */
+.sort-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.sort-item-dock {
+  min-height: 146px;
+  display: grid;
+  place-items: center;
+}
+
+.sort-drag-card {
+  background: #FFFFFF;
+  border: 3.5px solid #38BDF8;
+  border-radius: 26px;
+  padding: 14px 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 10px 24px rgba(46, 155, 255, 0.18);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  z-index: 20;
+}
+.sort-drag-card.is-dragging {
+  cursor: grabbing;
+  box-shadow: 0 20px 36px rgba(31, 42, 68, 0.28);
+  position: relative;
+  z-index: 50;
+}
+
+.sort-bins-grid {
+  width: 100%;
+  display: grid;
+  gap: 14px;
+}
+
+.sort-bin-card {
+  min-height: 138px;
+  border-radius: 24px;
+  border: 3.5px dashed transparent;
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transition: transform 0.14s ease;
+}
+.sort-bin-card:hover { transform: translateY(-3px); }
+.sort-bin-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: var(--ink-900);
+}
+.sort-bin-items {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.sort-placed-chip {
+  background: #FFFFFF;
+  border-radius: 50%;
+  padding: 4px;
+  box-shadow: var(--shadow-sm);
+}
+
+/* 6. Rainbow Xylophone */
+.xylo-keys-row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 10px;
+  background: #FFF9E6;
+  border-radius: 26px;
+  border: 3px solid #FDE047;
+}
+
+.xylo-bar {
+  border-radius: 18px;
+  border: 3px solid rgba(255, 255, 255, 0.8);
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 4px;
+  box-shadow: 0 7px 0 rgba(15, 23, 42, 0.18);
+  touch-action: manipulation;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.xylo-bar strong {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 800;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+.xylo-screw {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+}
+.xylo-bar.is-hit {
+  transform: translateY(5px) scale(0.96);
+  box-shadow: 0 2px 0 rgba(15, 23, 42, 0.18);
+}
+.xylo-bar.is-guide {
+  animation: xyloPulse 0.9s ease-in-out infinite;
+  box-shadow: 0 0 0 5px #FDE047, 0 8px 20px rgba(250, 204, 21, 0.6);
+}
+@keyframes xyloPulse {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-7px) scale(1.04); }
+}
+
+@media (max-width: 640px) {
+  .car-picker-grid { grid-template-columns: repeat(2, 1fr); }
+  .bubble-sky { grid-template-columns: repeat(2, 1fr); padding: 14px; gap: 12px; }
+  .pop-bubble-btn { width: 106px; height: 106px; }
+  .xylo-keys-row { gap: 5px; padding: 10px 6px; }
+  .xylo-bar strong { font-size: 0.95rem; }
+  .drive-steer-btn { font-size: 0.85rem; padding: 12px 4px; }
+}

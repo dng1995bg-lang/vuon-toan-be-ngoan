@@ -1,5 +1,5 @@
 /**
- * REST API Client for Cô Trang Kids backend.
+ * REST API Client for Cô Trang Kids v5 backend.
  */
 
 async function request(url, options = {}) {
@@ -8,7 +8,7 @@ async function request(url, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options,
   };
-  if (opts.body && typeof opts.body !== 'string') {
+  if (opts.body && typeof opts.body !== 'string' && !(opts.body instanceof Blob)) {
     opts.body = JSON.stringify(opts.body);
   }
   const res = await fetch(url, opts);
@@ -47,9 +47,46 @@ export const api = {
   updateCertificate: (certId, payload) =>
     request(`/api/certificates/${certId}`, { method: 'PUT', body: payload }),
 
-  // Admin Approval & Access Quota Management
+  // Payments (VietQR BIDV + Zalo + SePay/Casso Webhook)
+  getPaymentConfig: () => request('/api/payments/config', { method: 'GET' }),
+  createPaymentOrder: (plan, checkoutToken = '') =>
+    request('/api/payments/orders', {
+      method: 'POST',
+      headers: checkoutToken ? { 'X-Checkout-Token': checkoutToken } : {},
+      body: { plan, checkout_token: checkoutToken || undefined },
+    }),
+  reportPaymentOrder: (code, note = '', checkoutToken = '') =>
+    request(`/api/payments/orders/${encodeURIComponent(code)}/report`, {
+      method: 'POST',
+      headers: checkoutToken ? { 'X-Checkout-Token': checkoutToken } : {},
+      body: { note, checkout_token: checkoutToken || undefined },
+    }),
+
+  // Admin Approval, Payments & Settings
   adminListUsers: () => request('/api/admin/users', { method: 'GET' }),
   adminUpdateAccess: (userId, payload) =>
     request(`/api/admin/users/${userId}/access`, { method: 'POST', body: payload }),
   adminDeleteUser: (userId) => request(`/api/admin/users/${userId}`, { method: 'DELETE' }),
+
+  adminListPayments: () => request('/api/admin/payments', { method: 'GET' }),
+  adminResolvePayment: (orderId, payload) =>
+    request(`/api/admin/payments/${orderId}/resolve`, { method: 'POST', body: payload }),
+  adminUpdateSettings: (payload) =>
+    request('/api/admin/settings', { method: 'POST', body: payload }),
+
+  // Site Media CMS (Background, Certificate Frame, World Cards, Custom QR)
+  getSiteMedia: () => request('/api/site-media', { method: 'GET' }),
+  adminUploadMedia: async (slot, blob) => {
+    const res = await fetch(`/api/admin/media/${encodeURIComponent(slot)}`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': blob.type || 'image/webp' },
+      body: blob,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Lỗi tải ảnh (${res.status})`);
+    return data;
+  },
+  adminDeleteMedia: (slot) =>
+    request(`/api/admin/media/${encodeURIComponent(slot)}`, { method: 'DELETE' }),
 };

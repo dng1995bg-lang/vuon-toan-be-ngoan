@@ -107,6 +107,7 @@ export const STICKERS = [
 
 const WORLD_VISUAL_META = {
   superheroes: { svgIcon: 'hero-flash', mascot: 'capybara', border: '#FFB3C2', shortTitle: 'Siêu Nhân 2026' },
+  touch_arcade: { svgIcon: 'car', mascot: 'cloud-bunny', border: '#FFC19E', shortTitle: 'Vẽ, Lái Xe & iPad' },
   numbers: { svgIcon: 'apple', mascot: 'bear', border: '#FFC4C4', shortTitle: 'Số & Lượng 1–10' },
   split_merge: { svgIcon: 'cupcake', mascot: 'bunny', border: '#FFD89B', shortTitle: 'Tách Gộp & Cộng Trừ' },
   english_babilala: { svgIcon: 'unicorn', mascot: 'astro-cat', border: '#99DDFF', shortTitle: 'Tiếng Anh Babilala' },

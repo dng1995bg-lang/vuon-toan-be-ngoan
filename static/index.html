@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#2E9BFF" />
+  <meta name="theme-color" content="#38BDF8" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Cô Trang Kids" />
   <title>Cô Trang Kids — Hãy Để Bé Phát Triển Toàn Diện Nhất (2–5 Tuổi)</title>
-  <meta name="description" content="Hãy để bé phát triển toàn diện nhất cùng Cô Trang Kids: 112 trò chơi tương tác nghiêng đầu 2 đáp án cho trẻ 2–5 tuổi, 6 giọng đọc AI tự nhiên, Biệt đội Siêu Nhân 2026 & lộ trình Tiếng Anh chuẩn Babilala." />
+  <meta name="description" content="Hãy để bé phát triển toàn diện nhất cùng Cô Trang Kids: 128 trò chơi tương tác cho iPad & Camera laptop (2–5 tuổi), Vẽ tô màu, Lái xe, Tiếng Anh Monkey/Babilala, 6 giọng AI 13 mức tốc độ & 5 nhạc nền vui nhộn." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,6 +18,38 @@
   <link rel="stylesheet" href="/css/games.css" />
 </head>
 <body>
+  <!-- Playful Animated Kids World Outer Backdrop (auto-yields if Admin uploads custom site_bg) -->
+  <div class="kids-sky-backdrop" aria-hidden="true">
+    <svg class="kids-sky-sun" viewBox="0 0 120 120" width="110" height="110">
+      <g stroke="#FFB703" stroke-width="5" stroke-linecap="round">
+        <line x1="60" y1="6" x2="60" y2="20"/><line x1="60" y1="100" x2="60" y2="114"/>
+        <line x1="6" y1="60" x2="20" y2="60"/><line x1="100" y1="60" x2="114" y2="60"/>
+        <line x1="21" y1="21" x2="31" y2="31"/><line x1="89" y1="89" x2="99" y2="99"/>
+        <line x1="99" y1="21" x2="89" y2="31"/><line x1="31" y1="89" x2="21" y2="99"/>
+      </g>
+      <circle cx="60" cy="60" r="32" fill="#FFD43B" stroke="#F59E0B" stroke-width="3.5"/>
+      <circle cx="50" cy="56" r="3.4" fill="#5A3900"/><circle cx="70" cy="56" r="3.4" fill="#5A3900"/>
+      <circle cx="43" cy="64" r="4.5" fill="#FF8FA3" opacity="0.65"/><circle cx="77" cy="64" r="4.5" fill="#FF8FA3" opacity="0.65"/>
+      <path d="M51 67 Q60 75 69 67" fill="none" stroke="#5A3900" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <div class="kids-cloud c1"></div>
+    <div class="kids-cloud c2"></div>
+    <div class="kids-cloud c3"></div>
+    <div class="kids-balloon b1">🎈</div>
+    <div class="kids-balloon b2">🪁</div>
+    <div class="kids-star s1">✨</div>
+    <div class="kids-star s2">⭐</div>
+    <div class="kids-star s3">🌈</div>
+    <svg class="kids-hills" viewBox="0 0 1440 220" preserveAspectRatio="none">
+      <path d="M0,120 C240,40 460,180 760,110 C1040,45 1260,145 1440,95 L1440,220 L0,220 Z" fill="#B8F2C9" opacity="0.72"/>
+      <path d="M0,155 C310,95 620,210 960,140 C1200,90 1350,155 1440,130 L1440,220 L0,220 Z" fill="#8CE9A9" opacity="0.68"/>
+      <circle cx="140" cy="176" r="7" fill="#FF6B9D"/><circle cx="140" cy="176" r="3" fill="#FFD43B"/>
+      <circle cx="420" cy="184" r="7" fill="#FFB800"/><circle cx="420" cy="184" r="3" fill="#FFF"/>
+      <circle cx="960" cy="178" r="7" fill="#FF5DA2"/><circle cx="960" cy="178" r="3" fill="#FFD43B"/>
+      <circle cx="1290" cy="182" r="7" fill="#60A5FA"/><circle cx="1290" cy="182" r="3" fill="#FFD43B"/>
+    </svg>
+  </div>
+
   <canvas id="confetti-canvas" aria-hidden="true"></canvas>
   <div id="app" class="app-root">
     <div class="boot-screen">

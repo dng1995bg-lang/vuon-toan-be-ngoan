@@ -760,7 +760,7 @@ export function renderAnalogClock(hour = 7, size = 176) {
 /**
  * Official Collectible "Phiếu Bé Ngoan" Certificate SVG (Print & PNG Export Ready!).
  */
-export function renderCertificateSvg(cert, childName) {
+export function renderCertificateSvg(cert, childName, customBgUrl = null) {
   const theme = CERT_THEMES[cert.theme] || CERT_THEMES.rose;
   const flowers = Math.max(1, Math.min(3, Number(cert.flowers || 3)));
   const dateStr = formatDateVN(cert.awarded_at) || formatDateVN(new Date().toISOString());
@@ -812,15 +812,22 @@ export function renderCertificateSvg(cert, childName) {
       </g>`;
   }
 
+  const cidKey = esc(cert.id || 'x');
+  const customBgLayer = customBgUrl
+    ? `<clipPath id="certClip_${cidKey}"><rect x="12" y="12" width="776" height="516" rx="30"/></clipPath>
+       <image href="${esc(customBgUrl)}" x="12" y="12" width="776" height="516" preserveAspectRatio="xMidYMid slice" clip-path="url(#certClip_${cidKey})" opacity="0.32"/>`
+    : '';
+
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 540" width="800" height="540">
     <defs>
-      <linearGradient id="certBg_${esc(cert.id || 'x')}" x1="0" y1="0" x2="1" y2="1">
+      <linearGradient id="certBg_${cidKey}" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0%" stop-color="${theme.bg1}"/>
         <stop offset="100%" stop-color="${theme.bg2}"/>
       </linearGradient>
     </defs>
     <!-- Outer Card -->
-    <rect x="8" y="8" width="784" height="524" rx="34" fill="url(#certBg_${esc(cert.id || 'x')})" stroke="${theme.border}" stroke-width="8"/>
+    <rect x="8" y="8" width="784" height="524" rx="34" fill="url(#certBg_${cidKey})" stroke="${theme.border}" stroke-width="8"/>
+    ${customBgLayer}
     <rect x="24" y="24" width="752" height="492" rx="24" fill="none" stroke="${theme.border}" stroke-width="2.5" stroke-dasharray="10 7"/>
 
     <!-- Corner sparkles -->
