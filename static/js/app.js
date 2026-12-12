@@ -905,7 +905,7 @@ function renderLanding(root) {
                 <div class="smart-rec-pills">
                   ${GOAL_FILTERS.map(
                     (gf) =>
-                      `<button type="button" class="stage-filter-pill ${state.coverGoal === gf.id ? 'active' : ''}" data-cov-goal="${gf.id}">${gf.icon} ${escapeHtml(gf.label)}</button>`
+                      `<button type="button" class="stage-filter-pill ${state.coverGoal === gf.id ? 'active' : ''}" data-cov-goal="${gf.id}">${escapeHtml(gf.label)}</button>`
                   ).join('')}
                 </div>
               </div>
@@ -1213,7 +1213,7 @@ function renderHubView(root) {
   const totalDone = ALL_GAMES.filter((g) => (progressMap.get(g.id)?.best_flowers || 0) >= 1).length;
   const touchCount = ALL_GAMES.filter((g) => g.input === 'touch').length;
   const detectedDev = detectDeviceProfile();
-  const todayPicks = pickRecommendedTodayGames(child.age, state.selectedDevice === 'all' ? detectedDev : state.selectedDevice, 4);
+  const todayPicks = pickRecommendedTodayGames(child.age, progressMap, state.selectedDevice === 'all' ? detectedDev : state.selectedDevice, 4);
 
   const isFiltered =
     state.selectedStage !== 'all' ||
@@ -1379,7 +1379,7 @@ function renderHubView(root) {
             ${GOAL_FILTERS.filter((gf) => gf.id !== 'all')
               .map(
                 (gf) =>
-                  `<button type="button" class="stage-filter-pill ${state.selectedGoal === gf.id ? 'active' : ''}" data-pick-goal="${gf.id}">${gf.icon} ${escapeHtml(gf.label)}</button>`
+                  `<button type="button" class="stage-filter-pill ${state.selectedGoal === gf.id ? 'active' : ''}" data-pick-goal="${gf.id}">${escapeHtml(gf.label)}</button>`
               )
               .join('')}
           </div>

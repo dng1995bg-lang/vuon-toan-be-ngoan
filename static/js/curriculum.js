@@ -128,7 +128,9 @@ export const MOET_DOMAINS = [
   {
     id: 'moet_cognitive',
     icon: '🧮',
+    short: 'Nhận Thức & Toán',
     shortLabel: 'Nhận Thức & Toán',
+    moetCode: 'Lĩnh vực 1 • Bộ GD&ĐT',
     label: '1. Phát triển Nhận thức (Toán, Ghép hình, Tư duy)',
     color: '#0284C7',
     bg: '#E0F2FE',
@@ -137,7 +139,9 @@ export const MOET_DOMAINS = [
   {
     id: 'moet_language',
     icon: '📚',
+    short: 'Ngôn Ngữ Việt–Anh',
     shortLabel: 'Ngôn Ngữ Việt–Anh',
+    moetCode: 'Lĩnh vực 2 • Bộ GD&ĐT',
     label: '2. Phát triển Ngôn ngữ (Tiếng Việt & Song ngữ Anh–Việt)',
     color: '#DB2777',
     bg: '#FCE7F3',
@@ -146,7 +150,9 @@ export const MOET_DOMAINS = [
   {
     id: 'moet_aesthetic',
     icon: '🎨',
+    short: 'Thẩm Mỹ & Vẽ',
     shortLabel: 'Thẩm Mỹ & Vẽ',
+    moetCode: 'Lĩnh vực 3 • Bộ GD&ĐT',
     label: '3. Phát triển Thẩm mỹ (Vẽ Crayola & Âm nhạc)',
     color: '#D97706',
     bg: '#FEF3C7',
@@ -155,7 +161,9 @@ export const MOET_DOMAINS = [
   {
     id: 'moet_physical',
     icon: '🖱️',
+    short: 'Vận Động & Chuột/Phím',
     shortLabel: 'Vận Động & Chuột/Phím',
+    moetCode: 'Lĩnh vực 4 • Bộ GD&ĐT',
     label: '4. Phát triển Thể chất & Thao tác (iPad, Chuột PC/Mac, Phím)',
     color: '#7C3AED',
     bg: '#EDE9FE',
@@ -164,7 +172,9 @@ export const MOET_DOMAINS = [
   {
     id: 'moet_social',
     icon: '❤️',
+    short: 'Tình Cảm & Kỹ Năng',
     shortLabel: 'Tình Cảm & Kỹ Năng',
+    moetCode: 'Lĩnh vực 5 • Bộ GD&ĐT',
     label: '5. Phát triển Tình cảm & Kỹ năng xã hội (EQ & Thói quen tốt)',
     color: '#059669',
     bg: '#D1FAE5',
@@ -259,7 +269,7 @@ export function getStageById(stageId) {
 }
 
 export function getMoetDomainById(domainId) {
-  return MOET_DOMAINS.find((d) => d.id === domainId) || null;
+  return MOET_DOMAINS.find((d) => d.id === domainId) || MOET_DOMAINS[0];
 }
 
 export function filterGames(opts = {}, games = ALL_GAMES) {
@@ -289,15 +299,35 @@ export function filterGames(opts = {}, games = ALL_GAMES) {
   });
 }
 
-export function pickRecommendedTodayGames(childAge = 4, progressMap = new Map(), limit = 4) {
+export function pickRecommendedTodayGames(childAge = 4, progressOrDevice = new Map(), maybeDeviceOrLimit = 4, maybeLimit = 4) {
   const a = Math.max(2, Math.min(5, Number(childAge || 4)));
+  let progressMap = new Map();
+  let device = 'all';
+  let limit = 4;
+
+  if (progressOrDevice && typeof progressOrDevice.has === 'function') {
+    progressMap = progressOrDevice;
+    if (typeof maybeDeviceOrLimit === 'string') {
+      device = maybeDeviceOrLimit;
+      limit = Number(maybeLimit) || 4;
+    } else {
+      limit = Number(maybeDeviceOrLimit) || 4;
+    }
+  } else if (typeof progressOrDevice === 'string') {
+    device = progressOrDevice;
+    limit = Number(maybeDeviceOrLimit) || 4;
+  }
+
   const daySeed = Math.floor(Date.now() / 86400000);
   const picks = [];
   for (let i = 0; i < MOET_DOMAINS.length && picks.length < limit; i++) {
     const dom = MOET_DOMAINS[(daySeed + i) % MOET_DOMAINS.length];
-    const pool = ALL_GAMES.filter(
-      (g) => g.domain === dom.id && g.input === 'touch' && a >= (g.minAge || 2) && a <= (g.maxAge || 5)
-    );
+    const pool = ALL_GAMES.filter((g) => {
+      if (g.domain !== dom.id || g.input !== 'touch') return false;
+      if (a < (g.minAge || 2) || a > (g.maxAge || 5)) return false;
+      if (device !== 'all' && !(g.devices || []).includes(device)) return false;
+      return true;
+    });
     const fallbackPool = pool.length
       ? pool
       : ALL_GAMES.filter((g) => g.domain === dom.id && a >= (g.minAge || 2) && a <= (g.maxAge || 5));
