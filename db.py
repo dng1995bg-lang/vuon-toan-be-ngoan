@@ -6,6 +6,7 @@ play_id idempotency, and zero external dependencies.
 
 from __future__ import annotations
 
+import copy
 import datetime
 import hashlib
 import hmac
@@ -14,6 +15,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -46,56 +48,203 @@ VALID_CERT_THEMES = {"rose", "star", "crown", "garden"}
 CROCKFORD_ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 ORDER_CODE_RE = re.compile(r"\bCTK[2-9A-HJ-NP-Z]{6}\b", re.IGNORECASE)
 
+VALID_THEME_PRESETS = (
+    "sky_pastel",
+    "co_trang_rose",
+    "montessori_mint",
+    "sunshine_honey",
+    "lavender_dream",
+)
+
+VALID_EVENT_CATEGORIES = (
+    "festival",
+    "contest",
+    "study",
+    "notice",
+    "holiday",
+    "promo",
+)
+
+POINT_RANKS: List[Dict[str, Any]] = [
+    {"id": "mam", "icon": "🌱", "label": "Mầm Non", "min": 0},
+    {"id": "cham", "icon": "🌼", "label": "Bé Chăm Ngoan", "min": 100},
+    {"id": "sieng", "icon": "🌟", "label": "Bé Siêng Năng", "min": 300},
+    {"id": "gioi", "icon": "🏅", "label": "Bé Giỏi Giang", "min": 700},
+    {"id": "xuatsac", "icon": "👑", "label": "Bé Xuất Sắc", "min": 1500},
+]
+
+
+def format_vnd(amount: Any) -> str:
+    try:
+        n = max(0, int(amount))
+    except Exception:
+        n = 0
+    return f"{n:,}".replace(",", ".") + "đ"
+
+
+def period_label_for_days(days: Optional[int]) -> str:
+    if days is None:
+        return "trọn đời"
+    d = int(days)
+    if d == 30:
+        return "/ tháng"
+    if d == 365:
+        return "/ năm"
+    return f"/ {d} ngày"
+
+
+def get_rank_info(points: Any) -> Dict[str, Any]:
+    try:
+        pts = max(0, int(points or 0))
+    except Exception:
+        pts = 0
+    current = POINT_RANKS[0]
+    next_rank: Optional[Dict[str, Any]] = None
+    for idx, r in enumerate(POINT_RANKS):
+        if pts >= r["min"]:
+            current = r
+            next_rank = POINT_RANKS[idx + 1] if idx + 1 < len(POINT_RANKS) else None
+    if next_rank:
+        span = max(1, next_rank["min"] - current["min"])
+        pct = min(100, max(0, round(((pts - current["min"]) / span) * 100)))
+    else:
+        pct = 100
+    return {
+        **current,
+        "points": pts,
+        "next_rank": next_rank,
+        "progress_pct": pct,
+    }
+
+
+def normalize_email_for_trial(email: str) -> str:
+    e = (email or "").strip().lower()
+    if "@" not in e:
+        return e
+    local, domain = e.split("@", 1)
+    if domain in ("gmail.com", "googlemail.com"):
+        local = local.split("+", 1)[0].replace(".", "")
+        domain = "gmail.com"
+    else:
+        local = local.split("+", 1)[0]
+    return f"{local}@{domain}"
+
+
+def parse_utc_iso(iso_str: Optional[str]) -> Optional[datetime.datetime]:
+    if not iso_str or not isinstance(iso_str, str):
+        return None
+    try:
+        dt = datetime.datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        return dt.astimezone(datetime.timezone.utc)
+    except Exception:
+        return None
+
+
 PAYMENT_PLANS: Dict[str, Dict[str, Any]] = {
     "monthly": {
         "id": "monthly",
         "name": "Gói 1 Tháng",
         "subtitle": "Mở khóa trọn bộ 128 trò chơi & 6 giọng AI trong 30 ngày",
         "amount": 99000,
+        "original_amount": None,
         "price_label": "99.000đ",
         "period_label": "/ tháng",
         "days": 30,
         "badge": "Linh hoạt",
+        "popular": False,
+        "enabled": True,
     },
     "yearly": {
         "id": "yearly",
         "name": "Gói 1 Năm",
         "subtitle": "Tiết kiệm 66% — chỉ ~33.000đ/tháng học trọn năm",
         "amount": 399000,
+        "original_amount": 1188000,
         "price_label": "399.000đ",
         "period_label": "/ năm",
         "days": 365,
         "badge": "Phổ biến nhất",
         "popular": True,
+        "enabled": True,
     },
     "lifetime": {
         "id": "lifetime",
         "name": "Gói Vĩnh Viễn (VIP)",
         "subtitle": "Thanh toán 1 lần — bé học trọn đời + miễn phí mọi bản cập nhật",
         "amount": 999000,
+        "original_amount": 1990000,
         "price_label": "999.000đ",
         "period_label": "trọn đời",
         "days": None,
         "badge": "VIP Trọn Đời",
+        "popular": False,
+        "enabled": True,
     },
 }
 
 
 def get_bank_config() -> Dict[str, str]:
+    zalo = os.environ.get("OWNER_ZALO_PHONE", "0355346135")
     return {
         "bank_bin": os.environ.get("VIETQR_BANK_BIN", "970418"),
         "bank_short": os.environ.get("VIETQR_BANK_SHORT", "BIDV"),
         "bank_name": os.environ.get("VIETQR_BANK_NAME", "BIDV - CN Kinh Bắc"),
         "account_no": os.environ.get("VIETQR_ACCOUNT_NO", "2562236522"),
         "account_name": os.environ.get("VIETQR_ACCOUNT_NAME", "THAN VAN DUNG"),
-        "zalo_phone": os.environ.get("OWNER_ZALO_PHONE", "0355346135"),
-        "zalo_url": f"https://zalo.me/{os.environ.get('OWNER_ZALO_PHONE', '0355346135')}",
+        "zalo_phone": zalo,
+        "zalo_url": f"https://zalo.me/{zalo}",
+        "support_facebook": "",
+        "support_hotline": zalo,
         "static_qr_url": "/images/vietqr-bidv.jpg",
     }
 
 
-def build_vietqr_url(amount: int, code: str) -> str:
-    b = get_bank_config()
+def build_default_site_config() -> Dict[str, Any]:
+    return {
+        "plans": copy.deepcopy(PAYMENT_PLANS),
+        "trial": {
+            "enabled": True,
+            "days": 3,
+            "banner_text": "🎁 Bé đang dùng thử miễn phí {days} ngày trọn bộ 128 trò chơi — nâng cấp để bé học không giới hạn!",
+        },
+        "bank": get_bank_config(),
+        "brand": {
+            "site_title": "Cô Trang Kids",
+            "hero_badge": "🌸 Lớp Học Mầm Non Cô Trang • 2–5 Tuổi • Chuẩn Montessori",
+            "hero_title": "Hãy để bé phát triển toàn diện nhất cùng Cô Trang Kids",
+            "hero_subtitle": "128 trò chơi Toán tư duy, Chữ cái, Tiếng Anh, Vẽ & Lái xe iPad cùng 6 giọng đọc dịu dàng của Cô Trang — học vui không áp lực, nhận Phiếu Bé Ngoan mỗi ngày!",
+            "teacher_name": "Cô Trang",
+            "teacher_title": "Giáo viên mầm non tận tâm • Người sáng lập Cô Trang Kids",
+            "school_name": "Lớp Học Mầm Non Cô Trang Kids",
+            "announcement_bar": "🎉 Tặng ngay 3 ngày dùng thử miễn phí toàn bộ 128 trò chơi cảm ứng & camera cho bé 2–5 tuổi!",
+            "theme_preset": "sky_pastel",
+            "bg_overlay_opacity": 20,
+            "bg_fit": "cover",
+            "show_sky_animation": True,
+        },
+        "certificate": {
+            "cert_title": "PHIẾU BÉ NGOAN",
+            "cert_org": "LỚP HỌC MẦM NON CÔ TRANG KIDS",
+            "cert_signer_name": "Cô Trang",
+            "cert_signer_role": "Giáo viên chủ nhiệm",
+            "cert_default_note": "Con rất ngoan, tập trung và hoàn thành xuất sắc bài học hôm nay!",
+            "flowers_per_cert": 3,
+            "show_child_photo": True,
+        },
+        "points": {
+            "points_per_game": 10,
+            "points_bonus_3flowers": 20,
+            "daily_checkin_points": 5,
+            "allow_parent_custom_bg": True,
+            "allow_parent_avatar_upload": True,
+        },
+    }
+
+
+def build_vietqr_url(amount: int, code: str, bank_cfg: Optional[Dict[str, str]] = None) -> str:
+    b = bank_cfg or get_bank_config()
     params = urllib.parse.urlencode(
         {
             "amount": str(int(amount)),
@@ -200,6 +349,8 @@ class Database:
             if seed_demo is not None
             else os.environ.get("SEED_DEMO_ACCOUNTS", "0") == "1"
         )
+        self._cfg_lock = threading.Lock()
+        self._cfg_cache: Optional[Dict[str, Any]] = None
         self._init_schema()
         self._ensure_admin_account()
         if self.seed_demo:
@@ -348,6 +499,47 @@ class Database:
                         updated_at TEXT NOT NULL
                     );
 
+                    CREATE TABLE IF NOT EXISTS point_ledger (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+                        delta INTEGER NOT NULL,
+                        reason TEXT NOT NULL DEFAULT '',
+                        source TEXT NOT NULL CHECK(source IN ('game', 'bonus3', 'checkin', 'admin')),
+                        ref TEXT,
+                        created_by INTEGER,
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS school_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        title TEXT NOT NULL,
+                        category TEXT NOT NULL DEFAULT 'notice',
+                        event_date TEXT NOT NULL,
+                        event_time TEXT NOT NULL DEFAULT '',
+                        location TEXT NOT NULL DEFAULT '',
+                        summary TEXT NOT NULL DEFAULT '',
+                        content TEXT NOT NULL DEFAULT '',
+                        pinned INTEGER NOT NULL DEFAULT 0,
+                        notify_parents INTEGER NOT NULL DEFAULT 1,
+                        created_by INTEGER,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS event_reads (
+                        event_id INTEGER NOT NULL REFERENCES school_events(id) ON DELETE CASCADE,
+                        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        read_at TEXT NOT NULL,
+                        rsvp_status TEXT CHECK(rsvp_status IN ('going', 'maybe', 'no') OR rsvp_status IS NULL),
+                        PRIMARY KEY(event_id, user_id)
+                    );
+
+                    CREATE TABLE IF NOT EXISTS trial_registry (
+                        normalized_email TEXT PRIMARY KEY,
+                        first_user_id INTEGER,
+                        granted_at TEXT NOT NULL
+                    );
+
                     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
                     CREATE INDEX IF NOT EXISTS idx_children_user ON children(user_id);
                     CREATE INDEX IF NOT EXISTS idx_progress_child ON game_progress(child_id);
@@ -355,6 +547,9 @@ class Database:
                     CREATE INDEX IF NOT EXISTS idx_certs_child ON certificates(child_id, awarded_at DESC);
                     CREATE INDEX IF NOT EXISTS idx_orders_user ON payment_orders(user_id, created_at DESC);
                     CREATE INDEX IF NOT EXISTS idx_orders_status ON payment_orders(status, created_at DESC);
+                    CREATE UNIQUE INDEX IF NOT EXISTS idx_ledger_idempotent ON point_ledger(child_id, source, ref) WHERE ref IS NOT NULL;
+                    CREATE INDEX IF NOT EXISTS idx_ledger_child ON point_ledger(child_id, created_at DESC, id DESC);
+                    CREATE INDEX IF NOT EXISTS idx_events_date ON school_events(event_date DESC, id DESC);
                     """
                 )
                 # Lightweight migration for existing databases missing play_id columns
@@ -428,6 +623,55 @@ class Database:
                     raise
                 finally:
                     conn.execute("PRAGMA foreign_keys = ON")
+
+            # v6 lightweight column migrations (3-day trial, bonus points, order plan_days snapshot)
+            with conn:
+                u_cols_v6 = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+                if "is_trial" not in u_cols_v6:
+                    conn.execute("ALTER TABLE users ADD COLUMN is_trial INTEGER NOT NULL DEFAULT 0")
+                if "trial_used" not in u_cols_v6:
+                    conn.execute("ALTER TABLE users ADD COLUMN trial_used INTEGER NOT NULL DEFAULT 0")
+                if "normalized_email" not in u_cols_v6:
+                    conn.execute("ALTER TABLE users ADD COLUMN normalized_email TEXT")
+                c_cols_v6 = {r["name"] for r in conn.execute("PRAGMA table_info(children)").fetchall()}
+                if "bonus_points" not in c_cols_v6:
+                    conn.execute("ALTER TABLE children ADD COLUMN bonus_points INTEGER NOT NULL DEFAULT 0")
+                po_cols_v6 = {r["name"] for r in conn.execute("PRAGMA table_info(payment_orders)").fetchall()}
+                if "plan_days" not in po_cols_v6:
+                    conn.execute("ALTER TABLE payment_orders ADD COLUMN plan_days INTEGER")
+                # Backfill normalized_email for existing users
+                for urow in conn.execute("SELECT id, email FROM users WHERE normalized_email IS NULL").fetchall():
+                    conn.execute(
+                        "UPDATE users SET normalized_email = ? WHERE id = ?",
+                        (normalize_email_for_trial(urow["email"]), urow["id"]),
+                    )
+                # Seed 1 friendly initial event once so parents see how the Events & Bell system works
+                seeded = conn.execute("SELECT value FROM site_settings WHERE key = 'events_seeded_v6'").fetchone()
+                if not seeded:
+                    ev_count = conn.execute("SELECT COUNT(*) AS c FROM school_events").fetchone()["c"]
+                    if ev_count == 0:
+                        now_iso = utc_now_iso()
+                        upcoming_date = (datetime.date.today() + datetime.timedelta(days=5)).isoformat()
+                        conn.execute(
+                            """INSERT INTO school_events
+                               (title, category, event_date, event_time, location, summary, content, pinned, notify_parents, created_at, updated_at)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)""",
+                            (
+                                "🌸 Chào Mừng Năm Học Mới & Thử Thách Vẽ Tranh Cùng Cô Trang Kids!",
+                                "festival",
+                                upcoming_date,
+                                "08:30 - 11:00",
+                                "Lớp Học Mầm Non Cô Trang Kids & Trực tuyến trên ứng dụng",
+                                "Bé tham gia vẽ tranh & hoàn thành 3 trò chơi mỗi ngày để nhận ngay +50 điểm thưởng và Phiếu Bé Ngoan Xuất Sắc!",
+                                "Thân gửi Quý Phụ Huynh và các bé yêu,\n\nCô Trang trân trọng thông báo tuần lễ khai giảng trực tuyến kết hợp thử thách sáng tạo tại Xưởng Vẽ iPad & Vườn Toán.\n\n• Mỗi bé hoàn thành 3 trò chơi sẽ được cộng thêm điểm thưởng và nhận Phiếu Bé Ngoan có chữ ký Cô Trang.\n• Ba mẹ có thể nhấn nút 'Bé sẽ tham gia' bên dưới để Cô Trang chuẩn bị quà sao ngoan cho các con nhé!",
+                                now_iso,
+                                now_iso,
+                            ),
+                        )
+                    conn.execute(
+                        "INSERT OR REPLACE INTO site_settings (key, value, updated_at) VALUES ('events_seeded_v6', '1', ?)",
+                        (utc_now_iso(),),
+                    )
 
             # Disable legacy seeded demo accounts in production when SEED_DEMO_ACCOUNTS is off
             if not self.seed_demo:
@@ -659,7 +903,33 @@ class Database:
         finally:
             conn.close()
 
-    # ---------- Auth ----------
+    # ---------- Auth & Access State (3-Day Free Trial + Paywall) ----------
+
+    def _media_url_from_conn(self, conn: sqlite3.Connection, slot: str) -> Optional[str]:
+        row = conn.execute("SELECT sha256 FROM site_media WHERE slot = ?", (slot,)).fetchone()
+        if not row:
+            return None
+        return f"/media/{urllib.parse.quote(slot, safe=':')}?v={row['sha256'][:10]}"
+
+    def access_state(self, user_row: Any) -> str:
+        if not user_row:
+            return "suspended"
+        role = user_row["role"] if isinstance(user_row, sqlite3.Row) else user_row.get("role")
+        if role == "admin":
+            return "ok"
+        st = user_row["approval_status"] if isinstance(user_row, sqlite3.Row) else user_row.get("approval_status")
+        if st in ("suspended", "rejected"):
+            return "suspended"
+        if st == "pending":
+            return "pending"
+        exp = user_row["access_expires_at"] if isinstance(user_row, sqlite3.Row) else user_row.get("access_expires_at")
+        if exp:
+            exp_dt = parse_utc_iso(exp)
+            now_dt = datetime.datetime.now(datetime.timezone.utc)
+            if exp_dt is not None and exp_dt <= now_dt:
+                is_trial = bool(user_row["is_trial"] if isinstance(user_row, sqlite3.Row) else user_row.get("is_trial"))
+                return "trial_expired" if is_trial else "access_expired"
+        return "ok"
 
     def register_user(
         self,
@@ -672,6 +942,7 @@ class Database:
         first_child_avatar: Any = "capybara",
         phone: Any = "",
         auto_approve: bool = False,
+        allow_trial: bool = True,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         email_clean = clean_str(email, 120).lower()
         name_clean = clean_str(full_name, 80)
@@ -690,22 +961,78 @@ class Database:
             first_child_avatar = "capybara"
 
         child_name = clean_str(first_child_name, 40) or "Bé Yêu"
-        now = utc_now_iso()
-        status_val = "approved" if auto_approve else "pending"
-        approved_at = now if auto_approve else None
+        norm_email = normalize_email_for_trial(email_clean)
+        now_dt = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+        now = now_dt.isoformat()
+
+        cfg = self.get_site_config()
+        trial_cfg = cfg.get("trial", {})
+        trial_enabled = bool(allow_trial and trial_cfg.get("enabled", True))
+        trial_days = max(0, min(60, int(trial_cfg.get("days", 3) or 0)))
+
         conn = self.connect(immediate=True)
         try:
             conn.execute("BEGIN IMMEDIATE")
+            grant_trial = False
+            access_expires_at: Optional[str] = None
+            is_trial_int = 0
+            trial_used_int = 0
+
+            if auto_approve:
+                status_val = "approved"
+                approved_at = now
+            elif trial_enabled and trial_days > 0:
+                already = conn.execute(
+                    "SELECT 1 FROM trial_registry WHERE normalized_email = ?",
+                    (norm_email,),
+                ).fetchone()
+                if not already:
+                    grant_trial = True
+                    status_val = "approved"
+                    approved_at = now
+                    is_trial_int = 1
+                    trial_used_int = 1
+                    access_expires_at = (now_dt + datetime.timedelta(days=trial_days)).isoformat()
+                else:
+                    status_val = "pending"
+                    approved_at = None
+                    trial_used_int = 1
+            else:
+                status_val = "pending"
+                approved_at = None
+
             cur = conn.execute(
-                """INSERT INTO users (email, full_name, phone, role, approval_status, approved_at, password_hash, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (email_clean, name_clean, phone_clean, role, status_val, approved_at, hash_password(password), now),
+                """INSERT INTO users
+                   (email, full_name, phone, role, approval_status, access_expires_at, approved_at,
+                    is_trial, trial_used, normalized_email, admin_note, password_hash, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    email_clean,
+                    name_clean,
+                    phone_clean,
+                    role,
+                    status_val,
+                    access_expires_at,
+                    approved_at,
+                    is_trial_int,
+                    trial_used_int,
+                    norm_email,
+                    f"Dùng thử miễn phí {trial_days} ngày" if grant_trial else "",
+                    hash_password(password),
+                    now,
+                ),
             )
             user_id = cur.lastrowid
 
+            if grant_trial:
+                conn.execute(
+                    "INSERT OR IGNORE INTO trial_registry (normalized_email, first_user_id, granted_at) VALUES (?, ?, ?)",
+                    (norm_email, user_id, now),
+                )
+
             cid = conn.execute(
-                """INSERT INTO children (user_id, name, age, class_name, avatar, stars, streak_days, last_played_date, created_at)
-                   VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)""",
+                """INSERT INTO children (user_id, name, age, class_name, avatar, stars, bonus_points, streak_days, last_played_date, created_at)
+                   VALUES (?, ?, ?, ?, ?, 0, 0, 1, ?, ?)""",
                 (
                     user_id,
                     child_name,
@@ -721,16 +1048,25 @@ class Database:
                 (cid, ALL_STICKER_IDS[0], now),
             )
             conn.execute("COMMIT")
-            return {
+            user_out = {
                 "id": user_id,
                 "email": email_clean,
                 "full_name": name_clean,
                 "phone": phone_clean,
                 "role": role,
                 "approval_status": status_val,
-                "access_expires_at": None,
+                "access_expires_at": access_expires_at,
+                "is_trial": bool(is_trial_int),
+                "trial_used": bool(trial_used_int),
+                "trial_days": trial_days if grant_trial else 0,
+                "has_user_bg": False,
+                "user_bg_url": None,
+                "has_user_avatar": False,
+                "user_avatar_url": None,
                 "created_at": now,
-            }, None
+            }
+            user_out["access_state"] = self.access_state(user_out)
+            return user_out, None
         except sqlite3.IntegrityError:
             conn.execute("ROLLBACK")
             return None, "Email này đã được đăng ký. Vui lòng đăng nhập hoặc dùng email khác."
@@ -749,22 +1085,26 @@ class Database:
         conn = self.connect()
         try:
             row = conn.execute(
-                """SELECT id, email, full_name, phone, role, approval_status, access_expires_at, password_hash, created_at
+                """SELECT id, email, full_name, phone, role, approval_status, access_expires_at,
+                          is_trial, trial_used, password_hash, created_at
                    FROM users WHERE email = ?""",
                 (email_clean,),
             ).fetchone()
             if not row or not verify_password(password, row["password_hash"]):
                 return None, "invalid", "Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại."
-            if row["role"] != "admin":
-                st = row["approval_status"]
-                if st == "pending":
-                    return None, "pending", "Tài khoản của bạn đang chờ Cô Trang duyệt. Vui lòng chờ quản trị viên kích hoạt nhé!"
-                if st in ("rejected", "suspended"):
-                    return None, "suspended", "Tài khoản này đang tạm khóa. Vui lòng liên hệ Cô Trang Kids để được hỗ trợ."
-                exp = row["access_expires_at"]
-                if exp and exp < utc_now_iso():
-                    exp_date = exp[:10]
-                    return None, "expired", f"Thời hạn học của tài khoản đã hết ({exp_date}). Vui lòng liên hệ Cô Trang Kids để gia hạn!"
+            state = self.access_state(row)
+            if state == "pending":
+                return None, "pending", "Tài khoản của bạn đang chờ Cô Trang duyệt hoặc hoàn tất chuyển khoản VietQR để mở khóa nhé!"
+            if state == "suspended":
+                return None, "suspended", "Tài khoản này đang tạm khóa. Vui lòng liên hệ Zalo Cô Trang Kids để được hỗ trợ."
+            if state == "trial_expired":
+                exp_date = (row["access_expires_at"] or "")[:10]
+                return None, "trial_expired", f"Thời gian dùng thử miễn phí đã kết thúc ({exp_date}). Vui lòng nâng cấp gói học để tiếp tục mở khóa toàn bộ 128 trò chơi!"
+            if state == "access_expired":
+                exp_date = (row["access_expires_at"] or "")[:10]
+                return None, "expired", f"Thời hạn học của tài khoản đã hết ({exp_date}). Vui lòng gia hạn gói học để tiếp tục!"
+            bg_url = self._media_url_from_conn(conn, f"user_bg:{row['id']}")
+            av_url = self._media_url_from_conn(conn, f"user_avatar:{row['id']}")
             return {
                 "id": row["id"],
                 "email": row["email"],
@@ -773,6 +1113,13 @@ class Database:
                 "role": row["role"],
                 "approval_status": row["approval_status"],
                 "access_expires_at": row["access_expires_at"],
+                "is_trial": bool(row["is_trial"]),
+                "trial_used": bool(row["trial_used"]),
+                "access_state": state,
+                "has_user_bg": bool(bg_url),
+                "user_bg_url": bg_url,
+                "has_user_avatar": bool(av_url),
+                "user_avatar_url": av_url,
                 "created_at": row["created_at"],
             }, None, None
         finally:
@@ -802,11 +1149,12 @@ class Database:
         if not raw_token or len(raw_token) > 128:
             return None
         t_hash = hash_token(raw_token)
-        now_iso = utc_now_iso()
+        now_dt = datetime.datetime.now(datetime.timezone.utc)
         conn = self.connect()
         try:
             row = conn.execute(
-                """SELECT u.id, u.email, u.full_name, u.phone, u.role, u.approval_status, u.access_expires_at, u.created_at, s.expires_at
+                """SELECT u.id, u.email, u.full_name, u.phone, u.role, u.approval_status, u.access_expires_at,
+                          u.is_trial, u.trial_used, u.created_at, s.expires_at
                    FROM sessions s
                    JOIN users u ON u.id = s.user_id
                    WHERE s.token_hash = ?""",
@@ -814,17 +1162,16 @@ class Database:
             ).fetchone()
             if not row:
                 return None
-            expired_account = (
-                row["role"] != "admin"
-                and (
-                    row["approval_status"] != "approved"
-                    or (row["access_expires_at"] is not None and row["access_expires_at"] < now_iso)
-                )
-            )
-            if row["expires_at"] < now_iso or expired_account:
+            sess_exp = parse_utc_iso(row["expires_at"])
+            state = self.access_state(row)
+            # Only destroy the session when the session token itself expired or Admin suspended/rejected the account.
+            # For trial_expired / access_expired, keep the session so /api/auth/me & APIs return 403 + checkout_token!
+            if (sess_exp is not None and sess_exp <= now_dt) or state == "suspended":
                 with conn:
                     conn.execute("DELETE FROM sessions WHERE token_hash = ?", (t_hash,))
                 return None
+            bg_url = self._media_url_from_conn(conn, f"user_bg:{row['id']}")
+            av_url = self._media_url_from_conn(conn, f"user_avatar:{row['id']}")
             return {
                 "id": row["id"],
                 "email": row["email"],
@@ -833,20 +1180,26 @@ class Database:
                 "role": row["role"],
                 "approval_status": row["approval_status"],
                 "access_expires_at": row["access_expires_at"],
+                "is_trial": bool(row["is_trial"]),
+                "trial_used": bool(row["trial_used"]),
+                "access_state": state,
+                "has_user_bg": bool(bg_url),
+                "user_bg_url": bg_url,
+                "has_user_avatar": bool(av_url),
+                "user_avatar_url": av_url,
                 "created_at": row["created_at"],
             }
         finally:
             conn.close()
 
-    # ---------- Admin Approval & Access Duration Management ----------
+    # ---------- Admin Approval, Trial, Per-Account Media & Access Duration Management ----------
 
     def admin_list_users(self) -> Dict[str, Any]:
-        now_iso = utc_now_iso()
         conn = self.connect()
         try:
             rows = conn.execute(
                 """SELECT u.id, u.email, u.full_name, u.phone, u.role, u.approval_status,
-                          u.access_expires_at, u.approved_at, u.admin_note, u.created_at,
+                          u.access_expires_at, u.approved_at, u.admin_note, u.is_trial, u.trial_used, u.created_at,
                           (SELECT GROUP_CONCAT(c.name || ' (' || c.age || 't)', ', ') FROM children c WHERE c.user_id = u.id) AS children_summary,
                           (SELECT COUNT(*) FROM children c WHERE c.user_id = u.id) AS children_count
                    FROM users u
@@ -856,25 +1209,47 @@ class Database:
                           ELSE 1 END ASC,
                      u.created_at DESC"""
             ).fetchall()
+            child_rows = conn.execute(
+                "SELECT id, user_id, name, age, class_name, avatar, stars, bonus_points FROM children ORDER BY id ASC"
+            ).fetchall()
+            media_rows = conn.execute(
+                "SELECT slot, sha256 FROM site_media WHERE slot LIKE 'user_%' OR slot LIKE 'child_%'"
+            ).fetchall()
+            media_lookup = {
+                r["slot"]: f"/media/{urllib.parse.quote(r['slot'], safe=':')}?v={r['sha256'][:10]}"
+                for r in media_rows
+            }
+            children_by_user: Dict[int, List[Dict[str, Any]]] = {}
+            for cr in child_rows:
+                cd = dict(cr)
+                cd["avatar_url"] = media_lookup.get(f"child_avatar:{cd['id']}")
+                cd["rank"] = get_rank_info(cd.get("bonus_points", 0))
+                children_by_user.setdefault(cd["user_id"], []).append(cd)
+
             users = []
-            stats = {"pending": 0, "active": 0, "expired": 0, "suspended": 0, "total": 0}
+            stats = {"pending": 0, "trial": 0, "active": 0, "expired": 0, "suspended": 0, "total": 0}
             for r in rows:
                 d = dict(r)
-                is_expired = bool(
-                    d["role"] != "admin"
-                    and d["approval_status"] == "approved"
-                    and d["access_expires_at"]
-                    and d["access_expires_at"] < now_iso
-                )
+                state = self.access_state(r)
+                is_expired = state in ("trial_expired", "access_expired")
+                d["is_trial"] = bool(d.get("is_trial"))
+                d["trial_used"] = bool(d.get("trial_used"))
+                d["access_state"] = state
                 d["is_expired"] = is_expired
+                d["user_bg_url"] = media_lookup.get(f"user_bg:{d['id']}")
+                d["user_avatar_url"] = media_lookup.get(f"user_avatar:{d['id']}")
+                d["children"] = children_by_user.get(d["id"], [])
                 if d["role"] != "admin":
                     stats["total"] += 1
-                    if d["approval_status"] == "pending":
+                    if state == "pending":
                         stats["pending"] += 1
-                    elif d["approval_status"] in ("suspended", "rejected"):
+                    elif state == "suspended":
                         stats["suspended"] += 1
                     elif is_expired:
                         stats["expired"] += 1
+                    elif d["is_trial"]:
+                        stats["trial"] += 1
+                        stats["active"] += 1
                     else:
                         stats["active"] += 1
                 users.append(d)
@@ -892,12 +1267,12 @@ class Database:
         custom_date: Optional[str] = None,
         note: Optional[str] = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-        if action not in ("approve", "extend", "suspend", "reject"):
+        if action not in ("approve", "extend", "grant_trial", "revoke", "suspend", "reject"):
             return None, "Hành động quản trị không hợp lệ."
 
         now_dt = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         now_iso = now_dt.isoformat()
-        plan_days = {"7d": 7, "1m": 30, "3m": 90, "6m": 180, "1y": 365}
+        plan_days = {"3d": 3, "7d": 7, "1m": 30, "3m": 90, "6m": 180, "1y": 365}
 
         conn = self.connect(immediate=True)
         try:
@@ -919,16 +1294,36 @@ class Database:
                     (new_status, note_clean, target_user_id),
                 )
                 conn.execute("DELETE FROM sessions WHERE user_id = ?", (target_user_id,))
+            elif action == "revoke":
+                # Immediately expire access so paywall locks the account without deleting data
+                past_iso = (now_dt - datetime.timedelta(seconds=5)).isoformat()
+                conn.execute(
+                    "UPDATE users SET approval_status = 'approved', access_expires_at = ?, admin_note = ? WHERE id = ?",
+                    (past_iso, note_clean or "Admin thu hồi thời hạn học", target_user_id),
+                )
+            elif action == "grant_trial":
+                cfg_days = int(self.get_site_config().get("trial", {}).get("days", 3) or 3)
+                days_n = max(1, min(60, int(custom_days) if custom_days is not None else cfg_days))
+                new_exp = (now_dt + datetime.timedelta(days=days_n)).isoformat()
+                conn.execute(
+                    """UPDATE users
+                       SET approval_status = 'approved',
+                           is_trial = 1,
+                           trial_used = 1,
+                           access_expires_at = ?,
+                           approved_by = ?,
+                           approved_at = ?,
+                           admin_note = ?
+                       WHERE id = ?""",
+                    (new_exp, admin_id, now_iso, note_clean or f"Admin tặng dùng thử {days_n} ngày", target_user_id),
+                )
             else:
-                # approve or extend
+                # approve or extend (paid access -> clears is_trial)
                 base_dt = now_dt
-                if action == "extend" and target["access_expires_at"] and target["access_expires_at"] > now_iso:
-                    try:
-                        base_dt = datetime.datetime.fromisoformat(target["access_expires_at"])
-                        if base_dt.tzinfo is None:
-                            base_dt = base_dt.replace(tzinfo=datetime.timezone.utc)
-                    except Exception:
-                        base_dt = now_dt
+                if action == "extend" and not target["is_trial"] and target["access_expires_at"]:
+                    parsed_exp = parse_utc_iso(target["access_expires_at"])
+                    if parsed_exp and parsed_exp > now_dt:
+                        base_dt = parsed_exp
 
                 new_exp: Optional[str] = None
                 if plan == "unlimited":
@@ -963,6 +1358,7 @@ class Database:
                 conn.execute(
                     """UPDATE users
                        SET approval_status = 'approved',
+                           is_trial = 0,
                            access_expires_at = ?,
                            approved_by = ?,
                            approved_at = ?,
@@ -972,11 +1368,13 @@ class Database:
                 )
 
             updated = conn.execute(
-                "SELECT id, email, full_name, phone, role, approval_status, access_expires_at, approved_at, admin_note, created_at FROM users WHERE id = ?",
+                "SELECT id, email, full_name, phone, role, approval_status, is_trial, trial_used, access_expires_at, approved_at, admin_note, created_at FROM users WHERE id = ?",
                 (target_user_id,),
             ).fetchone()
             conn.execute("COMMIT")
-            return dict(updated), None
+            out = dict(updated)
+            out["access_state"] = self.access_state(updated)
+            return out, None
         except Exception:
             conn.execute("ROLLBACK")
             raise
@@ -996,6 +1394,10 @@ class Database:
             if target["role"] == "admin":
                 conn.execute("ROLLBACK")
                 return False, "Không thể xóa tài khoản quản trị viên."
+            child_ids = [r["id"] for r in conn.execute("SELECT id FROM children WHERE user_id = ?", (target_user_id,)).fetchall()]
+            conn.execute("DELETE FROM site_media WHERE slot IN (?, ?)", (f"user_bg:{target_user_id}", f"user_avatar:{target_user_id}"))
+            for cid in child_ids:
+                conn.execute("DELETE FROM site_media WHERE slot = ?", (f"child_avatar:{cid}",))
             conn.execute("DELETE FROM users WHERE id = ?", (target_user_id,))
             conn.execute("COMMIT")
             return True, None
@@ -1017,6 +1419,19 @@ class Database:
 
     # ---------- Children ----------
 
+    def _enrich_child_dict(self, conn: sqlite3.Connection, child_dict: Dict[str, Any]) -> Dict[str, Any]:
+        cid = child_dict["id"]
+        child_dict["avatar_url"] = self._media_url_from_conn(conn, f"child_avatar:{cid}")
+        pts = int(child_dict.get("bonus_points") or 0)
+        child_dict["bonus_points"] = pts
+        child_dict["rank"] = get_rank_info(pts)
+        checked = conn.execute(
+            "SELECT 1 FROM point_ledger WHERE child_id = ? AND source = 'checkin' AND ref = ? LIMIT 1",
+            (cid, today_local_str()),
+        ).fetchone()
+        child_dict["checked_in_today"] = bool(checked)
+        return child_dict
+
     def list_children(self, user_id: int) -> List[Dict[str, Any]]:
         conn = self.connect()
         try:
@@ -1030,7 +1445,7 @@ class Database:
                    ORDER BY c.id ASC""",
                 (user_id,),
             ).fetchall()
-            return [dict(r) for r in rows]
+            return [self._enrich_child_dict(conn, dict(r)) for r in rows]
         finally:
             conn.close()
 
@@ -1149,6 +1564,7 @@ class Database:
             if cur.rowcount == 0:
                 conn.execute("ROLLBACK")
                 return False, "Không tìm thấy hồ sơ bé."
+            conn.execute("DELETE FROM site_media WHERE slot = ?", (f"child_avatar:{child_id}",))
             conn.execute("COMMIT")
             return True, None
         except Exception:
@@ -1186,7 +1602,7 @@ class Database:
             ).fetchall()
 
             return {
-                "child": dict(child_row),
+                "child": self._enrich_child_dict(conn, dict(child_row)),
                 "progress": [dict(r) for r in progress_rows],
                 "history": [dict(r) for r in history_rows],
                 "certificates": [dict(r) for r in cert_rows],
@@ -1267,6 +1683,9 @@ class Database:
                     return {
                         "stars_earned": dup["stars_earned"],
                         "total_stars": child["stars"],
+                        "points_earned": 0,
+                        "total_points": int(child["bonus_points"] or 0),
+                        "rank": get_rank_info(child["bonus_points"] or 0),
                         "flowers": dup["flowers"],
                         "streak_days": child["streak_days"],
                         "certificate": dict(dup_cert) if dup_cert else None,
@@ -1379,14 +1798,159 @@ class Database:
                     if len(owned_set) >= target_stickers and len(newly_unlocked) >= 1:
                         break
 
+            # Award idempotent bonus points for finishing the game (+ optional 3-flower mastery bonus)
+            pts_cfg = self.get_site_config().get("points", {})
+            pts_game = max(0, min(500, int(pts_cfg.get("points_per_game", 10) or 0)))
+            pts_bonus3 = max(0, min(500, int(pts_cfg.get("points_bonus_3flowers", 20) or 0)))
+            points_earned = 0
+            if pts_game > 0:
+                cur_p = conn.execute(
+                    """INSERT OR IGNORE INTO point_ledger (child_id, delta, reason, source, ref, created_at)
+                       VALUES (?, ?, ?, 'game', ?, ?)""",
+                    (child_id, pts_game, f"Hoàn thành trò chơi: {title_clean}", play_id_clean, now),
+                )
+                if cur_p.rowcount > 0:
+                    points_earned += pts_game
+            if flowers >= 3 and pts_bonus3 > 0:
+                cur_b = conn.execute(
+                    """INSERT OR IGNORE INTO point_ledger (child_id, delta, reason, source, ref, created_at)
+                       VALUES (?, ?, ?, 'bonus3', ?, ?)""",
+                    (child_id, pts_bonus3, f"Thưởng xuất sắc 3 Hoa Bé Ngoan ({title_clean})", play_id_clean, now),
+                )
+                if cur_b.rowcount > 0:
+                    points_earned += pts_bonus3
+            if points_earned > 0:
+                conn.execute("UPDATE children SET bonus_points = bonus_points + ? WHERE id = ?", (points_earned, child_id))
+            total_points = int(conn.execute("SELECT bonus_points FROM children WHERE id = ?", (child_id,)).fetchone()["bonus_points"] or 0)
+
             conn.execute("COMMIT")
             return {
                 "stars_earned": stars_earned,
                 "total_stars": new_stars,
+                "points_earned": points_earned,
+                "total_points": total_points,
+                "rank": get_rank_info(total_points),
                 "flowers": flowers,
                 "streak_days": new_streak,
                 "certificate": certificate,
                 "newly_unlocked_stickers": newly_unlocked,
+            }, None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    # ---------- Bonus Points & Daily Check-In ----------
+
+    def daily_checkin_child(self, user_id: int, child_id: int) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        pts_cfg = self.get_site_config().get("points", {})
+        daily_pts = max(1, min(200, int(pts_cfg.get("daily_checkin_points", 5) or 5)))
+        today = today_local_str()
+        now = utc_now_iso()
+
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            child = conn.execute("SELECT * FROM children WHERE id = ? AND user_id = ?", (child_id, user_id)).fetchone()
+            if not child:
+                conn.execute("ROLLBACK")
+                return None, "Không tìm thấy hồ sơ bé."
+            cur = conn.execute(
+                """INSERT OR IGNORE INTO point_ledger (child_id, delta, reason, source, ref, created_at)
+                   VALUES (?, ?, ?, 'checkin', ?, ?)""",
+                (child_id, daily_pts, f"Điểm danh chăm ngoan ngày {today}", today, now),
+            )
+            awarded = cur.rowcount > 0
+            if awarded:
+                conn.execute("UPDATE children SET bonus_points = bonus_points + ? WHERE id = ?", (daily_pts, child_id))
+            total_points = int(conn.execute("SELECT bonus_points FROM children WHERE id = ?", (child_id,)).fetchone()["bonus_points"] or 0)
+            conn.execute("COMMIT")
+            return {
+                "awarded": awarded,
+                "already_checked_in": not awarded,
+                "points_earned": daily_pts if awarded else 0,
+                "total_points": total_points,
+                "rank": get_rank_info(total_points),
+            }, None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def get_child_points(self, user_id: int, child_id: int, is_admin: bool = False) -> Optional[Dict[str, Any]]:
+        conn = self.connect()
+        try:
+            if is_admin:
+                child = conn.execute("SELECT * FROM children WHERE id = ?", (child_id,)).fetchone()
+            else:
+                child = conn.execute("SELECT * FROM children WHERE id = ? AND user_id = ?", (child_id, user_id)).fetchone()
+            if not child:
+                return None
+            ledger = conn.execute(
+                """SELECT id, delta, reason, source, created_at
+                   FROM point_ledger WHERE child_id = ?
+                   ORDER BY id DESC LIMIT 30""",
+                (child_id,),
+            ).fetchall()
+            checked = conn.execute(
+                "SELECT 1 FROM point_ledger WHERE child_id = ? AND source = 'checkin' AND ref = ? LIMIT 1",
+                (child_id, today_local_str()),
+            ).fetchone()
+            pts = int(child["bonus_points"] or 0)
+            return {
+                "child_id": child_id,
+                "child_name": child["name"],
+                "bonus_points": pts,
+                "rank": get_rank_info(pts),
+                "ranks": POINT_RANKS,
+                "checked_in_today": bool(checked),
+                "ledger": [dict(r) for r in ledger],
+            }
+        finally:
+            conn.close()
+
+    def admin_adjust_child_points(
+        self, admin_id: int, child_id: int, delta: int, reason: Any
+    ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        try:
+            d_int = int(delta)
+        except Exception:
+            return None, "Số điểm cộng/trừ không hợp lệ."
+        if d_int == 0 or d_int < -1000 or d_int > 1000:
+            return None, "Số điểm điều chỉnh phải từ -1000 đến +1000 (khác 0)."
+        reason_clean = clean_str(reason, 120)
+        if not reason_clean:
+            reason_clean = "Cô Trang thưởng điểm chăm ngoan!" if d_int > 0 else "Điều chỉnh điểm thưởng"
+        now = utc_now_iso()
+
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            child = conn.execute("SELECT id, name, bonus_points FROM children WHERE id = ?", (child_id,)).fetchone()
+            if not child:
+                conn.execute("ROLLBACK")
+                return None, "Không tìm thấy hồ sơ bé."
+            cur_pts = int(child["bonus_points"] or 0)
+            new_pts = max(0, cur_pts + d_int)
+            applied_delta = new_pts - cur_pts
+            if applied_delta == 0:
+                conn.execute("ROLLBACK")
+                return None, "Điểm thưởng của bé đang là 0, không thể trừ thêm."
+            conn.execute("UPDATE children SET bonus_points = ? WHERE id = ?", (new_pts, child_id))
+            conn.execute(
+                """INSERT INTO point_ledger (child_id, delta, reason, source, ref, created_by, created_at)
+                   VALUES (?, ?, ?, 'admin', NULL, ?, ?)""",
+                (child_id, applied_delta, reason_clean, admin_id, now),
+            )
+            conn.execute("COMMIT")
+            return {
+                "child_id": child_id,
+                "child_name": child["name"],
+                "applied_delta": applied_delta,
+                "bonus_points": new_pts,
+                "rank": get_rank_info(new_pts),
             }, None
         except Exception:
             conn.execute("ROLLBACK")
@@ -1576,30 +2140,310 @@ class Database:
         finally:
             conn.close()
 
-    def get_payment_config(self) -> Dict[str, Any]:
-        bank = get_bank_config()
+    # ---------- Live Self-Serve Site Config (Prices, Trial, Bank, Brand, Certificate, Points) ----------
+
+    def get_site_config(self) -> Dict[str, Any]:
+        with self._cfg_lock:
+            if self._cfg_cache is not None:
+                return copy.deepcopy(self._cfg_cache)
+        defaults = build_default_site_config()
+        raw = self.get_setting("site_config", "")
+        stored: Dict[str, Any] = {}
+        if raw:
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    stored = parsed
+            except Exception:
+                stored = {}
+
+        merged = copy.deepcopy(defaults)
+        # Deep merge known top-level sections
+        for section in ("trial", "bank", "brand", "certificate", "points"):
+            if isinstance(stored.get(section), dict):
+                for k, v in stored[section].items():
+                    if k in merged[section]:
+                        merged[section][k] = v
+        if isinstance(stored.get("plans"), dict):
+            for pid in ("monthly", "yearly", "lifetime"):
+                if isinstance(stored["plans"].get(pid), dict):
+                    for k, v in stored["plans"][pid].items():
+                        if k in merged["plans"][pid] and k != "id":
+                            merged["plans"][pid][k] = v
+
+        # Recompute derived labels so UI/VietQR are always authoritative
+        for pid in ("monthly", "yearly", "lifetime"):
+            p = merged["plans"][pid]
+            p["id"] = pid
+            p["amount"] = max(1000, min(100_000_000, int(p.get("amount") or defaults["plans"][pid]["amount"])))
+            p["price_label"] = format_vnd(p["amount"])
+            orig = p.get("original_amount")
+            if orig is not None:
+                try:
+                    orig_i = int(orig)
+                    p["original_amount"] = orig_i if orig_i > p["amount"] else None
+                except Exception:
+                    p["original_amount"] = None
+            p["original_price_label"] = format_vnd(p["original_amount"]) if p.get("original_amount") else None
+            if pid == "lifetime":
+                p["days"] = None
+            else:
+                try:
+                    p["days"] = max(1, min(3650, int(p.get("days") or defaults["plans"][pid]["days"])))
+                except Exception:
+                    p["days"] = defaults["plans"][pid]["days"]
+            p["period_label"] = period_label_for_days(p["days"])
+            p["enabled"] = bool(p.get("enabled", True))
+            p["popular"] = bool(p.get("popular", pid == "yearly"))
+
+        zalo_p = clean_str(merged["bank"].get("zalo_phone", "0355346135"), 15) or "0355346135"
+        merged["bank"]["zalo_phone"] = zalo_p
+        merged["bank"]["zalo_url"] = f"https://zalo.me/{zalo_p}"
+
+        with self._cfg_lock:
+            self._cfg_cache = copy.deepcopy(merged)
+        return merged
+
+    def save_site_config(self, patch: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        if not isinstance(patch, dict):
+            return None, "Dữ liệu cấu hình không hợp lệ."
+        current = self.get_site_config()
+
+        if isinstance(patch.get("plans"), dict):
+            for pid in ("monthly", "yearly", "lifetime"):
+                if pid not in patch["plans"] or not isinstance(patch["plans"][pid], dict):
+                    continue
+                src = patch["plans"][pid]
+                dst = current["plans"][pid]
+                if "name" in src:
+                    nm = clean_str(src["name"], 60)
+                    if not nm:
+                        return None, f"Tên gói ({pid}) không được để trống."
+                    dst["name"] = nm
+                if "subtitle" in src:
+                    dst["subtitle"] = clean_str(src["subtitle"], 160)
+                if "badge" in src:
+                    dst["badge"] = clean_str(src["badge"], 40)
+                if "amount" in src:
+                    try:
+                        amt = int(src["amount"])
+                    except Exception:
+                        return None, f"Giá tiền của gói {dst['name']} không hợp lệ."
+                    if amt < 1000 or amt > 100_000_000:
+                        return None, f"Giá tiền của gói {dst['name']} phải từ 1.000đ đến 100.000.000đ."
+                    dst["amount"] = amt
+                if "original_amount" in src:
+                    raw_orig = src["original_amount"]
+                    if raw_orig in (None, "", 0, "0"):
+                        dst["original_amount"] = None
+                    else:
+                        try:
+                            o_amt = int(raw_orig)
+                        except Exception:
+                            return None, f"Giá gốc gạch ngang của gói {dst['name']} không hợp lệ."
+                        if o_amt <= dst["amount"] or o_amt > 200_000_000:
+                            dst["original_amount"] = None
+                        else:
+                            dst["original_amount"] = o_amt
+                if "days" in src and pid != "lifetime":
+                    try:
+                        d_int = int(src["days"])
+                    except Exception:
+                        return None, f"Số ngày của gói {dst['name']} không hợp lệ."
+                    if d_int < 1 or d_int > 3650:
+                        return None, f"Số ngày của gói {dst['name']} phải từ 1 đến 3650."
+                    dst["days"] = d_int
+                if "enabled" in src:
+                    dst["enabled"] = bool(src["enabled"])
+                if "popular" in src:
+                    dst["popular"] = bool(src["popular"])
+            if not any(current["plans"][p]["enabled"] for p in ("monthly", "yearly", "lifetime")):
+                return None, "Cần bật ít nhất 1 gói học để phụ huynh có thể nâng cấp."
+
+        if isinstance(patch.get("trial"), dict):
+            t_in = patch["trial"]
+            if "enabled" in t_in:
+                current["trial"]["enabled"] = bool(t_in["enabled"])
+            if "days" in t_in:
+                try:
+                    td = int(t_in["days"])
+                except Exception:
+                    return None, "Số ngày dùng thử không hợp lệ."
+                if td < 0 or td > 60:
+                    return None, "Số ngày dùng thử phải từ 0 đến 60 ngày."
+                current["trial"]["days"] = td
+            if "banner_text" in t_in:
+                current["trial"]["banner_text"] = clean_str(t_in["banner_text"], 200) or current["trial"]["banner_text"]
+
+        if isinstance(patch.get("bank"), dict):
+            b_in = patch["bank"]
+            if "bank_bin" in b_in:
+                bb = clean_str(b_in["bank_bin"], 10)
+                if not re.fullmatch(r"\d{6}", bb):
+                    return None, "Mã BIN ngân hàng VietQR phải gồm đúng 6 chữ số (VD: BIDV là 970418)."
+                current["bank"]["bank_bin"] = bb
+            if "bank_short" in b_in:
+                current["bank"]["bank_short"] = clean_str(b_in["bank_short"], 24) or current["bank"]["bank_short"]
+            if "bank_name" in b_in:
+                current["bank"]["bank_name"] = clean_str(b_in["bank_name"], 80) or current["bank"]["bank_name"]
+            if "account_no" in b_in:
+                acc = clean_str(b_in["account_no"], 24)
+                if not re.fullmatch(r"[A-Za-z0-9]{6,20}", acc):
+                    return None, "Số tài khoản ngân hàng phải từ 6 đến 20 ký tự."
+                current["bank"]["account_no"] = acc
+            if "account_name" in b_in:
+                an = clean_str(b_in["account_name"], 80).upper()
+                if len(an) < 2:
+                    return None, "Tên chủ tài khoản không hợp lệ."
+                current["bank"]["account_name"] = an
+            if "zalo_phone" in b_in:
+                zp = re.sub(r"\D+", "", str(b_in["zalo_phone"] or ""))
+                if not re.fullmatch(r"0\d{8,10}", zp):
+                    return None, "Số Zalo phải bắt đầu bằng số 0 và gồm 9–11 chữ số."
+                current["bank"]["zalo_phone"] = zp
+                current["bank"]["zalo_url"] = f"https://zalo.me/{zp}"
+            if "support_hotline" in b_in:
+                current["bank"]["support_hotline"] = clean_str(b_in["support_hotline"], 30)
+            if "support_facebook" in b_in:
+                fb = clean_str(b_in["support_facebook"], 180)
+                if fb and not (fb.startswith("https://") or fb.startswith("http://")):
+                    return None, "Link Facebook phải bắt đầu bằng https://"
+                current["bank"]["support_facebook"] = fb
+
+        if isinstance(patch.get("brand"), dict):
+            br_in = patch["brand"]
+            str_limits = {
+                "site_title": 50,
+                "hero_badge": 100,
+                "hero_title": 140,
+                "hero_subtitle": 320,
+                "teacher_name": 60,
+                "teacher_title": 120,
+                "school_name": 100,
+                "announcement_bar": 220,
+            }
+            for k, mx in str_limits.items():
+                if k in br_in:
+                    val = clean_str(br_in[k], mx)
+                    if k in ("site_title", "hero_title", "teacher_name") and not val:
+                        return None, f"Trường {k} không được để trống."
+                    current["brand"][k] = val
+            if "theme_preset" in br_in:
+                tp = clean_str(br_in["theme_preset"], 32)
+                if tp not in VALID_THEME_PRESETS:
+                    return None, "Bảng màu giao diện không hợp lệ."
+                current["brand"]["theme_preset"] = tp
+            if "bg_overlay_opacity" in br_in:
+                try:
+                    op = int(br_in["bg_overlay_opacity"])
+                except Exception:
+                    return None, "Độ mờ lớp phủ ảnh nền không hợp lệ."
+                current["brand"]["bg_overlay_opacity"] = max(0, min(85, op))
+            if "bg_fit" in br_in:
+                bf = clean_str(br_in["bg_fit"], 16)
+                if bf not in ("cover", "contain"):
+                    return None, "Kiểu hiển thị ảnh nền phải là 'cover' hoặc 'contain'."
+                current["brand"]["bg_fit"] = bf
+            if "show_sky_animation" in br_in:
+                current["brand"]["show_sky_animation"] = bool(br_in["show_sky_animation"])
+
+        if isinstance(patch.get("certificate"), dict):
+            c_in = patch["certificate"]
+            c_limits = {
+                "cert_title": 60,
+                "cert_org": 90,
+                "cert_signer_name": 60,
+                "cert_signer_role": 80,
+                "cert_default_note": 240,
+            }
+            for k, mx in c_limits.items():
+                if k in c_in:
+                    val = clean_str(c_in[k], mx)
+                    if val or k == "cert_default_note":
+                        current["certificate"][k] = val
+            if "flowers_per_cert" in c_in:
+                try:
+                    fl = int(c_in["flowers_per_cert"])
+                except Exception:
+                    fl = 3
+                current["certificate"]["flowers_per_cert"] = max(1, min(5, fl))
+            if "show_child_photo" in c_in:
+                current["certificate"]["show_child_photo"] = bool(c_in["show_child_photo"])
+
+        if isinstance(patch.get("points"), dict):
+            p_in = patch["points"]
+            for k, lo, hi in [
+                ("points_per_game", 0, 200),
+                ("points_bonus_3flowers", 0, 500),
+                ("daily_checkin_points", 0, 200),
+            ]:
+                if k in p_in:
+                    try:
+                        current["points"][k] = max(lo, min(hi, int(p_in[k])))
+                    except Exception:
+                        return None, f"Giá trị điểm {k} không hợp lệ."
+            if "allow_parent_custom_bg" in p_in:
+                current["points"]["allow_parent_custom_bg"] = bool(p_in["allow_parent_custom_bg"])
+            if "allow_parent_avatar_upload" in p_in:
+                current["points"]["allow_parent_avatar_upload"] = bool(p_in["allow_parent_avatar_upload"])
+
+        self.set_setting("site_config", json.dumps(current, ensure_ascii=False))
+        with self._cfg_lock:
+            self._cfg_cache = None
+        return self.get_site_config(), None
+
+    def get_public_site_config(self) -> Dict[str, Any]:
+        cfg = self.get_site_config()
         media_map = self.list_site_media()
+        bank = copy.deepcopy(cfg["bank"])
         if "payment_qr" in media_map:
             bank["static_qr_url"] = media_map["payment_qr"]
+        enabled_plans = [cfg["plans"][k] for k in ("monthly", "yearly", "lifetime") if cfg["plans"][k].get("enabled", True)]
+        if not enabled_plans:
+            enabled_plans = [cfg["plans"]["monthly"]]
         return {
-            "plans": list(PAYMENT_PLANS.values()),
+            "plans": enabled_plans,
+            "all_plans": cfg["plans"],
+            "trial": cfg["trial"],
             "bank": bank,
+            "brand": cfg["brand"],
+            "certificate": cfg["certificate"],
+            "points": cfg["points"],
+            "ranks": POINT_RANKS,
             "payment_mode": self.get_payment_mode(),
             "webhook_configured": bool(os.environ.get("PAYMENT_WEBHOOK_SECRET", "").strip()),
         }
 
+    def get_payment_config(self) -> Dict[str, Any]:
+        pub = self.get_public_site_config()
+        return {
+            "plans": pub["plans"],
+            "all_plans": pub["all_plans"],
+            "trial": pub["trial"],
+            "bank": pub["bank"],
+            "payment_mode": pub["payment_mode"],
+            "webhook_configured": pub["webhook_configured"],
+        }
+
     def _enrich_order_dict(self, row_dict: Dict[str, Any]) -> Dict[str, Any]:
-        plan_meta = PAYMENT_PLANS.get(row_dict.get("plan", "monthly"), PAYMENT_PLANS["monthly"])
+        cfg = self.get_site_config()
+        plan_key = row_dict.get("plan", "monthly")
+        plan_meta = cfg["plans"].get(plan_key, cfg["plans"]["monthly"])
         out = dict(row_dict)
         out["plan_name"] = plan_meta["name"]
-        out["price_label"] = plan_meta["price_label"]
-        out["vietqr_url"] = build_vietqr_url(out["amount"], out["code"])
+        out["price_label"] = format_vnd(out.get("amount", plan_meta["amount"]))
+        out["vietqr_url"] = build_vietqr_url(out["amount"], out["code"], cfg["bank"])
         return out
 
     def create_payment_order(self, user_id: int, plan_key: str) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-        if plan_key not in PAYMENT_PLANS:
+        cfg = self.get_site_config()
+        if plan_key not in cfg["plans"]:
             return None, "Gói học không hợp lệ (chọn 1 tháng, 1 năm hoặc vĩnh viễn)."
-        plan_meta = PAYMENT_PLANS[plan_key]
+        plan_meta = cfg["plans"][plan_key]
+        if not plan_meta.get("enabled", True):
+            return None, "Gói học này hiện đang tạm ngưng. Vui lòng chọn gói khác."
+        live_amount = int(plan_meta["amount"])
+        live_days = plan_meta["days"]
         now = utc_now_iso()
         conn = self.connect(immediate=True)
         try:
@@ -1611,14 +2455,14 @@ class Database:
             if u["approval_status"] in ("suspended", "rejected"):
                 conn.execute("ROLLBACK")
                 return None, "Tài khoản đang bị tạm khóa. Vui lòng liên hệ Zalo Cô Trang Kids."
-            # Reuse existing open pending/reported order for the exact same plan if recent (<24h)
+            # Reuse existing open reported order or pending order with matching live price/days
             existing = conn.execute(
                 """SELECT * FROM payment_orders
                    WHERE user_id = ? AND plan = ? AND status IN ('pending', 'reported')
                    ORDER BY id DESC LIMIT 1""",
                 (user_id, plan_key),
             ).fetchone()
-            if existing:
+            if existing and (existing["status"] == "reported" or int(existing["amount"]) == live_amount):
                 conn.execute("COMMIT")
                 return self._enrich_order_dict(dict(existing)), None
 
@@ -1634,9 +2478,9 @@ class Database:
                 return None, "Không thể tạo mã đơn hàng lúc này. Vui lòng thử lại."
 
             cur = conn.execute(
-                """INSERT INTO payment_orders (user_id, plan, amount, code, status, created_at)
-                   VALUES (?, ?, ?, ?, 'pending', ?)""",
-                (user_id, plan_key, plan_meta["amount"], code, now),
+                """INSERT INTO payment_orders (user_id, plan, amount, plan_days, code, status, created_at)
+                   VALUES (?, ?, ?, ?, ?, 'pending', ?)""",
+                (user_id, plan_key, live_amount, live_days, code, now),
             )
             row = conn.execute("SELECT * FROM payment_orders WHERE id = ?", (cur.lastrowid,)).fetchone()
             conn.execute("COMMIT")
@@ -1702,6 +2546,7 @@ class Database:
                     conn.execute(
                         """UPDATE users
                            SET approval_status = 'approved',
+                               is_trial = 0,
                                access_expires_at = ?,
                                admin_note = 'Tự mở tạm 24h chờ đối soát VietQR'
                            WHERE id = ?""",
@@ -1726,42 +2571,57 @@ class Database:
         finally:
             conn.close()
 
-    def _grant_plan_in_tx(self, conn: sqlite3.Connection, user_id: int, plan_key: str, admin_id: Optional[int], note: str) -> None:
-        plan_meta = PAYMENT_PLANS[plan_key]
+    def _grant_plan_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        user_id: int,
+        plan_key: str,
+        admin_id: Optional[int],
+        note: str,
+        plan_days_snapshot: Optional[int] = None,
+    ) -> None:
+        cfg = self.get_site_config()
+        plan_meta = cfg["plans"].get(plan_key, cfg["plans"]["monthly"])
+        # Lifetime is always None; otherwise prefer the snapshotted order plan_days if present
+        if plan_key == "lifetime":
+            days_to_grant: Optional[int] = None
+        else:
+            days_to_grant = int(plan_days_snapshot) if plan_days_snapshot is not None else int(plan_meta["days"] or 30)
+
         now_dt = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         now_iso = now_dt.isoformat()
-        u = conn.execute("SELECT id, role, approval_status, access_expires_at FROM users WHERE id = ?", (user_id,)).fetchone()
+        u = conn.execute(
+            "SELECT id, role, approval_status, is_trial, access_expires_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
         if not u or u["role"] == "admin":
             return
-        if plan_meta["days"] is None:
+        if days_to_grant is None:
             new_exp = None
         else:
             base_dt = now_dt
-            if u["approval_status"] == "approved" and u["access_expires_at"] is None:
-                # Already lifetime — keep lifetime!
+            if u["approval_status"] == "approved" and not u["is_trial"] and u["access_expires_at"] is None:
+                # Already paid lifetime — keep lifetime!
                 new_exp = None
             else:
-                if u["approval_status"] == "approved" and u["access_expires_at"] and u["access_expires_at"] > now_iso:
-                    # Only ignore temporary 24h preview expiry; preserve every remaining second of real paid access!
-                    is_temp_preview = bool(
-                        conn.execute(
-                            "SELECT 1 FROM payment_orders WHERE user_id = ? AND grant_until = ? LIMIT 1",
-                            (user_id, u["access_expires_at"]),
-                        ).fetchone()
-                    )
-                    if not is_temp_preview:
-                        try:
-                            parsed = datetime.datetime.fromisoformat(u["access_expires_at"])
-                            if parsed.tzinfo is None:
-                                parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+                # Preserve remaining real paid access, but NEVER carry over free trial or 24h temp preview!
+                if u["approval_status"] == "approved" and not u["is_trial"] and u["access_expires_at"]:
+                    parsed = parse_utc_iso(u["access_expires_at"])
+                    if parsed and parsed > now_dt:
+                        is_temp_preview = bool(
+                            conn.execute(
+                                "SELECT 1 FROM payment_orders WHERE user_id = ? AND grant_until = ? LIMIT 1",
+                                (user_id, u["access_expires_at"]),
+                            ).fetchone()
+                        )
+                        if not is_temp_preview:
                             base_dt = parsed
-                        except Exception:
-                            base_dt = now_dt
-                new_exp = (base_dt + datetime.timedelta(days=int(plan_meta["days"]))).isoformat()
+                new_exp = (base_dt + datetime.timedelta(days=int(days_to_grant))).isoformat()
 
         conn.execute(
             """UPDATE users
                SET approval_status = 'approved',
+                   is_trial = 0,
                    access_expires_at = ?,
                    approved_by = COALESCE(?, approved_by),
                    approved_at = ?,
@@ -1806,6 +2666,7 @@ class Database:
         if action not in ("approve", "reject"):
             return None, "Hành động xử lý đơn không hợp lệ."
         now_iso = utc_now_iso()
+        cfg = self.get_site_config()
         conn = self.connect(immediate=True)
         try:
             conn.execute("BEGIN IMMEDIATE")
@@ -1818,6 +2679,7 @@ class Database:
                 return None, "Đơn thanh toán này đã được xác nhận trước đó."
 
             note_clean = clean_str(note, 200) if note is not None else order["admin_note"]
+            plan_name = cfg["plans"].get(order["plan"], {}).get("name", order["plan"])
             if action == "approve":
                 conn.execute(
                     """UPDATE payment_orders
@@ -1830,7 +2692,8 @@ class Database:
                     order["user_id"],
                     order["plan"],
                     admin_id,
-                    f"Đã thanh toán {PAYMENT_PLANS[order['plan']]['name']} ({order['code']})",
+                    f"Đã thanh toán {plan_name} ({order['code']})",
+                    plan_days_snapshot=order["plan_days"],
                 )
             else:
                 conn.execute(
@@ -1839,7 +2702,6 @@ class Database:
                        WHERE id = ?""",
                     (admin_id, note_clean or "Không tìm thấy giao dịch chuyển khoản", order_id),
                 )
-                # Revoke ONLY if user's current entitlement is still that exact temporary 24h preview (never revoke separate paid access!)
                 if order["grant_until"] is not None:
                     cur_u = conn.execute(
                         "SELECT access_expires_at, role FROM users WHERE id = ?",
@@ -1875,6 +2737,7 @@ class Database:
             return None, "no_order_code"
         code = m.group(0).upper()
         now_iso = utc_now_iso()
+        cfg = self.get_site_config()
 
         conn = self.connect(immediate=True)
         try:
@@ -1895,15 +2758,15 @@ class Database:
                 conn.execute("ROLLBACK")
                 return None, "insufficient_amount"
 
-            # Never allow a webhook to unban an account explicitly suspended/rejected by Admin!
             owner_row = conn.execute("SELECT approval_status FROM users WHERE id = ?", (order["user_id"],)).fetchone()
             if not owner_row or owner_row["approval_status"] in ("suspended", "rejected"):
                 conn.execute("ROLLBACK")
                 return None, "user_suspended"
 
+            plan_name = cfg["plans"].get(order["plan"], {}).get("name", order["plan"])
             conn.execute(
                 """UPDATE payment_orders
-                   SET status = 'paid', paid_at = ?, provider_txn_id = ?, admin_note = 'Tự động khớp Webhook VietQR BIDV'
+                   SET status = 'paid', paid_at = ?, provider_txn_id = ?, admin_note = 'Tự động khớp Webhook VietQR'
                    WHERE id = ?""",
                 (now_iso, txn_clean, order["id"]),
             )
@@ -1912,7 +2775,8 @@ class Database:
                 order["user_id"],
                 order["plan"],
                 None,
-                f"Tự động kích hoạt {PAYMENT_PLANS[order['plan']]['name']} ({code})",
+                f"Tự động kích hoạt {plan_name} ({code})",
+                plan_days_snapshot=order["plan_days"],
             )
             updated = conn.execute("SELECT * FROM payment_orders WHERE id = ?", (order["id"],)).fetchone()
             conn.execute("COMMIT")
@@ -1923,20 +2787,95 @@ class Database:
         finally:
             conn.close()
 
-    # ---------- Admin Custom Media Upload CMS (site_bg, cert_bg, payment_qr, world_card:<id>) ----------
+    # ---------- Media Upload CMS (Public Slots + Scoped Per-Account Backgrounds & Photo Avatars) ----------
 
-    def is_valid_media_slot(self, slot: str) -> bool:
-        if slot in ("site_bg", "cert_bg", "payment_qr"):
-            return True
+    def parse_media_slot(self, slot: str) -> Optional[Tuple[str, str, Optional[int]]]:
+        """Returns (scope, kind, target_id) or None if invalid.
+        scope: 'public' or 'scoped'."""
+        if not isinstance(slot, str) or not slot or len(slot) > 80:
+            return None
+        if slot in ("site_bg", "cover_bg", "cover_hero_1", "cover_hero_2", "teacher_avatar", "cert_bg", "payment_qr"):
+            return ("public", slot, None)
         if slot.startswith("world_card:"):
             tid = slot.split(":", 1)[1]
-            return tid in VALID_GAMES_BY_TOPIC
+            if tid in VALID_GAMES_BY_TOPIC:
+                return ("public", "world_card", None)
+            return None
+        m_ev = re.fullmatch(r"event_img:(\d{1,12})", slot)
+        if m_ev:
+            eid = int(m_ev.group(1))
+            if 1 <= eid <= MAX_SQLITE_INT:
+                return ("public", "event_img", eid)
+            return None
+        m_u = re.fullmatch(r"(user_bg|user_avatar):(\d{1,12})", slot)
+        if m_u:
+            uid = int(m_u.group(2))
+            if 1 <= uid <= MAX_SQLITE_INT:
+                return ("scoped", m_u.group(1), uid)
+            return None
+        m_c = re.fullmatch(r"child_avatar:(\d{1,12})", slot)
+        if m_c:
+            cid = int(m_c.group(1))
+            if 1 <= cid <= MAX_SQLITE_INT:
+                return ("scoped", "child_avatar", cid)
+            return None
+        return None
+
+    def is_valid_media_slot(self, slot: str) -> bool:
+        return self.parse_media_slot(slot) is not None
+
+    def can_access_media_slot(self, slot: str, user: Optional[Dict[str, Any]]) -> bool:
+        parsed = self.parse_media_slot(slot)
+        if not parsed:
+            return False
+        scope, kind, target_id = parsed
+        if scope == "public":
+            return True
+        if not user:
+            return False
+        if user.get("role") == "admin":
+            return True
+        if kind in ("user_bg", "user_avatar"):
+            return user.get("id") == target_id
+        if kind == "child_avatar":
+            conn = self.connect()
+            try:
+                row = conn.execute("SELECT user_id FROM children WHERE id = ?", (target_id,)).fetchone()
+                return bool(row and row["user_id"] == user.get("id"))
+            finally:
+                conn.close()
         return False
 
-    def list_site_media(self) -> Dict[str, str]:
+    def verify_scoped_target_exists(self, slot: str) -> bool:
+        parsed = self.parse_media_slot(slot)
+        if not parsed:
+            return False
+        scope, kind, target_id = parsed
+        if scope == "public":
+            if kind == "event_img":
+                conn = self.connect()
+                try:
+                    return bool(conn.execute("SELECT 1 FROM school_events WHERE id = ?", (target_id,)).fetchone())
+                finally:
+                    conn.close()
+            return True
         conn = self.connect()
         try:
-            rows = conn.execute("SELECT slot, sha256 FROM site_media").fetchall()
+            if kind in ("user_bg", "user_avatar"):
+                return bool(conn.execute("SELECT 1 FROM users WHERE id = ?", (target_id,)).fetchone())
+            if kind == "child_avatar":
+                return bool(conn.execute("SELECT 1 FROM children WHERE id = ?", (target_id,)).fetchone())
+            return False
+        finally:
+            conn.close()
+
+    def list_site_media(self) -> Dict[str, str]:
+        """Lists ONLY public site media slots (excludes private per-account/child scoped media)."""
+        conn = self.connect()
+        try:
+            rows = conn.execute(
+                "SELECT slot, sha256 FROM site_media WHERE slot NOT LIKE 'user_%' AND slot NOT LIKE 'child_%'"
+            ).fetchall()
             return {
                 r["slot"]: f"/media/{urllib.parse.quote(r['slot'], safe=':')}?v={r['sha256'][:10]}"
                 for r in rows
@@ -1957,9 +2896,11 @@ class Database:
         finally:
             conn.close()
 
-    def put_site_media(self, slot: str, mime: str, data_bytes: bytes, admin_id: int) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    def put_site_media(self, slot: str, mime: str, data_bytes: bytes, actor_id: int) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         if not self.is_valid_media_slot(slot):
             return None, "Vị trí ảnh không hợp lệ."
+        if not self.verify_scoped_target_exists(slot):
+            return None, "Đối tượng gắn ảnh không tồn tại."
         if mime not in ("image/png", "image/jpeg", "image/webp"):
             return None, "Chỉ hỗ trợ định dạng ảnh PNG, JPG hoặc WebP."
         if not data_bytes or len(data_bytes) > 1_600_000:
@@ -1979,7 +2920,7 @@ class Database:
                      size = excluded.size,
                      updated_by = excluded.updated_by,
                      updated_at = excluded.updated_at""",
-                (slot, mime, sqlite3.Binary(data_bytes), digest, len(data_bytes), admin_id, now_iso),
+                (slot, mime, sqlite3.Binary(data_bytes), digest, len(data_bytes), actor_id, now_iso),
             )
             conn.execute("COMMIT")
             return {
@@ -2002,5 +2943,223 @@ class Database:
             with conn:
                 conn.execute("DELETE FROM site_media WHERE slot = ?", (slot,))
             return True
+        finally:
+            conn.close()
+
+    # ---------- School Events Calendar & Parent Notifications ----------
+
+    def _enrich_events(self, conn: sqlite3.Connection, rows: List[sqlite3.Row], user_id: Optional[int] = None) -> List[Dict[str, Any]]:
+        if not rows:
+            return []
+        ev_media = {
+            r["slot"]: f"/media/{urllib.parse.quote(r['slot'], safe=':')}?v={r['sha256'][:10]}"
+            for r in conn.execute("SELECT slot, sha256 FROM site_media WHERE slot LIKE 'event_img:%'").fetchall()
+        }
+        reads_map: Dict[int, Dict[str, Any]] = {}
+        if user_id is not None:
+            for rr in conn.execute(
+                "SELECT event_id, read_at, rsvp_status FROM event_reads WHERE user_id = ?",
+                (user_id,),
+            ).fetchall():
+                reads_map[rr["event_id"]] = {"read_at": rr["read_at"], "rsvp_status": rr["rsvp_status"]}
+
+        stats_rows = conn.execute(
+            """SELECT event_id,
+                      COUNT(*) AS read_count,
+                      SUM(CASE WHEN rsvp_status = 'going' THEN 1 ELSE 0 END) AS going_count,
+                      SUM(CASE WHEN rsvp_status = 'maybe' THEN 1 ELSE 0 END) AS maybe_count
+               FROM event_reads GROUP BY event_id"""
+        ).fetchall()
+        stats_map = {
+            sr["event_id"]: {
+                "read_count": int(sr["read_count"] or 0),
+                "going_count": int(sr["going_count"] or 0),
+                "maybe_count": int(sr["maybe_count"] or 0),
+            }
+            for sr in stats_rows
+        }
+
+        today_str = today_local_str()
+        out = []
+        for r in rows:
+            d = dict(r)
+            eid = d["id"]
+            d["pinned"] = bool(d["pinned"])
+            d["notify_parents"] = bool(d["notify_parents"])
+            d["image_url"] = ev_media.get(f"event_img:{eid}")
+            d["is_upcoming"] = bool((d["event_date"] or "") >= today_str)
+            st = stats_map.get(eid, {"read_count": 0, "going_count": 0, "maybe_count": 0})
+            d.update(st)
+            if user_id is not None:
+                uinfo = reads_map.get(eid)
+                d["is_read"] = bool(uinfo)
+                d["rsvp_status"] = uinfo["rsvp_status"] if uinfo else None
+            out.append(d)
+        return out
+
+    def list_events_for_user(self, user_id: int) -> Dict[str, Any]:
+        conn = self.connect()
+        try:
+            rows = conn.execute(
+                """SELECT * FROM school_events
+                   ORDER BY pinned DESC, event_date DESC, id DESC
+                   LIMIT 100"""
+            ).fetchall()
+            events = self._enrich_events(conn, rows, user_id=user_id)
+            unread_count = sum(1 for e in events if e["notify_parents"] and not e["is_read"])
+            pinned = next((e for e in events if e["pinned"]), None)
+            return {
+                "events": events,
+                "unread_count": unread_count,
+                "pinned_event": pinned,
+            }
+        finally:
+            conn.close()
+
+    def mark_event_read(self, user_id: int, event_id: int) -> bool:
+        now = utc_now_iso()
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            exists = conn.execute("SELECT 1 FROM school_events WHERE id = ?", (event_id,)).fetchone()
+            if not exists:
+                conn.execute("ROLLBACK")
+                return False
+            conn.execute(
+                """INSERT INTO event_reads (event_id, user_id, read_at, rsvp_status)
+                   VALUES (?, ?, ?, NULL)
+                   ON CONFLICT(event_id, user_id) DO NOTHING""",
+                (event_id, user_id, now),
+            )
+            conn.execute("COMMIT")
+            return True
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def mark_all_events_read(self, user_id: int) -> int:
+        now = utc_now_iso()
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.execute(
+                """INSERT OR IGNORE INTO event_reads (event_id, user_id, read_at, rsvp_status)
+                   SELECT id, ?, ?, NULL FROM school_events""",
+                (user_id, now),
+            )
+            conn.execute("COMMIT")
+            return cur.rowcount
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def set_event_rsvp(self, user_id: int, event_id: int, rsvp_status: str) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        if rsvp_status not in ("going", "maybe", "no"):
+            return None, "Trạng thái xác nhận tham gia không hợp lệ."
+        now = utc_now_iso()
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            ev = conn.execute("SELECT * FROM school_events WHERE id = ?", (event_id,)).fetchone()
+            if not ev:
+                conn.execute("ROLLBACK")
+                return None, "Không tìm thấy sự kiện."
+            conn.execute(
+                """INSERT INTO event_reads (event_id, user_id, read_at, rsvp_status)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(event_id, user_id) DO UPDATE SET rsvp_status = excluded.rsvp_status""",
+                (event_id, user_id, now, rsvp_status),
+            )
+            enriched = self._enrich_events(conn, [ev], user_id=user_id)[0]
+            conn.execute("COMMIT")
+            return enriched, None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def admin_list_events(self) -> List[Dict[str, Any]]:
+        conn = self.connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM school_events ORDER BY pinned DESC, event_date DESC, id DESC LIMIT 200"
+            ).fetchall()
+            return self._enrich_events(conn, rows, user_id=None)
+        finally:
+            conn.close()
+
+    def admin_save_event(
+        self, admin_id: int, event_id: Optional[int], payload: Dict[str, Any]
+    ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        title = clean_str(payload.get("title"), 120)
+        if len(title) < 2:
+            return None, "Tiêu đề sự kiện cần ít nhất 2 ký tự."
+        category = clean_str(payload.get("category") or "notice", 24)
+        if category not in VALID_EVENT_CATEGORIES:
+            category = "notice"
+        event_date = clean_str(payload.get("event_date"), 20)[:10]
+        try:
+            datetime.date.fromisoformat(event_date)
+        except Exception:
+            return None, "Ngày sự kiện không hợp lệ (định dạng YYYY-MM-DD)."
+        event_time = clean_str(payload.get("event_time", ""), 40)
+        location = clean_str(payload.get("location", ""), 140)
+        summary = clean_str(payload.get("summary", ""), 240)
+        content = clean_str(payload.get("content", ""), 2500)
+        pinned = 1 if payload.get("pinned") else 0
+        notify = 1 if payload.get("notify_parents", True) else 0
+        now = utc_now_iso()
+
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            if event_id is None:
+                cur = conn.execute(
+                    """INSERT INTO school_events
+                       (title, category, event_date, event_time, location, summary, content,
+                        pinned, notify_parents, created_by, created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (title, category, event_date, event_time, location, summary, content, pinned, notify, admin_id, now, now),
+                )
+                eid = cur.lastrowid
+            else:
+                exists = conn.execute("SELECT id FROM school_events WHERE id = ?", (event_id,)).fetchone()
+                if not exists:
+                    conn.execute("ROLLBACK")
+                    return None, "Không tìm thấy sự kiện để cập nhật."
+                conn.execute(
+                    """UPDATE school_events
+                       SET title = ?, category = ?, event_date = ?, event_time = ?, location = ?,
+                           summary = ?, content = ?, pinned = ?, notify_parents = ?, updated_at = ?
+                       WHERE id = ?""",
+                    (title, category, event_date, event_time, location, summary, content, pinned, notify, now, event_id),
+                )
+                eid = event_id
+            row = conn.execute("SELECT * FROM school_events WHERE id = ?", (eid,)).fetchone()
+            enriched = self._enrich_events(conn, [row], user_id=None)[0]
+            conn.execute("COMMIT")
+            return enriched, None
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        finally:
+            conn.close()
+
+    def admin_delete_event(self, event_id: int) -> bool:
+        conn = self.connect(immediate=True)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.execute("DELETE FROM school_events WHERE id = ?", (event_id,))
+            conn.execute("DELETE FROM site_media WHERE slot = ?", (f"event_img:{event_id}",))
+            conn.execute("COMMIT")
+            return cur.rowcount > 0
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
         finally:
             conn.close()

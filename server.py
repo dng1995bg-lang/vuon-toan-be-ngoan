@@ -192,6 +192,30 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     def _current_user(self) -> Optional[Dict[str, Any]]:
         return self.server.db.get_user_by_session(self._get_session_token())
 
+    def _require_active(self, user: Dict[str, Any]) -> bool:
+        """Hard paywall gate: blocks all learning/game/profile APIs once 3-day trial or paid plan expires."""
+        state = user.get("access_state") or self.server.db.access_state(user)
+        if state == "ok":
+            return True
+        chk_tok = self.server.db.create_checkout_token(user["id"])
+        if state == "trial_expired":
+            msg = "Đã hết thời gian dùng thử miễn phí! Vui lòng nâng cấp gói học để tiếp tục mở khóa toàn bộ 128 trò chơi."
+        elif state == "pending":
+            msg = "Tài khoản đang chờ kích hoạt hoặc thanh toán VietQR."
+        else:
+            msg = "Thời hạn học của tài khoản đã hết. Vui lòng gia hạn gói học để tiếp tục!"
+        self._send_json(
+            {
+                "error": msg,
+                "code": state,
+                "checkout_token": chk_tok,
+                "payments": self.server.db.get_payment_config(),
+                "user": user,
+            },
+            status=403,
+        )
+        return False
+
     def _read_json(self, skip_origin: bool = False) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[int, str]]]:
         if not skip_origin and not self._check_same_origin():
             return None, (403, "Yêu cầu bị từ chối do khác nguồn (Origin mismatch).")
@@ -370,7 +394,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/health":
-            self._send_json({"ok": True, "app": "Cô Trang Kids", "version": "5.0"})
+            self._send_json({"ok": True, "app": "Cô Trang Kids", "version": "6.0"})
+            return
+
+        if path == "/api/site-config":
+            self._send_json(self.server.db.get_public_site_config())
             return
 
         if path == "/api/payments/config":
@@ -383,6 +411,16 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         if path.startswith("/media/"):
             slot = urllib.parse.unquote(path[len("/media/"):]).strip()
+            parsed_slot = self.server.db.parse_media_slot(slot)
+            if not parsed_slot:
+                self._send_json({"error": "Không tìm thấy ảnh tùy chỉnh."}, status=404)
+                return
+            scope, _, _ = parsed_slot
+            if scope == "scoped":
+                viewer = self._current_user()
+                if not self.server.db.can_access_media_slot(slot, viewer):
+                    self._send_json({"error": "Không tìm thấy ảnh."}, status=404)
+                    return
             item = self.server.db.get_site_media(slot)
             if not item:
                 self._send_json({"error": "Không tìm thấy ảnh tùy chỉnh."}, status=404)
@@ -390,7 +428,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             qs = urllib.parse.parse_qs(parsed.query)
             req_ver = (qs.get("v") or [""])[0]
             cur_ver = str(item["sha256"])[:10]
-            cache_hdr = "public, max-age=31536000, immutable" if (req_ver and req_ver == cur_ver) else "no-cache"
+            if scope == "scoped":
+                cache_hdr = "private, no-cache"
+            else:
+                cache_hdr = "public, max-age=31536000, immutable" if (req_ver and req_ver == cur_ver) else "no-cache"
             data_bytes = bytes(item["data"])
             self.send_response(200)
             self.send_header("Content-Type", item["mime"])
@@ -399,6 +440,36 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._send_security_headers()
             self.end_headers()
             self.wfile.write(data_bytes)
+            return
+
+        if path == "/api/admin/site-config":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền xem cấu hình."}, status=403)
+                return
+            self._send_json({"config": self.server.db.get_site_config(), "public_config": self.server.db.get_public_site_config()})
+            return
+
+        if path == "/api/admin/events":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền quản lý sự kiện."}, status=403)
+                return
+            self._send_json({"events": self.server.db.admin_list_events()})
+            return
+
+        if path == "/api/events":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            self._send_json(self.server.db.list_events_for_user(user["id"]))
             return
 
         if path == "/api/admin/users":
@@ -434,8 +505,23 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if not user:
                 self._send_json({"authenticated": False, "user": None, "children": []})
                 return
+            state = user.get("access_state") or self.server.db.access_state(user)
+            if state != "ok":
+                chk_tok = self.server.db.create_checkout_token(user["id"])
+                self._send_json(
+                    {
+                        "authenticated": True,
+                        "locked": True,
+                        "access_state": state,
+                        "user": user,
+                        "children": [],
+                        "checkout_token": chk_tok,
+                        "payments": self.server.db.get_payment_config(),
+                    }
+                )
+                return
             children = self.server.db.list_children(user["id"])
-            self._send_json({"authenticated": True, "user": user, "children": children})
+            self._send_json({"authenticated": True, "locked": False, "access_state": "ok", "user": user, "children": children})
             return
 
         if path == "/api/children":
@@ -443,7 +529,28 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if not user:
                 self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
                 return
+            if not self._require_active(user):
+                return
             self._send_json({"children": self.server.db.list_children(user["id"])})
+            return
+
+        m_pts = re.fullmatch(r"/api/children/(\d+)/points", path)
+        if m_pts:
+            cid = _valid_id(m_pts.group(1))
+            if cid is None:
+                self._send_json({"error": "Mã hồ sơ bé không hợp lệ."}, status=400)
+                return
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if not self._require_active(user):
+                return
+            data = self.server.db.get_child_points(user["id"], cid, is_admin=(user.get("role") == "admin"))
+            if not data:
+                self._send_json({"error": "Không tìm thấy hồ sơ bé."}, status=404)
+                return
+            self._send_json(data)
             return
 
         m = re.fullmatch(r"/api/children/(\d+)/dashboard", path)
@@ -455,6 +562,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             user = self._current_user()
             if not user:
                 self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if not self._require_active(user):
                 return
             data = self.server.db.get_child_dashboard(user["id"], cid)
             if not data:
@@ -496,6 +605,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 first_child_avatar=body.get("child_avatar", "capybara"),
                 phone=body.get("phone", ""),
                 auto_approve=False,
+                allow_trial=True,
             )
             if rerr or not user:
                 self._send_json({"error": rerr or "Không thể đăng ký."}, status=400)
@@ -505,8 +615,30 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             created_order = None
             if plan_req in PAYMENT_PLANS:
                 created_order, _ = self.server.db.create_payment_order(user["id"], plan_req)
+
+            if user.get("access_state") == "ok":
+                sess_tok = self.server.db.create_session(user["id"])
+                children = self.server.db.list_children(user["id"])
+                t_days = int(user.get("trial_days") or 3)
+                self._send_json(
+                    {
+                        "trial_started": True,
+                        "trial_days": t_days,
+                        "pending_approval": False,
+                        "message": f"🎉 Chào mừng gia đình! Bé được dùng thử MIỄN PHÍ {t_days} ngày trọn bộ 128 trò chơi Cô Trang Kids!",
+                        "user": user,
+                        "children": children,
+                        "checkout_token": checkout_token,
+                        "order": created_order,
+                    },
+                    status=201,
+                    set_cookie=sess_tok,
+                )
+                return
+
             self._send_json(
                 {
+                    "trial_started": False,
                     "pending_approval": True,
                     "message": "Đăng ký thành công! Bạn có thể quét mã VietQR để thanh toán & kích hoạt ngay, hoặc chờ Cô Trang (Quản trị viên) duyệt tài khoản nhé!",
                     "user": user,
@@ -527,16 +659,17 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 return
             user, auth_code, auth_msg = self.server.db.authenticate_user_detailed(body.get("email"), body.get("password"))
             if not user:
-                status_code = 403 if auth_code in ("pending", "expired", "suspended") else 401
+                status_code = 403 if auth_code in ("pending", "expired", "trial_expired", "suspended") else 401
                 payload: Dict[str, Any] = {
                     "error": auth_msg or "Email hoặc mật khẩu chưa đúng.",
                     "code": auth_code or "invalid",
                 }
-                if auth_code in ("pending", "expired"):
+                if auth_code in ("pending", "expired", "trial_expired"):
                     chk_user = self.server.db.authenticate_for_checkout(body.get("email"), body.get("password"))
                     if chk_user:
                         payload["checkout_token"] = self.server.db.create_checkout_token(chk_user["id"])
                         payload["user"] = chk_user
+                        payload["payments"] = self.server.db.get_payment_config()
                 self._send_json(payload, status=status_code)
                 return
             token = self.server.db.create_session(user["id"])
@@ -556,6 +689,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             user = self._current_user()
             if not user:
                 self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if not self._require_active(user):
                 return
             body, err = self._read_json()
             if err:
@@ -578,6 +713,29 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._send_json({"child": child, "children": self.server.db.list_children(user["id"])}, status=201)
             return
 
+        m_chk = re.fullmatch(r"/api/children/(\d+)/checkin", path)
+        if m_chk:
+            cid = _valid_id(m_chk.group(1))
+            if cid is None:
+                self._send_json({"error": "Mã hồ sơ bé không hợp lệ."}, status=400)
+                return
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if not self._require_active(user):
+                return
+            _, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            res, cerr = self.server.db.daily_checkin_child(user["id"], cid)
+            if cerr or not res:
+                self._send_json({"error": cerr or "Không thể điểm danh."}, status=400)
+                return
+            self._send_json(res, status=200)
+            return
+
         m_sess = re.fullmatch(r"/api/children/(\d+)/sessions", path)
         if m_sess:
             cid = _valid_id(m_sess.group(1))
@@ -587,6 +745,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             user = self._current_user()
             if not user:
                 self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if not self._require_active(user):
                 return
             body, err = self._read_json()
             if err:
@@ -612,7 +772,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 issuer_name=(
                     body.get("issuer_name")
                     if isinstance(body.get("issuer_name"), str) and body.get("issuer_name").strip()
-                    else f"Vườn Toán Bé Ngoan • {user['full_name']}"
+                    else f"Cô Trang Kids • {user['full_name']}"
                 ),
                 cert_theme=body.get("cert_theme") if isinstance(body.get("cert_theme"), str) else None,
                 praise_note=body.get("praise_note") if isinstance(body.get("praise_note"), str) else None,
@@ -633,6 +793,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             user = self._current_user()
             if not user:
                 self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if not self._require_active(user):
                 return
             body, err = self._read_json()
             if err:
@@ -666,6 +828,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if not user:
                 self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
                 return
+            if not self._require_active(user):
+                return
             body, err = self._read_json()
             if err:
                 self._send_json({"error": err[1]}, status=err[0])
@@ -692,6 +856,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             user = self._current_user()
             if not user:
                 self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if not self._require_active(user):
                 return
             if not self.server.tts_limiter.allow(f"tts:{client_ip}"):
                 self._send_json({"error": "Quá nhiều yêu cầu giọng nói."}, status=429)
@@ -920,6 +1086,109 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._send_json({"ok": True, "payment_mode": self.server.db.get_payment_mode()})
             return
 
+        if path == "/api/events/read-all":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            _, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            self.server.db.mark_all_events_read(user["id"])
+            self._send_json(self.server.db.list_events_for_user(user["id"]))
+            return
+
+        m_ev_read = re.fullmatch(r"/api/events/(\d+)/read", path)
+        if m_ev_read:
+            eid = _valid_id(m_ev_read.group(1))
+            if eid is None:
+                self._send_json({"error": "Mã sự kiện không hợp lệ."}, status=400)
+                return
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            _, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            if not self.server.db.mark_event_read(user["id"], eid):
+                self._send_json({"error": "Không tìm thấy sự kiện."}, status=404)
+                return
+            self._send_json(self.server.db.list_events_for_user(user["id"]))
+            return
+
+        m_ev_rsvp = re.fullmatch(r"/api/events/(\d+)/rsvp", path)
+        if m_ev_rsvp:
+            eid = _valid_id(m_ev_rsvp.group(1))
+            if eid is None:
+                self._send_json({"error": "Mã sự kiện không hợp lệ."}, status=400)
+                return
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if not self._require_active(user):
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            ev_out, rerr = self.server.db.set_event_rsvp(user["id"], eid, str(body.get("status") or ""))
+            if rerr or not ev_out:
+                self._send_json({"error": rerr or "Không thể cập nhật tham gia."}, status=400)
+                return
+            self._send_json({"event": ev_out, **self.server.db.list_events_for_user(user["id"])})
+            return
+
+        m_admin_pts = re.fullmatch(r"/api/admin/children/(\d+)/points", path)
+        if m_admin_pts:
+            cid = _valid_id(m_admin_pts.group(1))
+            if cid is None:
+                self._send_json({"error": "Mã hồ sơ bé không hợp lệ."}, status=400)
+                return
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền cộng/trừ điểm thưởng."}, status=403)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            delta = _parse_int(body.get("delta"))
+            if delta is None:
+                self._send_json({"error": "Số điểm điều chỉnh không hợp lệ."}, status=400)
+                return
+            res, perr = self.server.db.admin_adjust_child_points(user["id"], cid, delta, body.get("reason", ""))
+            if perr or not res:
+                self._send_json({"error": perr or "Không thể cộng/trừ điểm."}, status=400)
+                return
+            self._send_json({"result": res, **self.server.db.admin_list_users()})
+            return
+
+        if path == "/api/admin/events":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền tạo sự kiện."}, status=403)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            saved, serr = self.server.db.admin_save_event(user["id"], None, body)
+            if serr or not saved:
+                self._send_json({"error": serr or "Không tạo được sự kiện."}, status=400)
+                return
+            self._send_json({"event": saved, "events": self.server.db.admin_list_events()}, status=201)
+            return
+
         self._send_json({"error": "API endpoint không tồn tại."}, status=404)
 
     def do_PUT(self) -> None:
@@ -931,11 +1200,48 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
             return
 
+        if path == "/api/admin/site-config":
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền sửa cấu hình trang web."}, status=403)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            saved, serr = self.server.db.save_site_config(body)
+            if serr or not saved:
+                self._send_json({"error": serr or "Không lưu được cấu hình."}, status=400)
+                return
+            self._send_json({"config": saved, "public_config": self.server.db.get_public_site_config()})
+            return
+
+        m_admin_ev = re.fullmatch(r"/api/admin/events/(\d+)", path)
+        if m_admin_ev:
+            eid = _valid_id(m_admin_ev.group(1))
+            if eid is None:
+                self._send_json({"error": "Mã sự kiện không hợp lệ."}, status=400)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền sửa sự kiện."}, status=403)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            saved, serr = self.server.db.admin_save_event(user["id"], eid, body)
+            if serr or not saved:
+                self._send_json({"error": serr or "Không cập nhật được sự kiện."}, status=400)
+                return
+            self._send_json({"event": saved, "events": self.server.db.admin_list_events()})
+            return
+
         m_child = re.fullmatch(r"/api/children/(\d+)", path)
         if m_child:
             cid = _valid_id(m_child.group(1))
             if cid is None:
                 self._send_json({"error": "Mã hồ sơ bé không hợp lệ."}, status=400)
+                return
+            if not self._require_active(user):
                 return
             body, err = self._read_json()
             if err:
@@ -967,6 +1273,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if cert_id is None:
                 self._send_json({"error": "Mã phiếu không hợp lệ."}, status=400)
                 return
+            if not self._require_active(user):
+                return
             body, err = self._read_json()
             if err:
                 self._send_json({"error": err[1]}, status=err[0])
@@ -981,6 +1289,41 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"error": uerr or "Không thể cập nhật lời khen."}, status=400)
                 return
             self._send_json({"certificate": cert})
+            return
+
+        if path.startswith("/api/me/media/"):
+            if not self._require_active(user):
+                return
+            slot = urllib.parse.unquote(path[len("/api/me/media/"):]).strip()
+            parsed_slot = self.server.db.parse_media_slot(slot)
+            if not parsed_slot or parsed_slot[0] != "scoped":
+                self._send_json({"error": "Vị trí ảnh cá nhân không hợp lệ."}, status=400)
+                return
+            _, kind, _ = parsed_slot
+            pts_cfg = self.server.db.get_site_config().get("points", {})
+            if user.get("role") != "admin":
+                if kind == "user_bg" and not pts_cfg.get("allow_parent_custom_bg", True):
+                    self._send_json({"error": "Quản trị viên đang khóa quyền tự đổi ảnh nền riêng."}, status=403)
+                    return
+                if kind in ("user_avatar", "child_avatar") and not pts_cfg.get("allow_parent_avatar_upload", True):
+                    self._send_json({"error": "Quản trị viên đang khóa quyền tự tải ảnh đại diện."}, status=403)
+                    return
+            if not self.server.db.can_access_media_slot(slot, user):
+                self._send_json({"error": "Bạn không có quyền chỉnh sửa ảnh này."}, status=403)
+                return
+            raw_bytes, mime, merr = self._read_binary_image()
+            if merr or not raw_bytes or not mime:
+                self._send_json({"error": merr[1] if merr else "Ảnh không hợp lệ."}, status=merr[0] if merr else 400)
+                return
+            saved, serr = self.server.db.put_site_media(slot, mime, raw_bytes, user["id"])
+            if serr or not saved:
+                self._send_json({"error": serr or "Không lưu được ảnh."}, status=400)
+                return
+            fresh_user = self._current_user()
+            self._send_json(
+                {"saved": saved, "user": fresh_user, "children": self.server.db.list_children(user["id"])},
+                status=200,
+            )
             return
 
         if path.startswith("/api/admin/media/"):
@@ -1023,11 +1366,44 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             if cid is None:
                 self._send_json({"error": "Mã hồ sơ bé không hợp lệ."}, status=400)
                 return
+            if not self._require_active(user):
+                return
             ok, derr = self.server.db.delete_child(user["id"], cid)
             if not ok:
                 self._send_json({"error": derr or "Không thể xóa hồ sơ bé."}, status=400)
                 return
             self._send_json({"ok": True, "children": self.server.db.list_children(user["id"])})
+            return
+
+        if path.startswith("/api/me/media/"):
+            if not self._require_active(user):
+                return
+            slot = urllib.parse.unquote(path[len("/api/me/media/"):]).strip()
+            parsed_slot = self.server.db.parse_media_slot(slot)
+            if not parsed_slot or parsed_slot[0] != "scoped":
+                self._send_json({"error": "Vị trí ảnh cá nhân không hợp lệ."}, status=400)
+                return
+            if not self.server.db.can_access_media_slot(slot, user):
+                self._send_json({"error": "Bạn không có quyền xóa ảnh này."}, status=403)
+                return
+            self.server.db.delete_site_media(slot)
+            fresh_user = self._current_user()
+            self._send_json({"ok": True, "user": fresh_user, "children": self.server.db.list_children(user["id"])})
+            return
+
+        m_admin_ev_del = re.fullmatch(r"/api/admin/events/(\d+)", path)
+        if m_admin_ev_del:
+            eid = _valid_id(m_admin_ev_del.group(1))
+            if eid is None:
+                self._send_json({"error": "Mã sự kiện không hợp lệ."}, status=400)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền xóa sự kiện."}, status=403)
+                return
+            if not self.server.db.admin_delete_event(eid):
+                self._send_json({"error": "Không tìm thấy sự kiện."}, status=404)
+                return
+            self._send_json({"ok": True, "events": self.server.db.admin_list_events()})
             return
 
         m_admin_del = re.fullmatch(r"/api/admin/users/(\d+)", path)
