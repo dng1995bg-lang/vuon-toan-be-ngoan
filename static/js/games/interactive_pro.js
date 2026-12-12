@@ -2283,6 +2283,7 @@ export class InteractiveProRunner {
     this._on(window, 'keydown', (e) => {
       if (this.destroyed || e.repeat || e.isComposing || e.keyCode === 229) return; // IME composition / key auto-repeat
       if (e.ctrlKey || e.metaKey || e.altKey) return; // shortcuts & modifier combos
+      if (document.getElementById('break-overlay-bg') || document.getElementById('math-gate-bg')) return; // paused during screen-time break
       const t = e.target;
       if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
       if (typeof e.key === 'string' && /^[a-zA-Z0-9]$/.test(e.key)) {

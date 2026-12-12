@@ -85,7 +85,7 @@ class CoTrangKidsV4Tests(unittest.TestCase):
         status, data = c.req("GET", "/api/health")
         self.assertEqual(status, 200)
         self.assertTrue(data["ok"])
-        self.assertEqual(data["version"], "6.0")
+        self.assertEqual(data["version"], "7.0")
 
         st_sc, sc = c.req("GET", "/api/site-config")
         self.assertEqual(st_sc, 200)
@@ -293,17 +293,21 @@ globalThis.navigator = { userAgent: "" };
   const { buildTimeRounds } = await import("./static/js/games/time_daily.js");
   const { buildPatternMatrixRounds } = await import("./static/js/games/patterns.js");
   const { buildTemplateGameRounds } = await import("./static/js/games/world_pack.js");
-  // Verify all v6 frontend ES modules resolve cleanly with zero missing exports
+  // Verify all v7 frontend ES modules resolve cleanly with zero missing exports
   await import("./static/js/media.js");
   await import("./static/js/payments.js");
+  await import("./static/js/screentime.js");
   await import("./static/js/events.js");
   await import("./static/js/certificate.js");
   await import("./static/js/dashboard.js");
   await import("./static/js/admin.js");
+  await import("./static/js/games/touch_common.js");
+  await import("./static/js/games/touch_arcade.js");
+  await import("./static/js/games/interactive_pro.js");
 
   if (STAGES.length !== 4) throw new Error("Expected 4 stages");
-  if (TOPICS.length !== 13) throw new Error("Expected 13 topics, got " + TOPICS.length);
-  if (ALL_GAMES.length !== 128) throw new Error("Expected 128 games, got " + ALL_GAMES.length);
+  if (TOPICS.length !== 16) throw new Error("Expected 16 topics, got " + TOPICS.length);
+  if (ALL_GAMES.length !== 200) throw new Error("Expected 200 games, got " + ALL_GAMES.length);
   if (BGM_TRACKS.length !== 5) throw new Error("Expected 5 BGM tracks");
   if (SPEED_STEPS.length !== 13) throw new Error("Expected 13 speed steps");
   if (sound.bgmVolume < 0.5) throw new Error("Expected default bgmVolume >= 0.5, got " + sound.bgmVolume);
@@ -345,7 +349,7 @@ globalThis.navigator = { userAgent: "" };
     }
   }
   if (totalRounds !== 560) throw new Error("Expected 560 camera rounds, got " + totalRounds);
-  if (touchGames !== 16) throw new Error("Expected 16 iPad touch games, got " + touchGames);
+  if (touchGames !== 88) throw new Error("Expected 88 iPad/PC touch games, got " + touchGames);
 
   const certSvg = renderCertificateSvg({
     id: 99,
@@ -645,6 +649,119 @@ globalThis.navigator = { userAgent: "" };
         admin.req("POST", "/api/admin/settings", {"payment_mode": "strict"})
         admin.req("PUT", "/api/admin/site-config", {"plans": {"monthly": {"amount": 99000, "name": "Gói 1 Tháng"}}})
         admin.req("DELETE", f"/api/admin/events/{eid}")
+
+    def test_08_v7_deep_cms_price_sync_backup_rollback_and_safety(self):
+        pub = HttpClient(self.port)
+        admin = HttpClient(self.port)
+        st_adm, _ = admin.req("POST", "/api/auth/login", {"email": "admin@cotrangkids.vn", "password": "CoTrang@2026"})
+        self.assertEqual(st_adm, 200)
+
+        parent = HttpClient(self.port)
+        st_par, _ = parent.req("POST", "/api/auth/login", {"email": "phuhuynh@vuontoan.vn", "password": "123456"})
+        self.assertEqual(st_par, 200)
+
+        # 1. Non-admin gets HTTP 403 on all new v7 config backup/reset endpoints
+        for method, path, body in [
+            ("GET", "/api/admin/site-config/export", None),
+            ("POST", "/api/admin/site-config/import", {"display": {"font_scale": 100}}),
+            ("POST", "/api/admin/site-config/rollback", {}),
+            ("POST", "/api/admin/site-config/reset", {"section": "plans"}),
+        ]:
+            st_403, _ = parent.req(method, path, body)
+            self.assertEqual(st_403, 403, f"Expected 403 for {method} {path}")
+
+        # 2. Live instant price sync + monotonic revision + perks + promo + display + safety
+        st_pub0, pub0 = pub.req("GET", "/api/site-config")
+        self.assertEqual(st_pub0, 200)
+        rev0 = int(pub0.get("revision", 0))
+
+        # Invalid card_radius rejected (HTTP 400)
+        st_bad_rad, _ = admin.req("PUT", "/api/admin/site-config", {"display": {"card_radius": "hexagon"}})
+        self.assertEqual(st_bad_rad, 400)
+
+        st_save, saved = admin.req(
+            "PUT",
+            "/api/admin/site-config",
+            {
+                "plans": {
+                    "monthly": {
+                        "amount": 129000,
+                        "perks": ["200 trò chuẩn Bộ GD&ĐT", "iPad + Windows + Mac"],
+                    }
+                },
+                "promo": {
+                    "enabled": True,
+                    "banner_text": "Ưu đãi khai giảng giảm 50%",
+                    "ends_at": "2099-12-31",
+                },
+                "display": {
+                    "show_pricing": True,
+                    "font_scale": 110,
+                    "card_radius": "pill",
+                    "footer_text": "Cô Trang Kids v7 Official",
+                },
+                "safety": {
+                    "session_limit_min": 15,
+                    "daily_limit_min": 50,
+                    "enable_kid_lock": True,
+                },
+            },
+        )
+        self.assertEqual(st_save, 200)
+        st_pub1, pub1 = pub.req("GET", "/api/site-config")
+        self.assertEqual(st_pub1, 200)
+        self.assertGreater(int(pub1["revision"]), rev0)
+        monthly = next(p for p in pub1["plans"] if p["id"] == "monthly")
+        self.assertEqual(monthly["amount"], 129000)
+        self.assertEqual(monthly["price_label"], "129.000đ")
+        self.assertEqual(monthly["perks"], ["200 trò chuẩn Bộ GD&ĐT", "iPad + Windows + Mac"])
+        self.assertTrue(pub1["promo"]["enabled"])
+        self.assertEqual(pub1["promo"]["banner_text"], "Ưu đãi khai giảng giảm 50%")
+        self.assertEqual(pub1["display"]["card_radius"], "pill")
+        self.assertEqual(pub1["display"]["font_scale"], 110)
+        self.assertEqual(pub1["safety"]["session_limit_min"], 15)
+
+        # Expired promo hides publicly
+        st_exp, _ = admin.req("PUT", "/api/admin/site-config", {"promo": {"enabled": True, "ends_at": "2020-01-01"}})
+        self.assertEqual(st_exp, 200)
+        _, pub_exp = pub.req("GET", "/api/site-config")
+        self.assertFalse(pub_exp["promo"]["enabled"])
+
+        # 3. Export -> Import -> Failed Import preserves rollback -> Rollback restores exact pre-import price!
+        st_ex, exported = admin.req("GET", "/api/admin/site-config/export")
+        self.assertEqual(st_ex, 200)
+        self.assertEqual(exported["schema_version"], 7)
+        self.assertIn("config", exported)
+
+        # Import a different price (159000) -> takes rollback snapshot of 129000
+        st_imp, _ = admin.req("POST", "/api/admin/site-config/import", {"plans": {"monthly": {"amount": 159000}}})
+        self.assertEqual(st_imp, 200)
+        _, pub_imp = pub.req("GET", "/api/site-config")
+        self.assertEqual(next(p for p in pub_imp["plans"] if p["id"] == "monthly")["amount"], 159000)
+
+        # Malformed import fails (400) and MUST NOT clobber the 129000 rollback snapshot!
+        st_bad_env, _ = admin.req("POST", "/api/admin/site-config/import", {"config": None})
+        self.assertEqual(st_bad_env, 400)
+        st_bad_imp, _ = admin.req("POST", "/api/admin/site-config/import", {"promo": {"ends_at": "30/12"}})
+        self.assertEqual(st_bad_imp, 400)
+
+        # Rollback restores 129000 cleanly!
+        st_rb, _ = admin.req("POST", "/api/admin/site-config/rollback", {})
+        self.assertEqual(st_rb, 200)
+        _, pub_rb = pub.req("GET", "/api/site-config")
+        self.assertEqual(next(p for p in pub_rb["plans"] if p["id"] == "monthly")["amount"], 129000)
+
+        # 4. Atomic display_safety reset & plans reset back to clean defaults
+        st_rs1, _ = admin.req("POST", "/api/admin/site-config/reset", {"section": "display_safety"})
+        self.assertEqual(st_rs1, 200)
+        st_rs2, _ = admin.req("POST", "/api/admin/site-config/reset", {"section": "plans"})
+        self.assertEqual(st_rs2, 200)
+        st_rs3, _ = admin.req("POST", "/api/admin/site-config/reset", {"section": "promo"})
+        self.assertEqual(st_rs3, 200)
+        _, pub_final = pub.req("GET", "/api/site-config")
+        self.assertEqual(next(p for p in pub_final["plans"] if p["id"] == "monthly")["amount"], 99000)
+        self.assertEqual(pub_final["display"]["card_radius"], "round")
+        self.assertEqual(pub_final["safety"]["session_limit_min"], 20)
 
 
 if __name__ == "__main__":

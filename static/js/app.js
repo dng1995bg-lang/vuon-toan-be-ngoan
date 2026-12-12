@@ -935,7 +935,7 @@ function renderLanding(root) {
       }
 
       <!-- Live Editable Pricing Showcase (Instantly synced with Admin!) -->
-      <div class="landing-pricing-wrap">
+      <div class="landing-pricing-wrap" id="landing-pricing-wrap">
         ${renderPricingSectionHtml(siteConfig.data, { recommendedPlanId: state.coverBudget !== 'trial' ? state.coverBudget : '' })}
       </div>
 
@@ -2347,9 +2347,39 @@ async function boot() {
     _globalSubscriptionsBound = true;
     siteConfig.startAutoSync();
     siteConfig.subscribe(() => {
-      // Live instant sync onto Cover Page (and header brand) whenever Admin or another tab saves prices/config
+      // Live instant sync onto Cover Page without erasing in-progress auth form inputs!
       if (!state.user || state.view === 'landing') {
-        renderApp();
+        const authPanel = document.getElementById('auth-card-panel');
+        const hasDirtyInput =
+          authPanel &&
+          Array.from(authPanel.querySelectorAll('input, textarea')).some(
+            (el) => el === document.activeElement || (el.type !== 'checkbox' && String(el.value || '').trim().length > 0)
+          );
+        const pricingWrap = document.getElementById('landing-pricing-wrap');
+        if (hasDirtyInput && pricingWrap) {
+          pricingWrap.innerHTML = renderPricingSectionHtml(siteConfig.data, {
+            recommendedPlanId: state.coverBudget !== 'trial' ? state.coverBudget : '',
+          });
+          pricingWrap.querySelectorAll('[data-select-plan]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              sound.playTap();
+              state.selectedRegPlan = btn.dataset.selectPlan;
+              const regSel = document.getElementById('reg-plan');
+              if (regSel) regSel.value = state.selectedRegPlan;
+              document.getElementById('auth-card-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+          });
+          const regSel = document.getElementById('reg-plan');
+          if (regSel) {
+            const livePlans = (siteConfig.plans || []).filter((p) => p.enabled !== false);
+            livePlans.forEach((p) => {
+              const opt = regSel.querySelector(`option[value="${p.id}"]`);
+              if (opt) opt.textContent = `💳 ${p.name} — ${p.price_label} ${p.period_label}`;
+            });
+          }
+        } else {
+          renderApp();
+        }
       }
     });
     screenTime.subscribe((snap) => {

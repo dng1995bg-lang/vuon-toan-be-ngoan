@@ -43,6 +43,10 @@ export function renderPricingSectionHtml(cfgOverride = null, opts = {}) {
   const bank = cfg.bank || DEFAULT_PUBLIC_CONFIG.bank;
   const trial = cfg.trial || DEFAULT_PUBLIC_CONFIG.trial;
   const promo = cfg.promo || DEFAULT_PUBLIC_CONFIG.promo;
+  const promoText = promo?.banner_text || promo?.text || '';
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const promoExpired = Boolean(promo?.ends_at && String(promo.ends_at).slice(0, 10) < todayIso);
+  const showPromo = Boolean(promo && promo.enabled && promoText && (isPreview || !promoExpired));
   const recPlanId = opts.recommendedPlanId || '';
   const isPreview = Boolean(opts.previewMode);
 
@@ -54,10 +58,10 @@ export function renderPricingSectionHtml(cfgOverride = null, opts = {}) {
           : ''
       }
       ${
-        promo && promo.enabled && promo.text
+        showPromo
           ? `<div class="promo-ribbon">
-              <span>🔥 ${escapeHtml(promo.text)}</span>
-              ${promo.ends_at ? `<span class="promo-end-chip">⏳ Đến ${escapeHtml(promo.ends_at)}</span>` : ''}
+              <span>🔥 ${escapeHtml(promoText)}</span>
+              ${promo.ends_at ? `<span class="promo-end-chip">⏳ Đến ${escapeHtml(promo.ends_at)}${promoExpired && isPreview ? ' (đã hết hạn)' : ''}</span>` : ''}
             </div>`
           : ''
       }
@@ -447,7 +451,12 @@ export async function openPaymentCheckoutModal({
   };
 
   try {
-    if (!order) {
+    const activePlanMeta = enabledPlans.find((p) => p.id === selectedPlan) || enabledPlans[0];
+    const orderIsReported = order && order.status === 'reported';
+    const orderPlanMismatch = order && order.plan !== selectedPlan;
+    const orderPriceMismatch =
+      order && activePlanMeta && Number(order.amount || 0) !== Number(activePlanMeta.amount || 0);
+    if (!order || (!orderIsReported && (orderPlanMismatch || orderPriceMismatch))) {
       await ensureOrder(selectedPlan);
     }
     if (!closed) render();

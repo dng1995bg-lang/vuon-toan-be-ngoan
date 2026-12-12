@@ -2272,7 +2272,7 @@ class Database:
         raw = self.get_setting("site_config", "")
         return self._merge_site_config_raw(raw)
 
-    def save_site_config(self, patch: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    def save_site_config(self, patch: Dict[str, Any], save_backup: bool = False) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         if not isinstance(patch, dict):
             return None, "Dữ liệu cấu hình không hợp lệ."
 
@@ -2280,7 +2280,8 @@ class Database:
         try:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT value FROM site_settings WHERE key = 'site_config'").fetchone()
-            current = self._merge_site_config_raw(row["value"] if row else "")
+            prev_raw = row["value"] if row else ""
+            current = self._merge_site_config_raw(prev_raw)
             prev_bank_key = (current["bank"].get("bank_bin"), current["bank"].get("account_no"))
 
             if isinstance(patch.get("plans"), dict):
@@ -2485,8 +2486,9 @@ class Database:
                 pr_in = patch["promo"]
                 if "enabled" in pr_in:
                     current["promo"]["enabled"] = bool(pr_in["enabled"])
-                if "banner_text" in pr_in:
-                    current["promo"]["banner_text"] = clean_str(pr_in["banner_text"], 200)
+                if "banner_text" in pr_in or "text" in pr_in:
+                    raw_promo_txt = pr_in["banner_text"] if "banner_text" in pr_in else pr_in.get("text")
+                    current["promo"]["banner_text"] = clean_str(raw_promo_txt, 200)
                 if "ends_at" in pr_in:
                     ea = clean_str(pr_in["ends_at"], 25)
                     if ea:
@@ -2513,8 +2515,12 @@ class Database:
                     current["display"]["font_scale"] = max(90, min(125, fs))
                 if "card_radius" in d_in:
                     cr = clean_str(d_in["card_radius"], 16)
-                    if cr in ("round", "classic"):
-                        current["display"]["card_radius"] = cr
+                    if cr == "classic":
+                        cr = "sharp"
+                    if cr not in ("sharp", "round", "pill"):
+                        conn.execute("ROLLBACK")
+                        return None, "Kiểu bo góc thẻ không hợp lệ (chọn sharp, round hoặc pill)."
+                    current["display"]["card_radius"] = cr
                 if "footer_text" in d_in:
                     current["display"]["footer_text"] = clean_str(d_in["footer_text"], 200)
 
@@ -2547,6 +2553,25 @@ class Database:
                 conn.execute("DELETE FROM site_media WHERE slot = 'payment_qr'")
 
             now_iso = utc_now_iso()
+            if save_backup:
+                backup_blob = prev_raw if prev_raw else json.dumps(self._merge_site_config_raw(""), ensure_ascii=False)
+                conn.execute(
+                    """INSERT INTO site_settings (key, value, updated_at) VALUES ('site_config_backup_prev', ?, ?)
+                       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
+                    (backup_blob, now_iso),
+                )
+
+            rev_row = conn.execute("SELECT value FROM site_settings WHERE key = 'site_config_revision'").fetchone()
+            try:
+                next_rev = int(rev_row["value"]) + 1 if rev_row else 1
+            except Exception:
+                next_rev = 1
+            conn.execute(
+                """INSERT INTO site_settings (key, value, updated_at) VALUES ('site_config_revision', ?, ?)
+                   ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
+                (str(next_rev), now_iso),
+            )
+
             serialized = json.dumps(current, ensure_ascii=False)
             conn.execute(
                 """INSERT INTO site_settings (key, value, updated_at) VALUES ('site_config', ?, ?)
@@ -2573,14 +2598,16 @@ class Database:
     def import_site_config(self, payload: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         if not isinstance(payload, dict):
             return None, "Tệp sao lưu cấu hình không hợp lệ."
-        cfg_patch = payload.get("config") if isinstance(payload.get("config"), dict) else payload
-        # Take rollback snapshot BEFORE applying import
-        prev_raw = self.get_setting("site_config", "")
-        if prev_raw:
-            self.set_setting("site_config_backup_prev", prev_raw)
+        if "config" in payload:
+            if not isinstance(payload["config"], dict):
+                return None, "Trường 'config' trong tệp sao lưu bị lỗi định dạng."
+            cfg_patch = payload["config"]
         else:
-            self.set_setting("site_config_backup_prev", json.dumps(self.get_site_config(), ensure_ascii=False))
-        return self.save_site_config(cfg_patch)
+            cfg_patch = payload
+        known_sections = {"plans", "trial", "promo", "bank", "brand", "certificate", "points", "display", "safety"}
+        if not any(k in cfg_patch and isinstance(cfg_patch[k], dict) for k in known_sections):
+            return None, "Tệp sao lưu không chứa mục cấu hình hợp lệ nào."
+        return self.save_site_config(cfg_patch, save_backup=True)
 
     def rollback_site_config(self) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         prev_raw = self.get_setting("site_config_backup_prev", "")
@@ -2592,20 +2619,27 @@ class Database:
                 return None, "Bản sao lưu bị lỗi định dạng."
         except Exception:
             return None, "Bản sao lưu bị lỗi định dạng."
-        return self.save_site_config(parsed)
+        return self.save_site_config(parsed, save_backup=True)
 
     def reset_site_config_section(self, section: str) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         defaults = build_default_site_config()
+        if section == "display_safety":
+            return self.save_site_config({"display": defaults["display"], "safety": defaults["safety"]}, save_backup=True)
         if section not in ("plans", "trial", "promo", "brand", "certificate", "points", "display", "safety"):
             return None, "Mục cấu hình cần khôi phục không hợp lệ."
-        return self.save_site_config({section: defaults[section]})
+        return self.save_site_config({section: defaults[section]}, save_backup=True)
 
     def get_public_site_config(self) -> Dict[str, Any]:
         conn = self.connect()
         try:
             row = conn.execute("SELECT value, updated_at FROM site_settings WHERE key = 'site_config'").fetchone()
+            rev_row = conn.execute("SELECT value FROM site_settings WHERE key = 'site_config_revision'").fetchone()
             cfg = self._merge_site_config_raw(row["value"] if row else "")
             cfg_version = row["updated_at"] if row else "default"
+            try:
+                cfg_revision = int(rev_row["value"]) if rev_row else 0
+            except Exception:
+                cfg_revision = 0
         finally:
             conn.close()
         media_map = self.list_site_media()
@@ -2620,12 +2654,21 @@ class Database:
         enabled_plans = [cfg["plans"][k] for k in ("monthly", "yearly", "lifetime") if cfg["plans"][k].get("enabled", True)]
         if not enabled_plans:
             enabled_plans = [cfg["plans"]["monthly"]]
+        public_promo = copy.deepcopy(cfg["promo"])
+        ends_at = str(public_promo.get("ends_at") or "").strip()[:10]
+        if public_promo.get("enabled") and ends_at:
+            try:
+                if datetime.date.fromisoformat(ends_at) < datetime.date.today():
+                    public_promo["enabled"] = False
+            except Exception:
+                pass
         return {
             "version": cfg_version,
+            "revision": cfg_revision,
             "plans": enabled_plans,
             "all_plans": cfg["plans"],
             "trial": cfg["trial"],
-            "promo": cfg["promo"],
+            "promo": public_promo,
             "bank": bank,
             "brand": cfg["brand"],
             "certificate": cfg["certificate"],

@@ -570,7 +570,7 @@ export async function renderAdminPortal(container, callbacks) {
   const paintPricingAndOrdersTab = (body) => {
     const plans = fullConfig.plans || siteConfig.data.all_plans || {};
     const trial = fullConfig.trial || { enabled: true, days: 3, banner_text: '' };
-    const promo = fullConfig.promo || siteConfig.promo || { enabled: false, text: '', ends_at: '' };
+    const promo = fullConfig.promo || siteConfig.promo || { enabled: false, banner_text: '', ends_at: '' };
     const pStats = payData.stats || { total: 0, reported: 0, pending: 0, paid: 0, revenue: 0 };
     const orders = payData.orders || [];
 
@@ -612,7 +612,7 @@ export async function renderAdminPortal(container, callbacks) {
         },
         promo: {
           enabled: Boolean(body.querySelector('#cfg-promo-enabled')?.checked),
-          text: body.querySelector('#cfg-promo-text')?.value?.trim() || '',
+          banner_text: body.querySelector('#cfg-promo-text')?.value?.trim() || '',
           ends_at: body.querySelector('#cfg-promo-ends')?.value?.trim() || '',
         },
       };
@@ -659,10 +659,10 @@ export async function renderAdminPortal(container, callbacks) {
             </label>
             <div style="display:flex;align-items:center;gap:8px;">
               <label for="cfg-promo-ends" style="font-weight:800;font-size:0.84rem;color:#9F1239;">Hạn ưu đãi (tùy chọn):</label>
-              <input id="cfg-promo-ends" type="text" maxlength="30" value="${escapeHtml(promo.ends_at || '')}" placeholder="VD: 30/12" class="form-control" style="width:120px;padding:6px 10px;" />
+              <input id="cfg-promo-ends" type="date" value="${escapeHtml(promo.ends_at || '')}" class="form-control" style="width:155px;padding:6px 10px;" />
             </div>
           </div>
-          <input id="cfg-promo-text" type="text" maxlength="200" value="${escapeHtml(promo.text || '')}" class="form-control" placeholder="VD: 🎁 Giảm đặc biệt học phí đầu năm học mới cho 50 phụ huynh đầu tiên!" />
+          <input id="cfg-promo-text" type="text" maxlength="200" value="${escapeHtml(promo.banner_text || promo.text || '')}" class="form-control" placeholder="VD: 🎁 Giảm đặc biệt học phí đầu năm học mới cho 50 phụ huynh đầu tiên!" />
         </div>
 
         <!-- 3 Editable Plan Cards with Perks -->
@@ -850,7 +850,7 @@ export async function renderAdminPortal(container, callbacks) {
           },
           promo: {
             enabled: Boolean(body.querySelector('#cfg-promo-enabled')?.checked),
-            text: body.querySelector('#cfg-promo-text')?.value?.trim() || '',
+            banner_text: body.querySelector('#cfg-promo-text')?.value?.trim() || '',
             ends_at: body.querySelector('#cfg-promo-ends')?.value?.trim() || '',
           },
         },
@@ -1743,8 +1743,7 @@ export async function renderAdminPortal(container, callbacks) {
     body.querySelector('#btn-reset-sys-cfg')?.addEventListener('click', async () => {
       if (!window.confirm('Đặt lại mục Hiển Thị và Thời Gian Học An Toàn về mặc định?')) return;
       try {
-        await api.adminResetSiteConfigSection('display');
-        const res = await api.adminResetSiteConfigSection('safety');
+        const res = await api.adminResetSiteConfigSection('display_safety');
         fullConfig = res.config || fullConfig;
         if (res.public_config) siteConfig.setConfig(res.public_config, { broadcast: true });
         sound.playCorrect();

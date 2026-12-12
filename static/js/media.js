@@ -98,7 +98,7 @@ export const DEFAULT_PUBLIC_CONFIG = {
   },
   promo: {
     enabled: false,
-    text: '🎁 Ưu đãi học phí đặc biệt tháng này — Đăng ký gói 1 Năm tiết kiệm ngay 66%!',
+    banner_text: '🎁 Ưu đãi học phí đặc biệt tháng này — Đăng ký gói 1 Năm tiết kiệm ngay 66%!',
     ends_at: '',
   },
   display: {
@@ -116,6 +116,7 @@ export const DEFAULT_PUBLIC_CONFIG = {
     break_reminder_text: 'Bé học rất ngoan rồi! Mình nghỉ mắt 20 giây, uống ngụm nước và vận động nhẹ cùng bố mẹ nhé!',
   },
   version: '',
+  revision: 0,
   certificate: {
     cert_title: 'PHIẾU BÉ NGOAN',
     cert_org: 'LỚP HỌC MẦM NON CÔ TRANG KIDS',
@@ -189,13 +190,12 @@ class SiteConfigStore {
     this._autoSyncStarted = true;
     const checkFresh = async () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      const prevVersion = this.data?.version || '';
-      const prevJson = JSON.stringify(this.data?.plans || []);
       try {
         const res = await api.getSiteConfig();
         if (res && typeof res === 'object') {
-          const nextJson = JSON.stringify(res.plans || []);
-          if ((res.version && res.version !== prevVersion) || nextJson !== prevJson) {
+          const curRev = Number(this.data?.revision || 0);
+          const nextRev = Number(res.revision || 0);
+          if (nextRev > curRev || (nextRev === curRev && res.version && res.version !== this.data?.version)) {
             this.setConfig(res, { broadcast: false });
           }
         }
@@ -219,6 +219,13 @@ class SiteConfigStore {
 
   setConfig(next, { broadcast = true } = {}) {
     if (!next || typeof next !== 'object') return;
+    const curRev = Number(this.data?.revision || 0);
+    const hasNextRev = typeof next.revision === 'number' || (typeof next.revision === 'string' && next.revision !== '');
+    const nextRev = hasNextRev ? Number(next.revision) : curRev;
+    if (hasNextRev && nextRev < curRev) {
+      // Reject stale poll/broadcast older than our already-applied revision
+      return;
+    }
     this.data = {
       ...DEFAULT_PUBLIC_CONFIG,
       ...next,
@@ -231,6 +238,7 @@ class SiteConfigStore {
       display: { ...DEFAULT_PUBLIC_CONFIG.display, ...(next.display || {}) },
       safety: { ...DEFAULT_PUBLIC_CONFIG.safety, ...(next.safety || {}) },
       version: next.version || this.data?.version || '',
+      revision: Math.max(curRev, Number.isFinite(nextRev) ? nextRev : curRev),
     };
     this.applyTheme();
     this._notify();

@@ -29,7 +29,31 @@ class ScreenTimeManager {
     this.breakOpen = false;
     this.kidLockActive = false;
     this._tickId = null;
+    this._breakIv = null;
     this._listeners = new Set();
+  }
+
+  _getBreakRoot() {
+    if (typeof document === 'undefined' || !document.body) return null;
+    let el = document.getElementById('break-modal-root');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'break-modal-root';
+      el.style.position = 'relative';
+      el.style.zIndex = '10020';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  _clearBreakOverlay() {
+    if (this._breakIv) {
+      clearInterval(this._breakIv);
+      this._breakIv = null;
+    }
+    this.breakOpen = false;
+    const br = document.getElementById('break-modal-root');
+    if (br) br.innerHTML = '';
   }
 
   subscribe(fn) {
@@ -108,6 +132,11 @@ class ScreenTimeManager {
 
   stopPlaying() {
     this.isPlaying = false;
+    if (this._tickId) {
+      clearInterval(this._tickId);
+      this._tickId = null;
+    }
+    this._clearBreakOverlay();
     this._saveDaily();
     this._emit();
   }
@@ -137,8 +166,8 @@ class ScreenTimeManager {
     this._emit();
   }
 
-  openMathGate({ title = '🔐 Xác Nhận Phụ Huynh', subtitle = 'Giải phép tính nhỏ để tiếp tục:', onSuccess }) {
-    const root = document.getElementById('modal-root');
+  openMathGate({ title = '🔐 Xác Nhận Phụ Huynh', subtitle = 'Giải phép tính nhỏ để tiếp tục:', onSuccess, onCancel = null, rootEl = null }) {
+    const root = rootEl || document.getElementById('modal-root');
     if (!root) return;
     const a = 3 + Math.floor(Math.random() * 6);
     const b = 3 + Math.floor(Math.random() * 6);
@@ -160,19 +189,20 @@ class ScreenTimeManager {
         </div>
       </div>
     `;
-    const close = () => {
+    const cancel = () => {
       root.innerHTML = '';
+      if (typeof onCancel === 'function') onCancel();
     };
-    root.querySelector('#math-gate-close')?.addEventListener('click', close);
+    root.querySelector('#math-gate-close')?.addEventListener('click', cancel);
     root.querySelector('#math-gate-bg')?.addEventListener('click', (e) => {
-      if (e.target.id === 'math-gate-bg') close();
+      if (e.target.id === 'math-gate-bg') cancel();
     });
     root.querySelector('#math-gate-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const val = Number(root.querySelector('#math-gate-input')?.value);
       if (val === ans) {
         sound.playCorrect();
-        close();
+        root.innerHTML = '';
         if (typeof onSuccess === 'function') onSuccess();
       } else {
         sound.playRetry();
@@ -186,69 +216,83 @@ class ScreenTimeManager {
     if (this.breakOpen) return;
     this.breakOpen = true;
     const lim = this.getLimits();
-    const root = document.getElementById('modal-root');
+    const root = this._getBreakRoot();
     if (!root) {
       this.breakOpen = false;
       return;
     }
+    const isDaily = reason === 'daily';
     let restSec = 20;
     sound.speakScript(lim.breakText, { gentle: true, interrupt: true });
 
-    root.innerHTML = `
-      <div class="modal-backdrop" id="break-overlay-bg">
-        <div class="modal-box" role="dialog" aria-modal="true" style="max-width:480px;text-align:center;">
-          <div style="font-size:3.2rem;line-height:1.1;">👀🌿💧</div>
-          <span class="pill pill-mint" style="margin-top:8px;">
-            ${reason === 'daily' ? `⏰ Đã đủ ${lim.dailyMin} phút học hôm nay` : `⏱️ Đã học đủ ${lim.sessionMin} phút phiên này`}
-          </span>
-          <h2 style="margin-top:10px;font-size:1.4rem;">Giờ Nghỉ Mắt Bảo Vệ Thị Lực!</h2>
-          <p style="color:var(--ink-600);font-weight:700;margin:10px 0 16px;">${escapeHtml(lim.breakText)}</p>
-          <div class="break-timer-ring" id="break-countdown">20s</div>
-          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px;">
-            <button type="button" class="btn btn-success" id="break-resume-btn" disabled>⏳ Đang nghỉ mắt (20s)</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="break-parent-extend">🔐 Phụ huynh gia hạn +15 phút</button>
+    const renderBreakDom = () => {
+      root.innerHTML = `
+        <div class="modal-backdrop" id="break-overlay-bg">
+          <div class="modal-box" role="dialog" aria-modal="true" style="max-width:480px;text-align:center;">
+            <div style="font-size:3.2rem;line-height:1.1;">👀🌿💧</div>
+            <span class="pill pill-mint" style="margin-top:8px;">
+              ${isDaily ? `⏰ Đã đủ ${lim.dailyMin} phút học hôm nay` : `⏱️ Đã học đủ ${lim.sessionMin} phút phiên này`}
+            </span>
+            <h2 style="margin-top:10px;font-size:1.4rem;">Giờ Nghỉ Mắt Bảo Vệ Thị Lực!</h2>
+            <p style="color:var(--ink-600);font-weight:700;margin:10px 0 16px;">${escapeHtml(lim.breakText)}</p>
+            <div class="break-timer-ring" id="break-countdown">${restSec > 0 ? `${restSec}s` : '✨'}</div>
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px;">
+              ${
+                isDaily
+                  ? `<button type="button" class="btn btn-coral" id="break-parent-extend">🔐 Phụ huynh xác nhận gia hạn +15 phút</button>`
+                  : `<button type="button" class="btn btn-success" id="break-resume-btn" ${restSec > 0 ? 'disabled' : ''}>${restSec > 0 ? `⏳ Đang nghỉ mắt (${restSec}s)` : '🌟 Nghỉ mắt xong — Tiếp tục học!'}</button>
+                     <button type="button" class="btn btn-ghost btn-sm" id="break-parent-extend">🔐 Phụ huynh bỏ qua &amp; +15p</button>`
+              }
+            </div>
           </div>
         </div>
-      </div>
-    `;
+      `;
 
-    const cdEl = root.querySelector('#break-countdown');
-    const resumeBtn = root.querySelector('#break-resume-btn');
-    const iv = setInterval(() => {
-      restSec -= 1;
-      if (cdEl) cdEl.textContent = restSec > 0 ? `${restSec}s` : '✨';
-      if (restSec <= 0) {
-        clearInterval(iv);
-        if (resumeBtn) {
-          resumeBtn.disabled = false;
-          resumeBtn.textContent = '🌟 Nghỉ mắt xong — Tiếp tục học!';
-        }
+      const cdEl = root.querySelector('#break-countdown');
+      const resumeBtn = root.querySelector('#break-resume-btn');
+      if (this._breakIv) clearInterval(this._breakIv);
+      if (restSec > 0) {
+        this._breakIv = setInterval(() => {
+          restSec -= 1;
+          if (cdEl) cdEl.textContent = restSec > 0 ? `${restSec}s` : '✨';
+          if (restSec <= 0) {
+            clearInterval(this._breakIv);
+            this._breakIv = null;
+            if (resumeBtn) {
+              resumeBtn.disabled = false;
+              resumeBtn.textContent = '🌟 Nghỉ mắt xong — Tiếp tục học!';
+            }
+          }
+        }, 1000);
       }
-    }, 1000);
 
-    const finishBreak = (addMin = 15) => {
-      clearInterval(iv);
-      this.breakOpen = false;
-      if (reason === 'daily') this.extraDailySec += addMin * 60;
-      else this.extraSessionSec += addMin * 60;
-      root.innerHTML = '';
-      this._emit();
+      const finishBreak = (addMin = 15) => {
+        if (isDaily) this.extraDailySec += addMin * 60;
+        else this.extraSessionSec += addMin * 60;
+        this._clearBreakOverlay();
+        this._emit();
+      };
+
+      resumeBtn?.addEventListener('click', () => finishBreak(15));
+      root.querySelector('#break-parent-extend')?.addEventListener('click', () => {
+        if (this._breakIv) {
+          clearInterval(this._breakIv);
+          this._breakIv = null;
+        }
+        // Keep breakOpen = true while parent solves the math gate so ticks never replace it!
+        this.openMathGate({
+          title: '🔐 Gia Hạn Thêm 15 Phút',
+          subtitle: 'Ba mẹ giải phép tính để xác nhận cho bé học thêm 15 phút:',
+          rootEl: root,
+          onSuccess: () => finishBreak(15),
+          onCancel: () => {
+            if (this.breakOpen) renderBreakDom();
+          },
+        });
+      });
     };
 
-    resumeBtn?.addEventListener('click', () => finishBreak(15));
-    root.querySelector('#break-parent-extend')?.addEventListener('click', () => {
-      clearInterval(iv);
-      this.breakOpen = false;
-      this.openMathGate({
-        title: '🔐 Gia Hạn Thêm 15 Phút',
-        subtitle: 'Ba mẹ xác nhận cho bé học thêm 15 phút nữa:',
-        onSuccess: () => {
-          if (reason === 'daily') this.extraDailySec += 15 * 60;
-          else this.extraSessionSec += 15 * 60;
-          this._emit();
-        },
-      });
-    });
+    renderBreakDom();
   }
 
   openSafetyGuideModal(child, showToast) {

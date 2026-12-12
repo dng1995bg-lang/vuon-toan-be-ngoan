@@ -294,8 +294,8 @@ export class TouchArcadeRunner {
     const { ctx: dCtx } = setupHiDpiCanvas(drawCv, W, H);
     const { ctx: gCtx } = setupHiDpiCanvas(guideCv, W, H);
 
-    dCtx.fillStyle = '#FFFFFF';
-    dCtx.fillRect(0, 0, W, H);
+    drawCv.style.backgroundColor = paperColors[paperIdx];
+    dCtx.clearRect(0, 0, W, H);
 
     let currentColor = this.game.params && this.game.params.pack === 'glitter' ? 'glitter' : '#FF4D6D';
     let activeStamp = null;
@@ -516,7 +516,8 @@ export class TouchArcadeRunner {
       dCtx.lineJoin = 'round';
       dCtx.lineWidth = brushSize;
       if (currentColor === 'eraser') {
-        dCtx.strokeStyle = paperColors[paperIdx];
+        dCtx.globalCompositeOperation = 'destination-out';
+        dCtx.strokeStyle = 'rgba(0,0,0,1)';
       } else if (currentColor === 'rainbow' || currentColor === 'glitter') {
         rainbowHue = (rainbowHue + (currentColor === 'glitter' ? 9 : 5)) % 360;
         dCtx.strokeStyle = `hsl(${rainbowHue}, 92%, 58%)`;
@@ -615,21 +616,7 @@ export class TouchArcadeRunner {
     this._on(this.container.querySelector('#paint-paper-bg'), 'click', () => {
       sound.playTap();
       paperIdx = (paperIdx + 1) % paperColors.length;
-      const snapshot = drawCv.toDataURL('image/png');
-      dCtx.fillStyle = paperColors[paperIdx];
-      dCtx.fillRect(0, 0, W, H);
-      if (strokeCount > 0) {
-        const img = new Image();
-        img.onload = () => {
-          dCtx.globalAlpha = 0.85;
-          dCtx.drawImage(img, 0, 0, W, H);
-          dCtx.globalAlpha = 1;
-          saveHistory();
-        };
-        img.src = snapshot;
-      } else {
-        saveHistory();
-      }
+      drawCv.style.backgroundColor = paperColors[paperIdx];
       this._setFeedback('🎨 Đã đổi màu giấy vẽ xinh xắn!', 'ok');
     });
 
@@ -654,15 +641,17 @@ export class TouchArcadeRunner {
       });
     });
 
+    let undoSeq = 0;
     this._on(this.container.querySelector('#paint-undo'), 'click', () => {
       sound.playTap();
       if (history.length <= 1) return;
       history.pop();
+      const mySeq = ++undoSeq;
       const prev = history[history.length - 1];
       const img = new Image();
       img.onload = () => {
-        dCtx.fillStyle = '#FFFFFF';
-        dCtx.fillRect(0, 0, W, H);
+        if (mySeq !== undoSeq || this.destroyed) return;
+        dCtx.clearRect(0, 0, W, H);
         dCtx.drawImage(img, 0, 0, W, H);
       };
       img.src = prev;
@@ -670,8 +659,8 @@ export class TouchArcadeRunner {
 
     this._on(this.container.querySelector('#paint-clear'), 'click', () => {
       sound.playTap();
-      dCtx.fillStyle = paperColors[paperIdx];
-      dCtx.fillRect(0, 0, W, H);
+      undoSeq += 1;
+      dCtx.clearRect(0, 0, W, H);
       saveHistory();
     });
 
@@ -681,6 +670,8 @@ export class TouchArcadeRunner {
       merged.width = drawCv.width;
       merged.height = drawCv.height;
       const mCtx = merged.getContext('2d');
+      mCtx.fillStyle = paperColors[paperIdx];
+      mCtx.fillRect(0, 0, merged.width, merged.height);
       mCtx.drawImage(drawCv, 0, 0);
       mCtx.drawImage(guideCv, 0, 0);
       const a = document.createElement('a');
