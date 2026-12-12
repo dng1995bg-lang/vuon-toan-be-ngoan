@@ -102,26 +102,98 @@ export async function openPaymentCheckoutModal({
   let selectedPlan = initialOrder?.plan || initialPlan || 'yearly';
   let order = initialOrder || null;
 
+  let orderReqSeq = 0;
+  let closed = false;
+
+  // Returns the order, or null if a newer request superseded this one (or modal closed).
   const ensureOrder = async (planId) => {
-    selectedPlan = planId;
+    const mySeq = ++orderReqSeq;
     const res = await api.createPaymentOrder(planId, checkoutToken);
+    if (mySeq !== orderReqSeq || closed) return null;
+    selectedPlan = planId;
     order = res.order;
     if (res.config) cfg = res.config;
     return order;
   };
 
-  const close = () => {
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape' || e.key === 'Esc') close();
+  };
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    orderReqSeq++;
+    document.removeEventListener('keydown', onKeyDown);
     modalRoot.innerHTML = '';
+  }
+
+  // Legacy offscreen-textarea copy: works on iOS Safari when the async Clipboard API is missing/blocked.
+  const execCopy = (txt) => {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.setAttribute('readonly', '');
+    ta.setAttribute('aria-hidden', 'true');
+    ta.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0;font-size:16px;';
+    document.body.appendChild(ta);
+    let ok = false;
+    try {
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ta.setSelectionRange(0, txt.length);
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+    return ok;
   };
 
   const copyText = async (txt, msg) => {
+    let ok = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(txt);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+    }
+    if (!ok) ok = execCopy(txt);
+    if (showToast) {
+      if (ok) showToast(msg, 'success');
+      else showToast(`Hãy giữ chạm để sao chép: ${txt}`, 'info');
+    }
+    return ok;
+  };
+
+  const saveQr = async (src) => {
     try {
-      await navigator.clipboard.writeText(txt);
-      if (showToast) showToast(msg, 'success');
-    } catch {
-      if (showToast) showToast(`Sao chép: ${txt}`, 'info');
+      const resp = await fetch(src);
+      const blob = await resp.blob();
+      const ext = blob.type.includes('jpeg') ? 'jpg' : 'png';
+      const file = new File([blob], `vietqr-cotrang-kids.${ext}`, { type: blob.type || 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Mã VietQR Cô Trang Kids' });
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      if (showToast) showToast('💾 Đã tải mã QR! Mở app ngân hàng → Quét QR từ ảnh nhé.', 'success');
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      window.open(src, '_blank', 'noopener');
+      if (showToast) showToast('🖼️ Giữ chạm vào ảnh QR → “Lưu vào Ảnh” rồi nhập trong app ngân hàng nhé!', 'info');
     }
   };
+
+  document.addEventListener('keydown', onKeyDown);
 
   const render = () => {
     const bank = cfg.bank;
@@ -134,7 +206,7 @@ export async function openPaymentCheckoutModal({
     modalRoot.innerHTML = `
       <div class="modal-backdrop" id="pay-modal-bg">
         <div class="modal-box payment-modal-box" role="dialog" aria-modal="true" aria-label="Thanh toán VietQR Cô Trang Kids">
-          <button type="button" class="modal-close" id="pay-modal-close">×</button>
+          <button type="button" class="modal-close" id="pay-modal-close" aria-label="Đóng">×</button>
 
           <div style="text-align:center;margin-bottom:14px;">
             <span class="pill pill-sun">💳 Thanh Toán VietQR Siêu Nhanh • BIDV</span>
@@ -161,6 +233,10 @@ export async function openPaymentCheckoutModal({
               </div>
               <div style="font-size:0.78rem;color:var(--ink-500);font-weight:700;margin-top:6px;">
                 Quét bằng App Ngân hàng bất kỳ (tự điền sẵn số tiền &amp; mã đơn)
+              </div>
+              <a href="${escapeHtml(qrSrc)}" id="pay-qr-save" download="vietqr-cotrang-kids.png" class="btn btn-ghost btn-sm" style="margin-top:8px;display:inline-block;text-decoration:none;">💾 Lưu / Tải mã QR</a>
+              <div style="font-size:0.74rem;color:var(--ink-500);font-weight:700;margin-top:4px;">
+                📱 Đang dùng chính điện thoại này? Bấm “Lưu / Tải mã QR” (hoặc giữ chạm vào ảnh), rồi mở app BIDV / MB / VCB → Quét QR từ ảnh.
               </div>
             </div>
 
@@ -239,13 +315,20 @@ export async function openPaymentCheckoutModal({
         sound.playTap();
         btn.disabled = true;
         try {
-          await ensureOrder(nextPlan);
-          render();
+          const o = await ensureOrder(nextPlan);
+          if (o && !closed) render();
         } catch (err) {
+          if (closed) return;
+          // Only surface the error if no newer request has taken over.
           if (showToast) showToast(err.message, 'error');
           btn.disabled = false;
         }
       });
+    });
+
+    modalRoot.querySelector('#pay-qr-save')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      saveQr(modalRoot.querySelector('#pay-qr-img')?.src || qrSrc);
     });
 
     modalRoot.querySelector('#copy-stk-btn')?.addEventListener('click', () => {
@@ -255,9 +338,11 @@ export async function openPaymentCheckoutModal({
       copyText(code, `📋 Đã copy nội dung chuyển khoản: ${code}`);
     });
 
-    modalRoot.querySelector('#btn-open-zalo')?.addEventListener('click', async () => {
-      await copyText(zaloText, '📋 Đã copy mẫu tin nhắn! Hãy dán vào Zalo 0355346135 và gửi kèm ảnh chuyển khoản nhé!');
+    modalRoot.querySelector('#btn-open-zalo')?.addEventListener('click', () => {
+      // Open synchronously inside the tap so iOS Safari doesn't block the popup,
+      // then copy (the copy starts in the same tick; no await precedes window.open).
       window.open(bank.zalo_url || 'https://zalo.me/0355346135', '_blank', 'noopener');
+      copyText(zaloText, '📋 Đã copy mẫu tin nhắn! Dán vào Zalo 0355346135 và gửi kèm ảnh chuyển khoản nhé!');
     });
 
     modalRoot.querySelector('#btn-report-paid')?.addEventListener('click', async (e) => {
@@ -296,8 +381,9 @@ export async function openPaymentCheckoutModal({
     if (!order) {
       await ensureOrder(selectedPlan);
     }
-    render();
+    if (!closed) render();
   } catch (err) {
+    close();
     if (showToast) showToast(err.message, 'error');
   }
 }
