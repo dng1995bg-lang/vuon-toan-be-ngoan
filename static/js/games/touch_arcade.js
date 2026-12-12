@@ -19,23 +19,7 @@ import { confetti } from '../confetti.js';
 import { escapeHtml } from '../curriculum.js';
 import { renderIconSvg, renderTeacherSvg } from '../svg-art.js';
 import { pickRandom, shuffle } from './engine.js';
-
-function makePlayId() {
-  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `touch-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-function setupHiDpiCanvas(canvas, cssW, cssH) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = Math.max(1, Math.round(cssW * dpr));
-  canvas.height = Math.max(1, Math.round(cssH * dpr));
-  canvas.style.width = `${cssW}px`;
-  canvas.style.height = `${cssH}px`;
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { ctx, dpr, w: cssW, h: cssH };
-}
+import { formatChildLabel, makePlayId, setupHiDpiCanvas } from './touch_common.js';
 
 export class TouchArcadeRunner {
   constructor(container, config) {
@@ -235,8 +219,12 @@ export class TouchArcadeRunner {
       { id: '#8B5A2B', name: 'Nâu gấu' },
       { id: '#1E293B', name: 'Đen nét' },
       { id: 'rainbow', name: '🌈 Cầu vồng' },
+      { id: 'glitter', name: '✨ Kim tuyến Crayola' },
       { id: 'eraser', name: '🧽 Tẩy' },
     ];
+    const stamps = ['⭐', '🌸', '🦋', '🚗', '❤️', '🌈'];
+    const paperColors = ['#FFFFFF', '#FFF9E6', '#EAF6FF', '#FFF0F6', '#ECFDF5'];
+    let paperIdx = 0;
 
     this._renderShell(
       `
@@ -255,11 +243,17 @@ export class TouchArcadeRunner {
             ${colors
               .map(
                 (c, i) => `
-              <button type="button" class="paint-swatch ${i === 0 ? 'active' : ''} ${c.id === 'rainbow' ? 'is-rainbow' : ''} ${c.id === 'eraser' ? 'is-eraser' : ''}"
+              <button type="button" class="paint-swatch ${i === 0 ? 'active' : ''} ${c.id === 'rainbow' || c.id === 'glitter' ? 'is-rainbow' : ''} ${c.id === 'eraser' ? 'is-eraser' : ''}"
                 data-col="${c.id}" title="${c.name}"
                 style="${c.id.startsWith('#') ? `background:${c.id};` : ''}">
-                ${c.id === 'rainbow' ? '🌈' : c.id === 'eraser' ? '🧽' : ''}
+                ${c.id === 'rainbow' ? '🌈' : c.id === 'glitter' ? '✨' : c.id === 'eraser' ? '🧽' : ''}
               </button>`
+              )
+              .join('')}
+            ${stamps
+              .map(
+                (st) => `
+              <button type="button" class="paint-swatch" data-stamp="${st}" title="Con dấu ${st}" style="background:#FFFBEB;font-size:1.15rem;">${st}</button>`
               )
               .join('')}
           </div>
@@ -269,6 +263,7 @@ export class TouchArcadeRunner {
               <button type="button" class="btn btn-ghost btn-sm" data-sz="8">● Nhỏ</button>
               <button type="button" class="btn btn-primary btn-sm" data-sz="18">● Vừa</button>
               <button type="button" class="btn btn-ghost btn-sm" data-sz="34">● To</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="paint-paper-bg" title="Đổi màu giấy nền">🎨 Giấy nền</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-ghost btn-sm" id="paint-undo">↩️ Lùi</button>
@@ -280,16 +275,14 @@ export class TouchArcadeRunner {
         </div>
       </div>
       `,
-      '🎨 Chạm ngón tay hoặc bút iPad để vẽ & tô màu thật đẹp!'
+      '🎨 Xưởng vẽ Crayola: Chạm ngón tay hoặc chuột để vẽ, cọ kim tuyến & đóng dấu!'
     );
 
     this._setScore(0, 5);
-    const childLabel = /^b[eé](?:\s|$)/i.test((this.child.name || '').trim())
-      ? this.child.name.trim()
-      : `Bé ${(this.child.name || 'ngoan').trim()}`;
+    const childLabel = formatChildLabel(this.child.name);
     this._setPrompt(
-      `${childLabel} chọn màu yêu thích rồi vẽ tô thật rực rỡ nhé!`,
-      `${childLabel} ơi, mình cùng vẽ và tô màu thật đẹp nhé! Con chạm chọn màu ở bên dưới, rồi tô lên bức tranh nha!`
+      `${childLabel} chọn màu, cọ kim tuyến hoặc con dấu để sáng tạo bức tranh rực rỡ nhé!`,
+      `${childLabel} ơi, mình cùng vẽ và tô màu thật đẹp nhé! Con có thể chọn màu, cọ kim tuyến lấp lánh hoặc con dấu ngôi sao ở bên dưới nha!`
     );
 
     const wrap = this.container.querySelector('#paint-wrap');
@@ -304,7 +297,8 @@ export class TouchArcadeRunner {
     dCtx.fillStyle = '#FFFFFF';
     dCtx.fillRect(0, 0, W, H);
 
-    let currentColor = '#FF4D6D';
+    let currentColor = this.game.params && this.game.params.pack === 'glitter' ? 'glitter' : '#FF4D6D';
+    let activeStamp = null;
     let brushSize = 18;
     let currentTpl = templates[0].id;
     let rainbowHue = 0;
@@ -312,6 +306,12 @@ export class TouchArcadeRunner {
     let lastPt = null;
     let strokeCount = 0;
     const history = [];
+
+    if (currentColor === 'glitter') {
+      this.container.querySelectorAll('[data-col]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.col === 'glitter');
+      });
+    }
 
     const saveHistory = () => {
       try {
@@ -516,10 +516,10 @@ export class TouchArcadeRunner {
       dCtx.lineJoin = 'round';
       dCtx.lineWidth = brushSize;
       if (currentColor === 'eraser') {
-        dCtx.strokeStyle = '#FFFFFF';
-      } else if (currentColor === 'rainbow') {
-        rainbowHue = (rainbowHue + 5) % 360;
-        dCtx.strokeStyle = `hsl(${rainbowHue}, 92%, 56%)`;
+        dCtx.strokeStyle = paperColors[paperIdx];
+      } else if (currentColor === 'rainbow' || currentColor === 'glitter') {
+        rainbowHue = (rainbowHue + (currentColor === 'glitter' ? 9 : 5)) % 360;
+        dCtx.strokeStyle = `hsl(${rainbowHue}, 92%, 58%)`;
       } else {
         dCtx.strokeStyle = currentColor;
       }
@@ -527,15 +527,44 @@ export class TouchArcadeRunner {
       dCtx.moveTo(a.x, a.y);
       dCtx.lineTo(b.x, b.y);
       dCtx.stroke();
+      if (currentColor === 'glitter') {
+        for (let i = 0; i < 4; i++) {
+          const ox = (Math.random() - 0.5) * (brushSize * 1.45);
+          const oy = (Math.random() - 0.5) * (brushSize * 1.45);
+          const r = 1.6 + Math.random() * 2.6;
+          dCtx.fillStyle = i % 2 === 0 ? '#FFFFFF' : `hsl(${(rainbowHue + i * 55) % 360}, 100%, 72%)`;
+          dCtx.beginPath();
+          dCtx.arc(b.x + ox, b.y + oy, r, 0, Math.PI * 2);
+          dCtx.fill();
+        }
+      }
+      dCtx.restore();
+    };
+
+    const drawStampAt = (pt, emoji) => {
+      dCtx.save();
+      const sz = Math.max(30, brushSize * 2.2);
+      dCtx.font = `${sz}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+      dCtx.textAlign = 'center';
+      dCtx.textBaseline = 'middle';
+      dCtx.fillText(emoji, pt.x, pt.y);
       dCtx.restore();
     };
 
     this._on(drawCv, 'pointerdown', (e) => {
       e.preventDefault();
       sound.unlockFromGesture();
+      const pt = getPos(e);
+      if (activeStamp) {
+        sound.playTap();
+        drawStampAt(pt, activeStamp);
+        saveHistory();
+        strokeCount += 1;
+        this._setScore(Math.min(5, Math.ceil(strokeCount / 2)), 5);
+        return;
+      }
       drawing = true;
       drawCv.setPointerCapture(e.pointerId);
-      const pt = getPos(e);
       lastPt = pt;
       drawSeg(pt, { x: pt.x + 0.1, y: pt.y + 0.1 });
       strokeCount += 1;
@@ -566,10 +595,42 @@ export class TouchArcadeRunner {
     this.container.querySelectorAll('[data-col]').forEach((btn) => {
       this._on(btn, 'click', () => {
         sound.playTap();
+        activeStamp = null;
         currentColor = btn.dataset.col;
-        this.container.querySelectorAll('[data-col]').forEach((b) => b.classList.remove('active'));
+        this.container.querySelectorAll('[data-col], [data-stamp]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
       });
+    });
+
+    this.container.querySelectorAll('[data-stamp]').forEach((btn) => {
+      this._on(btn, 'click', () => {
+        sound.playTap();
+        activeStamp = btn.dataset.stamp;
+        this.container.querySelectorAll('[data-col], [data-stamp]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this._setFeedback(`✨ Bé chạm lên giấy vẽ để đóng dấu ${activeStamp} thật vui nhé!`, 'ok');
+      });
+    });
+
+    this._on(this.container.querySelector('#paint-paper-bg'), 'click', () => {
+      sound.playTap();
+      paperIdx = (paperIdx + 1) % paperColors.length;
+      const snapshot = drawCv.toDataURL('image/png');
+      dCtx.fillStyle = paperColors[paperIdx];
+      dCtx.fillRect(0, 0, W, H);
+      if (strokeCount > 0) {
+        const img = new Image();
+        img.onload = () => {
+          dCtx.globalAlpha = 0.85;
+          dCtx.drawImage(img, 0, 0, W, H);
+          dCtx.globalAlpha = 1;
+          saveHistory();
+        };
+        img.src = snapshot;
+      } else {
+        saveHistory();
+      }
+      this._setFeedback('🎨 Đã đổi màu giấy vẽ xinh xắn!', 'ok');
     });
 
     this.container.querySelectorAll('[data-sz]').forEach((btn) => {
@@ -609,7 +670,7 @@ export class TouchArcadeRunner {
 
     this._on(this.container.querySelector('#paint-clear'), 'click', () => {
       sound.playTap();
-      dCtx.fillStyle = '#FFFFFF';
+      dCtx.fillStyle = paperColors[paperIdx];
       dCtx.fillRect(0, 0, W, H);
       saveHistory();
     });
@@ -644,15 +705,33 @@ export class TouchArcadeRunner {
      2. DOTTED TRACING (Bé Học Chữ — Letters, Numbers 1–10 & Shapes)
      ===================================================================== */
   _mountTrace() {
-    const pack = (this.game.params || {}).pack || 'abc';
+    const pack = (this.game.params || {}).pack || (this.game.params || {}).mode || 'abc';
     const items =
-      pack === '123'
-        ? shuffle(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']).slice(0, 5).map((n) => ({
-            glyph: n,
-            label: `Số ${n}`,
-            speak: `Bé lấy ngón tay tô theo nét đứt số ${numberToWordVN(Number(n))} thật khéo nhé!`,
-          }))
-        : pack === 'shapes'
+      pack === '123' || pack === 'numbers_09'
+        ? shuffle(pack === 'numbers_09' ? ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] : ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
+            .slice(0, 5)
+            .map((n) => ({
+              glyph: n,
+              label: `Số ${n}`,
+              speak: `Bé lấy ngón tay tô theo nét đứt số ${numberToWordVN(Number(n))} thật khéo nhé!`,
+            }))
+        : pack === 'vn_diacritics'
+          ? shuffle([
+              { glyph: 'Ă', label: 'Chữ Ă', speak: 'Bé tập tô chữ Á có chiếc nón ngược nha!' },
+              { glyph: 'Â', label: 'Chữ Â', speak: 'Bé tập tô chữ Ớ có chiếc mũ xinh nha!' },
+              { glyph: 'Đ', label: 'Chữ Đ', speak: 'Bé tập tô chữ Đờ có nét gạch ngang nhé!' },
+              { glyph: 'Ê', label: 'Chữ Ê', speak: 'Bé tập tô chữ Ê đội mũ thật khéo!' },
+              { glyph: 'Ô', label: 'Chữ Ô', speak: 'Bé tập tô chữ Ô tròn xoe đội mũ nào!' },
+              { glyph: 'Ơ', label: 'Chữ Ơ', speak: 'Bé tập tô chữ Ơ có chiếc râu xinh nha!' },
+              { glyph: 'Ư', label: 'Chữ Ư', speak: 'Bé tập tô chữ Ư thật ngay ngắn nhé!' },
+            ]).slice(0, 5)
+          : pack === 'abc_extended'
+            ? shuffle(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'K', 'L', 'M', 'O', 'P', 'S', 'T']).slice(0, 5).map((ch) => ({
+                glyph: ch,
+                label: `Chữ ${ch}`,
+                speak: `Bé lấy ngón tay tô chữ cái ${ch} thật đẹp nhé!`,
+              }))
+            : pack === 'shapes'
           ? [
               { glyph: 'circle', isShape: true, label: 'Hình Tròn', speak: 'Bé tô vòng tròn thật đều theo các ngôi sao nhé!' },
               { glyph: 'square', isShape: true, label: 'Hình Vuông', speak: 'Bé tô các cạnh của hình vuông nhé!' },
@@ -1650,11 +1729,14 @@ export class TouchArcadeRunner {
 
     const songs = [
       { id: 'sao', title: '⭐ Ngôi Sao Nhỏ (Twinkle)', notes: [0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0] },
+      { id: 'buom', title: '🦋 Kìa Con Bướm Vàng', notes: [0, 1, 2, 0, 0, 1, 2, 0, 2, 3, 4, 2, 3, 4] },
       { id: 'vit', title: '🦆 Một Con Vịt', notes: [0, 2, 4, 4, 5, 4, 2, 0, 1, 2, 4, 2, 0] },
       { id: 'free', title: '🎹 Tự Do Sáng Tác', notes: [] },
     ];
 
-    let activeSong = songs[0];
+    const startFree = this.game.params && this.game.params.mode === 'free';
+    const startClassic = this.game.params && this.game.params.songPack === 'classic';
+    let activeSong = startFree ? songs[3] : startClassic ? songs[1] : songs[0];
     let step = 0;
     let freeHits = 0;
 
@@ -1662,7 +1744,7 @@ export class TouchArcadeRunner {
       `
       <div class="xylo-stage">
         <div class="filter-strip" style="justify-content:center;margin-bottom:14px;">
-          ${songs.map((s, i) => `<button type="button" class="stage-filter-pill ${i === 0 ? 'active' : ''}" data-song="${s.id}">${s.title}</button>`).join('')}
+          ${songs.map((s) => `<button type="button" class="stage-filter-pill ${s.id === activeSong.id ? 'active' : ''}" data-song="${s.id}">${s.title}</button>`).join('')}
         </div>
 
         <div class="xylo-keys-row" id="xylo-keys">
