@@ -146,7 +146,7 @@ PAYMENT_PLANS: Dict[str, Dict[str, Any]] = {
     "monthly": {
         "id": "monthly",
         "name": "Gói 1 Tháng",
-        "subtitle": "Mở khóa trọn bộ 128 trò chơi & 6 giọng AI trong 30 ngày",
+        "subtitle": "Mở khóa trọn bộ 200 trò chơi chuẩn Bộ GD&ĐT & 6 giọng AI trong 30 ngày",
         "amount": 99000,
         "original_amount": None,
         "price_label": "99.000đ",
@@ -155,11 +155,16 @@ PAYMENT_PLANS: Dict[str, Dict[str, Any]] = {
         "badge": "Linh hoạt",
         "popular": False,
         "enabled": True,
+        "perks": [
+            "Trọn bộ 200 trò chơi (2–5 tuổi) chuẩn 5 lĩnh vực Bộ GD&ĐT",
+            "88 trò cảm ứng iPad/iPhone & Chuột/Phím PC/Mac + 112 trò Camera",
+            "6 Giọng AI đọc chậm 13 nấc + 5 nhạc nền & Phiếu Bé Ngoan PNG",
+        ],
     },
     "yearly": {
         "id": "yearly",
         "name": "Gói 1 Năm",
-        "subtitle": "Tiết kiệm 66% — chỉ ~33.000đ/tháng học trọn năm",
+        "subtitle": "Tiết kiệm 66% — chỉ ~33.000đ/tháng học trọn năm không quảng cáo",
         "amount": 399000,
         "original_amount": 1188000,
         "price_label": "399.000đ",
@@ -168,6 +173,11 @@ PAYMENT_PLANS: Dict[str, Dict[str, Any]] = {
         "badge": "Phổ biến nhất",
         "popular": True,
         "enabled": True,
+        "perks": [
+            "Tiết kiệm lớn — học xuyên suốt cả năm học 2–5 tuổi",
+            "Mở khóa Vẽ Crayola, Ghép hình Vkids, Phonics Monkey & Gõ phím PC",
+            "Hỗ trợ nhiều hồ sơ bé, ảnh nền riêng & nhắc giờ học 20 phút an toàn",
+        ],
     },
     "lifetime": {
         "id": "lifetime",
@@ -181,6 +191,11 @@ PAYMENT_PLANS: Dict[str, Dict[str, Any]] = {
         "badge": "VIP Trọn Đời",
         "popular": False,
         "enabled": True,
+        "perks": [
+            "Thanh toán 1 lần duy nhất — bé học mãi mãi trọn đời VIP",
+            "Miễn phí toàn bộ trò chơi, sự kiện lớp & tính năng mới mãi mãi",
+            "Ưu tiên hỗ trợ trực tiếp cùng Cô Trang qua Zalo",
+        ],
     },
 }
 
@@ -202,23 +217,29 @@ def get_bank_config() -> Dict[str, str]:
 
 
 def build_default_site_config() -> Dict[str, Any]:
+    total_games = sum(len(s) for s in VALID_GAMES_BY_TOPIC.values()) if "VALID_GAMES_BY_TOPIC" in globals() else 200
     return {
         "plans": copy.deepcopy(PAYMENT_PLANS),
         "trial": {
             "enabled": True,
             "days": 3,
-            "banner_text": "🎁 Bé đang dùng thử miễn phí {days} ngày trọn bộ 128 trò chơi — nâng cấp để bé học không giới hạn!",
+            "banner_text": f"🎁 Bé đang dùng thử miễn phí {{days}} ngày trọn bộ {total_games} trò chơi — nâng cấp để bé học không giới hạn!",
+        },
+        "promo": {
+            "enabled": False,
+            "banner_text": "🔥 Ưu đãi đặc biệt tuần này — Đăng ký gói 1 Năm tặng thêm 30 ngày học!",
+            "ends_at": "",
         },
         "bank": get_bank_config(),
         "brand": {
             "site_title": "Cô Trang Kids",
-            "hero_badge": "🌸 Lớp Học Mầm Non Cô Trang • 2–5 Tuổi • Chuẩn Montessori",
+            "hero_badge": "🌸 Lớp Học Mầm Non Cô Trang • 2–5 Tuổi • Chuẩn 5 Lĩnh Vực Bộ GD&ĐT",
             "hero_title": "Hãy để bé phát triển toàn diện nhất cùng Cô Trang Kids",
-            "hero_subtitle": "128 trò chơi Toán tư duy, Chữ cái, Tiếng Anh, Vẽ & Lái xe iPad cùng 6 giọng đọc dịu dàng của Cô Trang — học vui không áp lực, nhận Phiếu Bé Ngoan mỗi ngày!",
+            "hero_subtitle": f"{total_games} trò chơi chuẩn Bộ GD&ĐT cho iPad, iPhone, Windows & MacBook — Toán tư duy, Tiếng Việt, Song ngữ Anh–Việt, Vẽ Crayola, Ghép hình & Luyện Chuột/Phím cùng 6 giọng đọc dịu dàng của Cô Trang!",
             "teacher_name": "Cô Trang",
             "teacher_title": "Giáo viên mầm non tận tâm • Người sáng lập Cô Trang Kids",
             "school_name": "Lớp Học Mầm Non Cô Trang Kids",
-            "announcement_bar": "🎉 Tặng ngay 3 ngày dùng thử miễn phí toàn bộ 128 trò chơi cảm ứng & camera cho bé 2–5 tuổi!",
+            "announcement_bar": f"🎉 Tặng ngay 3 ngày dùng thử miễn phí toàn bộ {total_games} trò chơi không quảng cáo cho bé 2–5 tuổi!",
             "theme_preset": "sky_pastel",
             "bg_overlay_opacity": 20,
             "bg_fit": "cover",
@@ -239,6 +260,20 @@ def build_default_site_config() -> Dict[str, Any]:
             "daily_checkin_points": 5,
             "allow_parent_custom_bg": True,
             "allow_parent_avatar_upload": True,
+        },
+        "display": {
+            "show_pricing": True,
+            "show_smart_filter": True,
+            "show_roadmap": True,
+            "font_scale": 100,
+            "card_radius": "round",
+            "footer_text": f"Lớp Học Mầm Non Cô Trang Kids • {total_games} trò chơi chuẩn Bộ GD&ĐT cho iPad, iPhone, Windows & MacBook",
+        },
+        "safety": {
+            "session_limit_min": 20,
+            "daily_limit_min": 60,
+            "enable_kid_lock": True,
+            "break_reminder_text": "🌸 Bé đã học rất chăm chỉ rồi! Cô Trang mời bé đứng dậy vươn vai, uống nước và nghỉ mắt 5 phút nhé!",
         },
     }
 
@@ -2185,7 +2220,7 @@ class Database:
                 stored = {}
 
         merged = copy.deepcopy(defaults)
-        for section in ("trial", "bank", "brand", "certificate", "points"):
+        for section in ("trial", "promo", "bank", "brand", "certificate", "points", "display", "safety"):
             if isinstance(stored.get(section), dict):
                 for k, v in stored[section].items():
                     if k in merged[section]:
@@ -2220,6 +2255,12 @@ class Database:
             p["period_label"] = period_label_for_days(p["days"])
             p["enabled"] = bool(p.get("enabled", True))
             p["popular"] = bool(p.get("popular", pid == "yearly"))
+            raw_perks = p.get("perks")
+            if isinstance(raw_perks, list):
+                cleaned_perks = [clean_str(x, 100) for x in raw_perks if isinstance(x, str) and clean_str(x, 100)]
+                p["perks"] = cleaned_perks[:6] if cleaned_perks else copy.deepcopy(defaults["plans"][pid]["perks"])
+            else:
+                p["perks"] = copy.deepcopy(defaults["plans"][pid]["perks"])
 
         zalo_p = clean_str(merged["bank"].get("zalo_phone", "0355346135"), 15) or "0355346135"
         merged["bank"]["zalo_phone"] = zalo_p
@@ -2293,6 +2334,10 @@ class Database:
                         dst["enabled"] = bool(src["enabled"])
                     if "popular" in src:
                         dst["popular"] = bool(src["popular"])
+                    if "perks" in src and isinstance(src["perks"], list):
+                        clean_perks = [clean_str(x, 100) for x in src["perks"] if isinstance(x, str) and clean_str(x, 100)]
+                        if clean_perks:
+                            dst["perks"] = clean_perks[:6]
                 if not any(current["plans"][p]["enabled"] for p in ("monthly", "yearly", "lifetime")):
                     conn.execute("ROLLBACK")
                     return None, "Cần bật ít nhất 1 gói học để phụ huynh có thể nâng cấp."
@@ -2436,6 +2481,66 @@ class Database:
                 if "allow_parent_avatar_upload" in p_in:
                     current["points"]["allow_parent_avatar_upload"] = bool(p_in["allow_parent_avatar_upload"])
 
+            if isinstance(patch.get("promo"), dict):
+                pr_in = patch["promo"]
+                if "enabled" in pr_in:
+                    current["promo"]["enabled"] = bool(pr_in["enabled"])
+                if "banner_text" in pr_in:
+                    current["promo"]["banner_text"] = clean_str(pr_in["banner_text"], 200)
+                if "ends_at" in pr_in:
+                    ea = clean_str(pr_in["ends_at"], 25)
+                    if ea:
+                        try:
+                            datetime.date.fromisoformat(ea[:10])
+                            current["promo"]["ends_at"] = ea[:10]
+                        except Exception:
+                            conn.execute("ROLLBACK")
+                            return None, "Ngày kết thúc khuyến mãi không hợp lệ (YYYY-MM-DD)."
+                    else:
+                        current["promo"]["ends_at"] = ""
+
+            if isinstance(patch.get("display"), dict):
+                d_in = patch["display"]
+                for bk in ("show_pricing", "show_smart_filter", "show_roadmap"):
+                    if bk in d_in:
+                        current["display"][bk] = bool(d_in[bk])
+                if "font_scale" in d_in:
+                    try:
+                        fs = int(d_in["font_scale"])
+                    except Exception:
+                        conn.execute("ROLLBACK")
+                        return None, "Cỡ chữ phải là số nguyên từ 90 đến 125."
+                    current["display"]["font_scale"] = max(90, min(125, fs))
+                if "card_radius" in d_in:
+                    cr = clean_str(d_in["card_radius"], 16)
+                    if cr in ("round", "classic"):
+                        current["display"]["card_radius"] = cr
+                if "footer_text" in d_in:
+                    current["display"]["footer_text"] = clean_str(d_in["footer_text"], 200)
+
+            if isinstance(patch.get("safety"), dict):
+                s_in = patch["safety"]
+                if "session_limit_min" in s_in:
+                    try:
+                        sl = int(s_in["session_limit_min"])
+                    except Exception:
+                        conn.execute("ROLLBACK")
+                        return None, "Thời lượng mỗi lượt học không hợp lệ."
+                    current["safety"]["session_limit_min"] = max(5, min(60, sl))
+                if "daily_limit_min" in s_in:
+                    try:
+                        dl = int(s_in["daily_limit_min"])
+                    except Exception:
+                        conn.execute("ROLLBACK")
+                        return None, "Giới hạn tổng thời gian học mỗi ngày không hợp lệ."
+                    current["safety"]["daily_limit_min"] = max(10, min(240, dl))
+                if "enable_kid_lock" in s_in:
+                    current["safety"]["enable_kid_lock"] = bool(s_in["enable_kid_lock"])
+                if "break_reminder_text" in s_in:
+                    bt = clean_str(s_in["break_reminder_text"], 180)
+                    if bt:
+                        current["safety"]["break_reminder_text"] = bt
+
             # Clear stale custom static QR if receiving bank BIN or account number changed
             next_bank_key = (current["bank"].get("bank_bin"), current["bank"].get("account_no"))
             if next_bank_key != prev_bank_key:
@@ -2456,8 +2561,53 @@ class Database:
         finally:
             conn.close()
 
+    def export_site_config(self) -> Dict[str, Any]:
+        """Exports sanitized site_config JSON backup (never includes secrets/tokens/passwords)."""
+        return {
+            "schema_version": 7,
+            "exported_at": utc_now_iso(),
+            "config": self.get_site_config(),
+            "media_slots": sorted(self.list_site_media().keys()),
+        }
+
+    def import_site_config(self, payload: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        if not isinstance(payload, dict):
+            return None, "Tệp sao lưu cấu hình không hợp lệ."
+        cfg_patch = payload.get("config") if isinstance(payload.get("config"), dict) else payload
+        # Take rollback snapshot BEFORE applying import
+        prev_raw = self.get_setting("site_config", "")
+        if prev_raw:
+            self.set_setting("site_config_backup_prev", prev_raw)
+        else:
+            self.set_setting("site_config_backup_prev", json.dumps(self.get_site_config(), ensure_ascii=False))
+        return self.save_site_config(cfg_patch)
+
+    def rollback_site_config(self) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        prev_raw = self.get_setting("site_config_backup_prev", "")
+        if not prev_raw:
+            return None, "Chưa có bản sao lưu trước đó để khôi phục."
+        try:
+            parsed = json.loads(prev_raw)
+            if not isinstance(parsed, dict):
+                return None, "Bản sao lưu bị lỗi định dạng."
+        except Exception:
+            return None, "Bản sao lưu bị lỗi định dạng."
+        return self.save_site_config(parsed)
+
+    def reset_site_config_section(self, section: str) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        defaults = build_default_site_config()
+        if section not in ("plans", "trial", "promo", "brand", "certificate", "points", "display", "safety"):
+            return None, "Mục cấu hình cần khôi phục không hợp lệ."
+        return self.save_site_config({section: defaults[section]})
+
     def get_public_site_config(self) -> Dict[str, Any]:
-        cfg = self.get_site_config()
+        conn = self.connect()
+        try:
+            row = conn.execute("SELECT value, updated_at FROM site_settings WHERE key = 'site_config'").fetchone()
+            cfg = self._merge_site_config_raw(row["value"] if row else "")
+            cfg_version = row["updated_at"] if row else "default"
+        finally:
+            conn.close()
         media_map = self.list_site_media()
         bank = copy.deepcopy(cfg["bank"])
         default_bank = get_bank_config()
@@ -2466,19 +2616,22 @@ class Database:
         elif bank.get("bank_bin") == default_bank["bank_bin"] and bank.get("account_no") == default_bank["account_no"]:
             bank["static_qr_url"] = "/images/vietqr-bidv.jpg"
         else:
-            # Never advertise the bundled old BIDV QR for a different receiving account!
             bank["static_qr_url"] = ""
         enabled_plans = [cfg["plans"][k] for k in ("monthly", "yearly", "lifetime") if cfg["plans"][k].get("enabled", True)]
         if not enabled_plans:
             enabled_plans = [cfg["plans"]["monthly"]]
         return {
+            "version": cfg_version,
             "plans": enabled_plans,
             "all_plans": cfg["plans"],
             "trial": cfg["trial"],
+            "promo": cfg["promo"],
             "bank": bank,
             "brand": cfg["brand"],
             "certificate": cfg["certificate"],
             "points": cfg["points"],
+            "display": cfg["display"],
+            "safety": cfg["safety"],
             "ranks": POINT_RANKS,
             "payment_mode": self.get_payment_mode(),
             "webhook_configured": bool(os.environ.get("PAYMENT_WEBHOOK_SECRET", "").strip()),

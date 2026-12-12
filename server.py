@@ -394,7 +394,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/health":
-            self._send_json({"ok": True, "app": "Cô Trang Kids", "version": "6.0"})
+            self._send_json({"ok": True, "app": "Cô Trang Kids", "version": "7.0"})
             return
 
         if path == "/api/site-config":
@@ -451,6 +451,17 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"error": "Chỉ Quản trị viên mới có quyền xem cấu hình."}, status=403)
                 return
             self._send_json({"config": self.server.db.get_site_config(), "public_config": self.server.db.get_public_site_config()})
+            return
+
+        if path == "/api/admin/site-config/export":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền xuất bản sao lưu."}, status=403)
+                return
+            self._send_json(self.server.db.export_site_config())
             return
 
         if path == "/api/admin/events":
@@ -1168,6 +1179,63 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json({"error": perr or "Không thể cộng/trừ điểm."}, status=400)
                 return
             self._send_json({"result": res, **self.server.db.admin_list_users()})
+            return
+
+        if path == "/api/admin/site-config/import":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền nhập cấu hình."}, status=403)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            saved, serr = self.server.db.import_site_config(body)
+            if serr or not saved:
+                self._send_json({"error": serr or "Không nhập được bản sao lưu."}, status=400)
+                return
+            self._send_json({"config": saved, "public_config": self.server.db.get_public_site_config(), "backup_saved": True})
+            return
+
+        if path == "/api/admin/site-config/rollback":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền khôi phục cấu hình."}, status=403)
+                return
+            _, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            saved, serr = self.server.db.rollback_site_config()
+            if serr or not saved:
+                self._send_json({"error": serr or "Không khôi phục được cấu hình."}, status=400)
+                return
+            self._send_json({"config": saved, "public_config": self.server.db.get_public_site_config()})
+            return
+
+        if path == "/api/admin/site-config/reset":
+            user = self._current_user()
+            if not user:
+                self._send_json({"error": "Vui lòng đăng nhập."}, status=401)
+                return
+            if user.get("role") != "admin":
+                self._send_json({"error": "Chỉ Quản trị viên mới có quyền khôi phục mặc định."}, status=403)
+                return
+            body, err = self._read_json()
+            if err:
+                self._send_json({"error": err[1]}, status=err[0])
+                return
+            saved, serr = self.server.db.reset_site_config_section(str(body.get("section") or ""))
+            if serr or not saved:
+                self._send_json({"error": serr or "Không đặt lại được mặc định."}, status=400)
+                return
+            self._send_json({"config": saved, "public_config": self.server.db.get_public_site_config()})
             return
 
         if path == "/api/admin/events":
